@@ -86,7 +86,7 @@ export function scopeSummary(result: KoichiroResult): string {
     if (c.unsafeVouches.length > 0) {
       lines.push(
         "  - `@unsafe` (asserted by the author, not checked): " +
-          c.unsafeVouches.map((v) => `${v.function} (line ${v.line})`).join(", ")
+          c.unsafeVouches.map((v) => `${v.function} (line ${v.line}: ${v.code})`).join(", ")
       );
     }
   }

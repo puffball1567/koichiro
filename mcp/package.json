@@ -1,6 +1,6 @@
 {
   "name": "koichiro-mcp",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "private": true,
   "description": "MCP server exposing the koichiro deterministic memory-safety checker as a callable tool",
   "license": "Apache-2.0",

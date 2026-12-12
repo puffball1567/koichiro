@@ -6,7 +6,7 @@
 
 **Gebaut, um C/C++ mit KI-Agenten zu schreiben.** Über seinen [MCP-Server](#mit-ki-coding-agenten-mcp) prüft ein Agent das C/C++, das er gerade geschrieben hat, fragt, warum ein Befund auftritt und wie die Korrektur aussieht, und wiederholt das, bis die Prüfungen nichts mehr melden. Speichersicherheit wird so Teil der Schreibschleife des Agenten statt einer nachträglichen Review, und die Annotationen, die er schreibt, bleiben als Regeln im Code, die koichiro weiter prüft.
 
-> Status: **v0.4.2**, frühe Entwicklungsphase. Die Schnittstellen, das Annotationsvokabular und
+> Status: **v0.4.3**, frühe Entwicklungsphase. Die Schnittstellen, das Annotationsvokabular und
 > die JSON-Ausgabe können sich noch ändern.
 >
 > Früher unter dem Namen **kenbi** (bis 0.3.4).
@@ -410,7 +410,7 @@ Eine Annotation ist kein Beweis, und das Abdeckungsergebnis sagt das:
 | `GREEN (contracted)` | die Grenzen sind deklariert — sicher *unter der Voraussetzung* der Verträge, auf denen es beruht |
 | `verified` | auch seine gesamte vertragliche Abhängigkeitshülle ist abgedeckt: nichts wird auf Vertrauen angenommen |
 | `trusted frontier` | die nicht abgedeckten Callees, auf denen ein GREEN derzeit beruht — decken Sie diese ab, um sie zu schließen |
-| `@unsafe vouches` | die Stellen, an denen der Autor zugesichert hat, was koichiro nicht prüfen konnte |
+| `@unsafe vouches` | die Stellen, an denen der Autor zugesichert hat, was koichiro nicht prüfen konnte, jeweils mit dem Code des unterdrückten Befunds |
 
 `verified` ist eine echte Teilmenge von `GREEN`. Einen Vertrag auf einem nicht abgedeckten Callee
 zu deklarieren, verschiebt eine Funktion von RED nach GREEN und setzt diesen Callee auf die
@@ -680,7 +680,14 @@ Kopieroperationen zu kopieren, ist `MISSING_COPY_CONTROL`, und ein `operator=`, 
 bevor er seine Quelle liest, ist `SELF_ASSIGN_UNSAFE`. Ein abgeleitetes Objekt über eine Basisklasse ohne virtuellen
 Destruktor mit `delete` freizugeben, ist `DELETE_NONVIRTUAL_BASE`. `std::unique_ptr` / `std::shared_ptr`,
 `std::move`, `.get()` / `.release()` / `.reset()`, Lambdas und Exception-Pfade
-(`LEAK_ON_THROW`, `try` / `catch`, `noexcept` / `// @nothrow`) werden modelliert. Die vollständige
+(`LEAK_ON_THROW`, `try` / `catch`, `noexcept` / `// @nothrow`) werden modelliert. Was ein Objekt einer Klasse enthält, aus dem verschoben wurde, legt die Sprache nicht fest; es zu
+lesen – einen `std::string`, einen Container, eine Klasse des Programms –, bevor es neu zugewiesen
+wurde, ist `USE_AFTER_MOVE` (bei Klassen der Standardbibliothek zählt auch `clear()`). Eine Klasse,
+die ihren Zustand nach dem Verschieben selbst festlegt, erklärt das mit `// @valid_after_move`
+(oder `// @valid_after_move(Name)`), und koichiro prüft das gegen Move-Konstruktor und
+Move-Zuweisung der Klasse: Eine Erklärung, die sich nicht belegen lässt, bleibt wirkungslos, und
+`VALID_AFTER_MOVE_NOT_ESTABLISHED` nennt den Grund. Einfache Datenstrukturen behalten ihren Wert
+und werden nicht verfolgt. Die vollständige
 Referenz stellt der MCP-Server als `koichiro://annotations` bereit ([Quelle](mcp/src/annotations.ts)).
 
 ### Nicht-lokale Sprünge (`setjmp` / `longjmp`)
@@ -1083,8 +1090,8 @@ Beschreibung ab, die es nicht vollständig versteht, und das Frontend schreibt, 
 ## Tests
 
 `tests/*.mc` treiben die Engine direkt an (17 Fälle), `tests/ir/*.koir.json` über das
-IR-Austauschformat (28 Fälle). `tests/c/*.c` und `tests/cpp/*.cpp` tragen
-diese Szenarien plus die annotationsspezifischen Prüfungen in echtem C und C++ (388 Fälle); der
+IR-Austauschformat (32 Fälle). `tests/c/*.c` und `tests/cpp/*.cpp` tragen
+diese Szenarien plus die annotationsspezifischen Prüfungen in echtem C und C++ (391 Fälle); der
 Runner überführt jedes über libclang und prüft die erzeugten Diagnosen — **einschließlich ihrer
 Quellzeile** — gegen die `//EXPECT CODE`-Marker in jeder Datei (in der Zeile selbst oder
 `//EXPECT CODE@LINE`). Eine falsche Zeile oder eine fehlende / überzählige

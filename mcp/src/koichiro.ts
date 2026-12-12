@@ -40,7 +40,7 @@ export interface Coverage {
   red: number;
   blocksAdopted: number;
   trustedFrontier: string[];
-  unsafeVouches: { function: string; line: number }[];
+  unsafeVouches: { function: string; line: number; code: string }[];
 }
 
 export interface KoichiroResult {

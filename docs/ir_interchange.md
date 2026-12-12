@@ -70,6 +70,7 @@ src/parser.ex:16: error: use of 'n' after free [USE_AFTER_FREE]
 | `file` | optional | the source file the description is about. Findings are reported against it; without it, against the interchange file |
 | `adopted` | optional | `true`: every function is under koichiro's discipline, as with `// @koichiro file` in C. See [adoption](#adoption) |
 | `resources` | optional | the [resources](#resources) the functions allocate |
+| `imports` | optional | the functions defined elsewhere that this file calls, as it takes them to be. See [boundaries](#boundaries-with-other-files) |
 
 Every `line` is a line of the source file.
 
@@ -93,7 +94,7 @@ A resource is a kind of thing that is allocated and has to be released, as decla
 | `name` | required | unique in the file |
 | `line` | required | where the function is declared |
 | `body` | required | its [statements](#statements), in order |
-| `params` | optional | the parameters that carry a contract, each `{ "var": …, "contract": … }` |
+| `params` | optional | the parameters that carry a contract, each `{ "var": …, "contract": … }`, with an optional `"index"`: the parameter's position, counted from 0, which is what lets another file's view of the function be compared with it |
 | `ownsReturn` | optional | `true`: the caller takes over what the function returns (`@owns`) |
 | `adopted` | optional | `true`: this function is under koichiro's discipline, as with `// @koichiro` above it |
 | `calls` | optional | the calls through which the function hands a resource on, each `{ "callee": …, "line": …, "kind": … }`, for the [coverage figures](#calls) |
@@ -177,12 +178,52 @@ check and counts as not adopted in the coverage figures. `"adopted": true` at th
 adopts every function; on a function it adopts that function, and the other functions of the
 file are then outside the discipline.
 
+## Boundaries with other files
+
+A call into a function defined in another file is written as what it does to the caller's
+variables — which is the caller's view of that function. In C both sides read the same header.
+A description states its side on its own, so it says what that view is:
+
+```json
+"imports": [
+  { "name": "lib_make", "line": 3, "ownsReturn": true },
+  { "name": "lib_release", "line": 4, "params": [ { "index": 0, "contract": "frees" } ] }
+]
+```
+
+| member | | |
+|---|---|---|
+| `name` | required | the function, by the name it is linked under |
+| `line` | required | where the source declares it; findings about the boundary are reported here |
+| `params` | optional | per argument position (from 0), `"frees"` — the function releases it — or `"borrows"` — the caller keeps it. A position not listed is `borrows` |
+| `ownsReturn` | optional | `true`: the function hands its result over to the caller |
+
+When the description is analysed together with the file that defines the function —
+
+```sh
+koichiro build/app.koir.json src/lib.c
+```
+
+— the two views are compared, and a disagreement is `BOUNDARY_CONTRACT_MISMATCH`:
+
+```
+example/app.ex:4: error: 'lib_release' is taken here to hold argument 1 as `borrows`, but its definition (src/lib.c:9) declares `frees` — the caller keeps the object and the function releases it: it is released twice, or used after the release [BOUNDARY_CONTRACT_MISMATCH]
+```
+
+Each side can be clean on its own while the pair is not; neither language's compiler sees the
+other side. An import that no analysed file defines is not compared, and the summary says how
+many were and were not:
+
+```
+  boundaries stated separately: 3  (2 compared with the definition, 1 with no definition analysed)
+```
+
 ## Checking the format against the engine
 
 `tests/run_tests_ir_roundtrip.nim` lowers each C/C++ test with the built-in front end, writes
 the result out as an interchange description, reads it back and analyses both. A test that
 version 0 can express has to draw the same findings both ways; a test it cannot express is
-refused by the writer with the reason, and counted. Of the 388 C/C++ tests, 53 are expressible
+refused by the writer with the reason, and counted. Of the 391 C/C++ tests, 53 are expressible
 and round-trip, and 335 use something version 0 does not have.
 
 ## What version 0 does not have

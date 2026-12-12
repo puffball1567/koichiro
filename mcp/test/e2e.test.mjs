@@ -123,7 +123,7 @@ test("a GREEN resting on trust names what it rests on", async () => {
   const s = await summaryOf(resolve(here, "fixtures", "trusted.c"));
   assert.match(s, /verified \(nothing taken on trust\): 0 of 2/);
   assert.match(s, /bodies were not analysed: release_elsewhere/);
-  assert.match(s, /`@unsafe` \(asserted by the author, not checked\): vouched \(line 17\)/);
+  assert.match(s, /`@unsafe` \(asserted by the author, not checked\): vouched \(line 17: [A-Z_]+\)/);
 });
 
 test("a result with findings carries the scope too", async () => {

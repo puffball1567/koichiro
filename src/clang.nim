@@ -267,9 +267,11 @@ proc clang_isVolatileQualifiedType*(t: CXType): cuint
 proc clang_isExpression*(k: cint): cuint
 proc clang_getTypeDeclaration*(t: CXType): CXCursor
 proc clang_getCursorDefinition*(c: CXCursor): CXCursor
+proc clang_isCursorDefinition*(c: CXCursor): cuint   ## the declaration with the body / members
 proc clang_CXXMethod_isVirtual*(c: CXCursor): cuint
 proc clang_CXXMethod_isConst*(c: CXCursor): cuint
 proc clang_getPointeeType*(t: CXType): CXType
+proc clang_isPODType*(t: CXType): cuint   ## plain old data: moving it is copying it
 proc clang_getArrayElementType*(t: CXType): CXType
 proc clang_Type_getAlignOf*(t: CXType): clonglong
 proc clang_Type_getSizeOf*(t: CXType): clonglong

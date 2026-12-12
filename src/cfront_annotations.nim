@@ -254,7 +254,7 @@ const engineCoreDirectives* = [
   ## @backward) are NOT here — they never appear in source comments.
   "@koichiro", "@verify", "@spatial", "@threadsafe", "@initcheck", "@typecheck", "@variant",
   "@counted_by", "@invariant", "@maintains", "@mem", "@move", "@goto_noreturn",
-  "@goto_finally", "@goto_backward", "@copy", "@unsafe", "@escapes", "@realloc", "@raii", "@arena",
+  "@goto_finally", "@goto_backward", "@copy", "@unsafe", "@escapes", "@realloc", "@raii", "@valid_after_move", "@arena",
   "@allocator", "@lock_order", "@drains", "@list", "@contract", "@contracts_for", "@unique",
   "@refcheck", "@invalidates", "@preserves", "@returns_into", "@distinct", "@refcounted"]
 
@@ -401,6 +401,11 @@ proc scanCommentTokens(ctx: var Ctx, toks: ptr CXToken, n: cuint) =
       # comment cannot sit above — the binding wrapper's .cpp declares the discipline).
       if pa.len > 0: ctx.raiiNames.incl pa.strip
       else: ctx.raiiSites.add (fileOf(loc), line)
+    of "@valid_after_move":
+      # the class declared just below (or named) DEFINES the state a moved-from object is left
+      # in — empty, null, reset — so reading one after a move reads a defined value.
+      if pa.len > 0: ctx.validAfterMoveNames.incl pa.strip
+      else: ctx.validAfterMoveSites.add (fileOf(loc), line)
     of "@drains":
       # `@drains(head)` on a loop: the loop releases EVERY element of the intrusive collection
       # rooted at `head` (a resource that declares `link:`). Verified, not trusted — a loop

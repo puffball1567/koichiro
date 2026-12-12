@@ -129,6 +129,22 @@ the declared intent and reports where they disagree.
   borrow. \`std::move(x)\` moves it out: using \`x\` afterwards is \`USE_AFTER_MOVE\`. A
   struct whose fields are owners holds them (one owner per field, also through \`this\`
   inside member functions).
+- Any other class-type VALUE (\`std::string\`, a container, a class of the program) needs no
+  annotation: once a \`std::move\` names it, reading it before it is assigned again is
+  \`USE_AFTER_MOVE\` — what a moved-from object holds is not defined, so nothing can be
+  expected of the read. For the standard library's classes \`clear()\` / \`assign()\` /
+  \`reset()\` / \`emplace()\` count as assigning again. Moving it twice is \`DOUBLE_MOVE\`;
+  moving one received by \`&\` is \`BORROW_MOVED\`. To fix: assign it a new value first, or
+  read the object it was moved into. Plain old data and scalars are not followed.
+- \`// @valid_after_move\` above a class (or \`// @valid_after_move(Name)\`): the class DEFINES
+  the state a moved-from object is left in (empty, null, reset), so reading one after a move
+  is not reported. CHECKED against the class's move constructor and move assignment: a
+  member whose type is unspecified after a move (\`std::string\`, a container, an undeclared
+  class) must be assigned again, at the top level of the body, after it is moved from; a
+  defaulted move needs every member to be a scalar, a pointer, a \`unique_ptr\` /
+  \`shared_ptr\` or a \`@valid_after_move\` class; the body must be in the analysed sources. A
+  declaration that cannot be established has no effect and the advisory
+  \`VALID_AFTER_MOVE_NOT_ESTABLISHED\` says why.
 - The class's COPY semantics are checked with it (the rule of three). Copying an \`@raii\`
   class that declares no copy constructor / copy assignment operator of its own is
   \`MISSING_COPY_CONTROL\` — the implicit member-wise copy hands both objects the same
@@ -267,8 +283,8 @@ the declared intent and reports where they disagree.
   covered — nothing taken on trust.
 - \`trustedFrontier\` = the uncovered callees a GREEN rests on. Declaring a contract on an
   uncovered callee moves the caller RED -> GREEN and puts that callee here.
-- \`unsafeVouches\` = every \`@unsafe\` that actually suppressed a finding, with its function and
-  line. Such a function is GREEN but never \`verified\`. An operation koichiro cannot verify can
+- \`unsafeVouches\` = every \`@unsafe\` that actually suppressed a finding, with its function, its
+  line and the code of the finding it suppressed. Such a function is GREEN but never \`verified\`. An operation koichiro cannot verify can
   therefore never read as verified because someone annotated it.
 - All of it is in \`--format=json\`, plus per-entry-point \`flows\` with their \`blockers\`.
 

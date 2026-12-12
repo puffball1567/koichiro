@@ -741,6 +741,16 @@ type
     line*: int       ## the call site line
     kind*: CallKind
 
+  ImportDecl* = object
+    ## What one file takes a function defined ELSEWHERE to do with its arguments and its result:
+    ## the contract the calls in this file were lowered under. In C both sides read one header,
+    ## so they cannot disagree; a description written for another language states its side
+    ## separately, and the two are compared when both files are analysed together.
+    name*: string
+    line*: int
+    params*: seq[tuple[index: int, contract: string]]  ## by position, 0-based
+    ownsReturn*: bool
+
   Func* = object
     ## One C/C++ function: its lowered body plus its declared signature contract.
     name*: string
@@ -750,6 +760,10 @@ type
     body*: seq[Stmt]
     freesParams*: seq[tuple[key, disp: string]] ## params declared `@frees` (must free them)
     ownsReturn*: bool            ## `@owns`: the return value carries an obligation
+    paramContracts*: seq[tuple[index: int, contract: string]]
+                                 ## the contracts of its parameters BY POSITION (`frees`,
+                                 ## `borrows`), for comparing with what another file takes the
+                                 ## function to do. The analysis of the body does not read it.
     mustUse*: bool               ## `@must_use`: discarding the return is a finding
     line*: int                   ## declaration line (for contract diagnostics)
     calls*: seq[CallEdge]        ## ownership-relevant call edges (for per-flow coverage
@@ -923,6 +937,7 @@ type
                                  ## (`@frees`), and do not suggest C-only remedies
     body*: seq[Stmt]             ## mini-format single body (legacy / engine fixtures)
     funcs*: seq[Func]            ## C/C++: one entry per function (per-function analysis)
+    imports*: seq[ImportDecl]    ## functions defined elsewhere, as this file takes them to be
     localPtrVars*: HashSet[string] ## USRs of automatic-storage locals whose declared type is a
                                  ## POINTER. A field allocated through one (`n = tree->root;
                                  ## n->buf = acquire()`) is stored into an object that OUTLIVES
@@ -1063,3 +1078,8 @@ proc relined*(s: Stmt, ln: int): Stmt =
 const bindingInstrs* = {
   ikAlloc, ikCopy, ikRealloc, ikInterior, ikLocalAddr, ikArenaAlloc, ikRaiiAlloc,
   ikRaiiMove, ikMaybeFreedResult, ikSetNull, ikReArm, ikOwnsOut}
+
+const movedValueResource* = "std value"
+  ## The resource name a followed class-type VALUE (`std::string`, a container, a class) is
+  ## entered under. A moved-from value of these types is valid but unspecified: reading it
+  ## breaks no memory, but nothing can be expected of what it holds.

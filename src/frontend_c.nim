@@ -525,10 +525,66 @@ proc stdMoveOperand(c: CXCursor): tuple[has: bool, key, disp: string] =
   ## callee whose USR lives in namespace std (`@N@std@`).
   let e = unwrap(c)
   if clang_getCursorKind(e) == ckCallExpr and spelling(e) == "move" and
-     ("@N@std@" in referencedUsr(e)):
+     ("@N@std@" in referencedUsr(e)) and clang_Cursor_getNumArguments(e) == 1:
+    # one argument: the rvalue cast. The three-argument `std::move` is the algorithm that
+    # moves a range, and its first argument is an iterator that stays what it was.
     let mk = collectChildren(e)
     if mk.len >= 2: return ownerRef(mk[1])
   (false, "", "")
+
+const movedValueType = movedValueResource
+  ## The owner class every followed class-type value is entered under.
+
+const movedValueResets = ["clear", "assign", "operator=", "reset", "emplace"].toHashSet
+  ## Member functions of the STANDARD LIBRARY's classes that have no precondition and leave the
+  ## value in a known state: after one of them a moved-from value is a value again. A class of
+  ## the program is given a value again by assignment only — what its own `clear` does is not
+  ## something its name tells.
+
+proc collectMoveCandidates(ctx: var Ctx, c: CXCursor) =
+  ## Every variable or parameter of a class type that a `std::move` under `c` names. What a
+  ## moved-from object holds is whatever its class's move operations left, which the language
+  ## does not define, so nothing can be expected of reading it. Left out:
+  ##   * owners (`unique_ptr`, `shared_ptr`, declared `@raii` classes, structs holding them) —
+  ##     they are followed as owners already;
+  ##   * plain old data — moving it is copying it, and the source keeps its value;
+  ##   * a class declared `@valid_after_move` — it defines the state a moved-from object has.
+  let e = unwrap(c)
+  if clang_getCursorKind(e) == ckCallExpr and spelling(e) == "move" and
+     ("@N@std@" in referencedUsr(e)) and clang_Cursor_getNumArguments(e) == 1:
+    let mk = collectChildren(e)
+    if mk.len >= 2 and clang_getCursorKind(unwrap(mk[1])) == ckDeclRefExpr:
+      let d = clang_getCursorReferenced(unwrap(mk[1]))
+      if clang_getCursorKind(d) in {ckVarDecl, ckParmDecl}:
+        var t = clang_getCanonicalType(clang_getCursorType(d))
+        if t.kind == 103 or t.kind == 104:           # an lvalue / rvalue reference: what it names
+          t = clang_getCanonicalType(clang_getPointeeType(t))
+        let name = raiiBaseName($clang_getTypeSpelling(t))
+        if t.kind == 105 and clang_isPODType(t) == 0 and    # 105: a record (class / struct)
+           name notin ctx.raiiTypes and name notin ctx.structOwnerFields and
+           name notin ctx.validAfterMoveTypes:
+          ctx.moveCandidates.incl usr(d)
+  for ch in collectChildren(c): ctx.collectMoveCandidates(ch)
+
+proc valueRead(outp: var seq[Stmt], disp, key: string, line: int) =
+  ## One read of a followed value per statement position: an expression reached by two
+  ## lowering routes still reads the value once.
+  for i in countdown(outp.high, 0):
+    if outp[i].kind != stInstr or outp[i].line != line: break
+    if outp[i].ik == ikUse and outp[i].aKey == key: return
+  outp.add emit(ikUse, line, a = disp, aKey = key)
+
+proc valueReadsOutsideCalls(ctx: Ctx, c: CXCursor, outp: var seq[Stmt]) =
+  ## The followed class-type values an expression names outside any call — `&s`, `c ? s
+  ## : t` — are read there. Calls are left to the call lowering, which reads their operands.
+  let e = unwrap(c)
+  let k = clang_getCursorKind(e)
+  if k == ckCallExpr or k == ckLambdaExpr: return
+  if k == ckDeclRefExpr:
+    if ctx.raiiVars.getOrDefault(referencedUsr(e), "") == movedValueType:
+      outp.valueRead(spelling(e), referencedUsr(e), startLine(e))
+    return
+  for ch in collectChildren(e): ctx.valueReadsOutsideCalls(ch, outp)
 
 proc ownedOperandsIn(ctx: Ctx, c: CXCursor): seq[tuple[key, disp: string]] =
   ## The owner handles an initializer / constructor argument list moves INTO a new owner: a
@@ -2020,6 +2076,7 @@ proc lowerAssign(ctx: var Ctx, targetName, targetKey: string, value: CXCursor,
   ## result, an arbitrary expression) used to emit nothing at all for the target, which
   ## silently left a tracked handle naming a resource it no longer points at. See ikRebind.
   let wasTracked = ctx.tracked.getOrDefault(targetKey, false)
+  ctx.valueReadsOutsideCalls(value, outp)
   let before = outp.len
   ctx.lowerAssignInner(targetName, targetKey, value, line, outp)
   if wasTracked and not outp[before .. ^1].bindsTarget(targetKey):
@@ -3570,7 +3627,11 @@ proc lowerCallCore(ctx: var Ctx, call: CXCursor, line: int, outp: var seq[Stmt])
       let mkids = collectChildren(unwrap(mk[0]))
       if mkids.len >= 1:
         let obj = ownerRef(mkids[0])
-        if obj.has and ctx.tracked.getOrDefault(obj.key, false):
+        if obj.has and ctx.raiiVars.getOrDefault(obj.key, "") == movedValueType and
+           spelling(call) in movedValueResets and "@N@std@" in referencedUsr(call):
+          # `s.clear()` / `s.assign(..)` on a followed value: it holds a known value again
+          outp.add emit(ikRaiiAlloc, line, a = obj.disp, b = movedValueType, aKey = obj.key)
+        elif obj.has and ctx.tracked.getOrDefault(obj.key, false):
           outp.add emit(ikUse, line, a = obj.disp, aKey = obj.key)
   # `up.reset(p)`: the owner TAKES a tracked raw p (its obligation is discharged into the owner,
   # whose destructor releases it) — freeing p afterwards is FREE_AFTER_MOVE. Handled here in
@@ -3625,9 +3686,29 @@ proc lowerCallCore(ctx: var Ctx, call: CXCursor, line: int, outp: var seq[Stmt])
   # children: [callee-ref, arg0, arg1, ...] — index args positionally so an
   # `@frees(N)` contract maps to the right argument even past non-pointer args.
   let kids = collectChildren(call)
+  # The first child is the callee for an ordinary call, but it is an OPERAND where the call is
+  # written with an operator or on an object: the left operand of an overloaded operator
+  # (`std::cout << *a << "\n"` — the outer `<<` has `std::cout << *a` there) and the object of a
+  # member call (`make(p).run()`). A call inside it runs before this one and is lowered like any
+  # other; a plain callee reference holds none.
+  if kids.len > 0:
+    # (a constructor call has no callee child at all — `std::string t = s` is a call whose only
+    # child is `s`.) The object a member function is called on directly is handled above.
+    let first = unwrap(kids[0])
+    let onObject = clang_getCursorKind(first) == ckMemberRefExpr and (block:
+      let inner = collectChildren(first)
+      inner.len >= 1 and clang_getCursorKind(unwrap(inner[0])) == ckDeclRefExpr)
+    if not onObject: ctx.lowerExprCalls(kids[0], outp)
   for ai in 1 ..< kids.len:
     var a = unwrap(kids[ai])
     if ctx.rcSkipsArgument(kids[ai]): continue    # a share of a `@refcounted` object
+    block movedValueArgument:
+      # a followed class-type value handed to a call is READ by it — by reference or as
+      # a copy; nothing of it passes to the callee unless the argument is `std::move(v)`
+      let r = ownerRef(kids[ai])
+      if r.has and ctx.raiiVars.getOrDefault(r.key, "") == movedValueType:
+        outp.add emit(ikUse, line, a = r.disp, aKey = r.key)
+        continue
     if clang_getCursorKind(a) != ckDeclRefExpr and ctx.lambdaMemOp.len > 0:
       # A closure converted on its way in - to a `std::function` parameter, say. How the
       # conversion is spelled in the AST is the standard library's business; what matters is
@@ -4075,6 +4156,11 @@ proc lowerExprCalls(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
     return
   if clang_getCursorKind(cu) == ckCallExpr:
     ctx.lowerCall(cu, startLine(cu), outp)
+    return
+  if clang_getCursorKind(cu) == ckDeclRefExpr and
+     ctx.raiiVars.getOrDefault(referencedUsr(cu), "") == movedValueType:
+    # a followed class-type value named in an expression is read there
+    outp.valueRead(spelling(cu), referencedUsr(cu), startLine(cu))
     return
   for ch in collectChildren(cu):
     ctx.lowerExprCalls(ch, outp)
@@ -5070,6 +5156,7 @@ proc ownerTypeName(ctx: Ctx, c: CXCursor): tuple[name, raw: string] =
   ## form that matched, keeping the reference decorations for the parameter-ownership rule.
   let t = clang_getCursorType(c)
   let spelled = $clang_getTypeSpelling(t)
+  if usr(c) in ctx.moveCandidates: return (movedValueType, spelled)
   let n1 = raiiBaseName(spelled)
   if n1 in ctx.raiiTypes or n1 in ctx.structOwnerFields: return (n1, spelled)
   let canon = $clang_getTypeSpelling(clang_getCanonicalType(t))
@@ -5119,6 +5206,8 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
         let pn = pointeeRecordName(d)       # so `@list <Type>` reaches its allocations
         if pn.len > 0: ctx.varTypes[usr(d)] = pn
         let kids = collectChildren(d)
+        if kids.len > 0 and clang_getCursorKind(unwrap(kids[^1])) != ckDeclRefExpr:
+          ctx.valueReadsOutsideCalls(kids[^1], outp)
         # `auto v = [..]{ ... }` — the body runs at each `v()`, not here: lower it into
         # lambdaBodies and emit nothing at the definition (see the lambdaCall block).
         if kids.len > 0 and clang_getCursorKind(unwrap(kids[^1])) == ckLambdaExpr:
@@ -6190,6 +6279,151 @@ proc resolveNamedContracts(ctx: var Ctx) =
              "was meant to declare stays uncontracted. Check the parameter name against the " &
              "declaration koichiro sees.")
 
+proc definedAfterMove(ctx: Ctx, t0: CXType): bool =
+  ## Is an object of this type in a state the language or a checked declaration defines once
+  ## it has been moved from? A scalar, a pointer or plain old data keeps its value; a
+  ## `unique_ptr` / `shared_ptr` is empty by the standard; a class declared `@valid_after_move`
+  ## says so itself. Any other class is left "valid but unspecified".
+  var t = clang_getCanonicalType(t0)
+  while true:
+    let el = clang_getCanonicalType(clang_getArrayElementType(t))
+    if el.kind == 0: break                           # not an array
+    t = el
+  if t.kind != 105: return true                      # 105: a record (class / struct)
+  if clang_isPODType(t) != 0: return true
+  let name = raiiBaseName($clang_getTypeSpelling(t))
+  name in ["unique_ptr", "shared_ptr"] or name in ctx.validAfterMoveTypes
+
+proc sourceField(e: CXCursor, param: string): tuple[has: bool, field: CXCursor] =
+  ## `other.f` / `other->f` for the move operation's source parameter `other`.
+  let u = unwrap(e)
+  if clang_getCursorKind(u) == ckMemberRefExpr:
+    let kids = collectChildren(u)
+    if kids.len >= 1 and clang_getCursorKind(unwrap(kids[0])) == ckDeclRefExpr and
+       referencedUsr(unwrap(kids[0])) == param:
+      return (true, clang_getCursorReferenced(u))
+  (false, u)
+
+proc moveLeavesDefined(ctx: Ctx, cls: CXCursor, op: CXCursor): string =
+  ## Does this move constructor / move assignment leave its source in a defined state? ""
+  ## when it does, else the reason it cannot be established. Established means: no field
+  ## whose type is unspecified after a move is moved from without being assigned again (at
+  ## the top level of the body, after the move), and the source is never handed on whole or
+  ## by a reference something else could move through.
+  proc fieldsUndefined(ctx: Ctx, cls: CXCursor): string =
+    for ch in collectChildren(cls):
+      if clang_getCursorKind(ch) == ckCXXBaseSpecifier and
+         not ctx.definedAfterMove(clang_getCursorType(ch)):
+        return "its base class '" & spelling(ch) & "' is unspecified after a move"
+      if clang_getCursorKind(ch) == ckFieldDecl and
+         not ctx.definedAfterMove(clang_getCursorType(ch)):
+        return "member '" & spelling(ch) & "' is of a type that is unspecified after a move"
+    ""
+  if clang_CXXMethod_isDefaulted(op) != 0:
+    let why = ctx.fieldsUndefined(cls)
+    return (if why.len > 0: "the defaulted move moves each member, and " & why else: "")
+  let def = clang_getCursorDefinition(op)
+  if isNull(def): return "its body is not in the analysed sources"
+  let parts = collectChildren(def)
+  var param = ""
+  for ch in parts:
+    if clang_getCursorKind(ch) == ckParmDecl: param = usr(ch)
+  if parts.len == 0 or clang_getCursorKind(parts[^1]) != ckCompoundStmt or param.len == 0:
+    return "its body is not in the analysed sources"
+  var pending: seq[string]                           # moved-from members, in source order
+  var why = ""
+  proc isStd(c: CXCursor): bool = "@N@std@" in referencedUsr(c)
+  proc scan(ctx: Ctx, c: CXCursor, top: bool, param: string, pending: var seq[string],
+            why: var string) =
+    let e = unwrap(c)
+    let k = clang_getCursorKind(e)
+    if k == ckDeclRefExpr and referencedUsr(e) == param:
+      if why.len == 0: why = "it hands the source object on whole"
+      return
+    if k == ckMemberRefExpr and sourceField(e, param).has: return   # a member, read in place
+    if k == ckCallExpr:
+      let kids = collectChildren(e)
+      let name = spelling(e)
+      if name == "move" and isStd(e) and clang_Cursor_getNumArguments(e) == 1 and kids.len >= 2:
+        let sf = sourceField(kids[1], param)
+        if sf.has:
+          if not ctx.definedAfterMove(clang_getCursorType(sf.field)) and
+             spelling(sf.field) notin pending: pending.add spelling(sf.field)
+          return
+      if name == "swap" and isStd(e):
+        # the member takes the value the other operand held: a value, not a moved-from state
+        for kid in kids:
+          if not sourceField(kid, param).has: ctx.scan(kid, false, param, pending, why)
+        return
+      # `other.f = v`, and for the standard library's classes `other.f.clear()` and the like
+      if kids.len >= 1:
+        var target = sourceField(kids[0], param)
+        if not target.has and clang_getCursorKind(unwrap(kids[0])) == ckMemberRefExpr:
+          let inner = collectChildren(unwrap(kids[0]))
+          if inner.len >= 1: target = sourceField(inner[0], param)
+        if target.has and (name == "operator=" or (name in movedValueResets and isStd(e))):
+          if top:
+            let at = pending.find(spelling(target.field))
+            if at >= 0: pending.delete at
+          for i in 1 ..< kids.len: ctx.scan(kids[i], false, param, pending, why)
+          return
+      # a member handed to something that takes it by a reference it could move through
+      let decl = clang_getCursorReferenced(e)
+      let na = int(clang_Cursor_getNumArguments(e))
+      for i in 0 ..< na:
+        let sf = sourceField(clang_Cursor_getArgument(e, cuint(i)), param)
+        if not sf.has or ctx.definedAfterMove(clang_getCursorType(sf.field)): continue
+        let pt = clang_getCursorType(clang_Cursor_getArgument(decl, cuint(i)))
+        let spelled = $clang_getTypeSpelling(clang_getCanonicalType(pt))
+        if pt.kind in [cint(103), cint(104)] and not spelled.startsWith("const "):
+          if why.len == 0:
+            why = "it hands member '" & spelling(sf.field) & "' to '" & name &
+                  "' by a reference that could move from it"
+    if k == ckBinaryOperator and top:
+      # `other.f = v` on a scalar or pointer member: a plain assignment
+      let kids = collectChildren(e)
+      if kids.len == 2 and sourceField(kids[0], param).has:
+        ctx.scan(kids[1], false, param, pending, why)
+        return
+    for ch in collectChildren(e): ctx.scan(ch, false, param, pending, why)
+  for i, part in parts:
+    if clang_getCursorKind(part) == ckParmDecl: continue
+    if i == parts.high:
+      for st in collectChildren(part): ctx.scan(st, true, param, pending, why)
+    else:
+      ctx.scan(part, false, param, pending, why)
+  if why.len > 0: return why
+  if pending.len > 0:
+    return "it moves from member '" & pending[0] & "' and does not assign it again afterwards"
+  ""
+
+proc validAfterMoveReason(ctx: Ctx, cls: CXCursor): string =
+  ## Why a class declared `@valid_after_move` cannot be shown to be so; "" when it can. Every
+  ## move operation the class has must leave its source defined. A class that declares none
+  ## is moved member by member (or copied), so each member's own type must be defined.
+  var found = false
+  for ch in collectChildren(cls):
+    let k = clang_getCursorKind(ch)
+    if k != ckConstructor and not (k == ckCXXMethod and spelling(ch) == "operator="): continue
+    var params: seq[CXCursor]
+    for pc in collectChildren(ch):
+      if clang_getCursorKind(pc) == ckParmDecl: params.add pc
+    if params.len != 1 or clang_getCanonicalType(clang_getCursorType(params[0])).kind != 104:
+      continue                                       # 104: an rvalue reference
+    found = true
+    let why = ctx.moveLeavesDefined(cls, ch)
+    if why.len > 0:
+      return (if k == ckConstructor: "its move constructor" else: "its move assignment") &
+             " does not establish it: " & why
+  if not found:
+    for ch in collectChildren(cls):
+      let k = clang_getCursorKind(ch)
+      if k in {ckCXXBaseSpecifier, ckFieldDecl} and
+         not ctx.definedAfterMove(clang_getCursorType(ch)):
+        return "it declares no move operation, so its members are moved one by one, and '" &
+               spelling(ch) & "' is of a type that is unspecified after a move"
+  ""
+
 proc resolveRaiiTypes(ctx: var Ctx) =
   ## Bind each `@raii` marker to the class / struct / union / class template declared at or
   ## below it (nearest, within annBindWindow, same file): instances of that type OWN a resource
@@ -6205,6 +6439,8 @@ proc resolveRaiiTypes(ctx: var Ctx) =
   # source is empty — use-after-move), a COPY is a second live handle (not a move), .get() is
   # the borrow seam. The template arguments (a custom deleter) are not the owner's identity.
   ctx.raiiTypes.incl "shared_ptr"
+  # A standard-library value some `std::move` names (see `collectMoveCandidates`).
+  ctx.raiiTypes.incl movedValueType
   for n in ctx.raiiNames: ctx.raiiTypes.incl n      # `@raii(Name)`: declared by name
   var decls: seq[tuple[file: string, line: int, name: string, cur: CXCursor]]
   proc rv(c, p: CXCursor, client: CXClientData): CXChildVisitResult {.cdecl.} =
@@ -6224,6 +6460,42 @@ proc resolveRaiiTypes(ctx: var Ctx) =
          d.line < bestLine and d.name.len > 0:
         bestLine = d.line; best = d.name
     if best.len > 0: ctx.raiiTypes.incl best
+  ctx.validAfterMoveTypes = ctx.validAfterMoveNames
+  for site in ctx.validAfterMoveSites:
+    var bestLine = high(int)
+    var best = ""
+    for d in decls:
+      if d.file == site.file and d.line >= site.line and d.line <= site.line + annBindWindow and
+         d.line < bestLine and d.name.len > 0:
+        bestLine = d.line; best = d.name
+    if best.len > 0: ctx.validAfterMoveTypes.incl best
+  # `@valid_after_move` is a claim about the class's move operations, and it is checked against
+  # them. A class it cannot be shown for is followed like any other, with the reason given;
+  # dropping one can undo another that relied on it, so repeat until nothing changes.
+  var dropped = true
+  while dropped:
+    dropped = false
+    for d in decls:
+      if d.name notin ctx.validAfterMoveTypes or
+         clang_isCursorDefinition(d.cur) == 0: continue
+      let why = ctx.validAfterMoveReason(d.cur)
+      if why.len == 0: continue
+      ctx.validAfterMoveTypes.excl d.name
+      dropped = true
+      ctx.prog.advisories.add Advisory(line: d.line, code: "VALID_AFTER_MOVE_NOT_ESTABLISHED",
+        msg: "'" & d.name & "' is declared @valid_after_move, but " & why &
+             " — a moved-from '" & d.name & "' is still treated as unspecified")
+  var defined = initHashSet[string]()
+  for d in decls:
+    if clang_isCursorDefinition(d.cur) != 0: defined.incl d.name
+  var declared: seq[string]
+  for name in ctx.validAfterMoveTypes: declared.add name
+  for name in declared:
+    if name in defined: continue
+    ctx.validAfterMoveTypes.excl name
+    ctx.prog.advisories.add Advisory(line: 0, code: "VALID_AFTER_MOVE_NOT_ESTABLISHED",
+      msg: "'" & name & "' is declared @valid_after_move, but no definition of the class is " &
+           "in the analysed sources — a moved-from '" & name & "' is still treated as unspecified")
   # Owner FIELDS: a struct / class whose fields include an owner type (an `@raii` class or the
   # built-in unique_ptr) HOLDS those owners — a local / parameter of that struct carries one RAII
   # origin per owner field, all released by the struct's destructor. One level deep.
@@ -7179,6 +7451,11 @@ proc fnVisitor(c, parent: CXCursor, client: CXClientData): CXChildVisitResult {.
                   isStatic: clang_Cursor_getStorageClass(c) == scStatic,
                   copyGaps: ctx.copyGaps.getOrDefault(usr(c), @[]),
                   selfAssignCls: ctx.selfAssign.getOrDefault(usr(c), ""))
+    # what the function declares about its result, for comparison across files
+    for rkey in [spelling(c), qualName(c)]:
+      if rkey.len > 0 and ctx.returnContracts.hasKey(rkey) and
+         ctx.returnContracts[rkey].kind == rcOwned:
+        fn.ownsReturn = true
     # the key this function's contracts live under: `Class::method` for a member function
     let fnKey = (let q = qualName(c); if q.len > 0 and (ctx.bodyContracts.hasKey(q) or ctx.ownsOut.hasKey(q) or
                  ctx.countedBy.hasKey(q) or ctx.invariants.hasKey(q) or ctx.guardedBy.hasKey(q)): q else: spelling(c))
@@ -7326,6 +7603,8 @@ proc fnVisitor(c, parent: CXCursor, client: CXClientData): CXChildVisitResult {.
       seeded.incl key
       fn.body.add emit(instr, startLine(c), a = disp, aKey = key)
       if instr == ikObligation: fn.freesParams.add (key, disp)
+      if accessor.len == 0 and instr in {ikObligation, ikBorrow}:
+        fn.paramContracts.add (idx, (if instr == ikObligation: "frees" else: "borrows"))
     # Every OTHER pointer parameter enters as an undeclared incoming pointer. Using /
     # passing it stays inert (we don't claim ownership, so a pure reader/forwarder is
     # NOT memory-relevant); only RELEASING it is UNCONTRACTED_RELEASE (intake-side
@@ -7340,6 +7619,7 @@ proc fnVisitor(c, parent: CXCursor, client: CXClientData): CXChildVisitResult {.
     # callee OWNS it, released by its destructor (ikRaiiAlloc: movable, never a leak); lvalue
     # ref (`T& v` / `const T& v`) -> a BORROW, the caller still owns it (ikBorrow: moving it
     # away is BORROW_MOVED). Tracked so std::move / member uses on the parameter are seen.
+    ctx[].collectMoveCandidates(c)
     if ctx.raiiTypes.len > 0:
       for parm in collectChildren(c):
         if clang_getCursorKind(parm) != ckParmDecl: continue
@@ -7353,7 +7633,8 @@ proc fnVisitor(c, parent: CXCursor, client: CXClientData): CXChildVisitResult {.
             ctx.raiiVars[pkey] = tn
             fn.body.add emit(ikRaiiAlloc, startLine(c), a = spelling(parm), b = tn, aKey = pkey)
           else:
-            fn.body.add emit(ikBorrow, startLine(c), a = spelling(parm), aKey = pkey)
+            fn.body.add emit(ikBorrow, startLine(c), a = spelling(parm), aKey = pkey,
+                             b = (if tn == movedValueType: movedValueType else: ""))
         elif tn in ctx.structOwnerFields:
           # a struct parameter holding owner fields: by value / && the callee OWNS every field;
           # by lvalue reference every field is a BORROW (moving one away is BORROW_MOVED).

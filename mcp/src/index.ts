@@ -17,7 +17,7 @@ import { runKoichiroSafety, summarizeSafety, SAFETY_FIXES } from "./safety.js";
 import { SAFETY_REFERENCE } from "./safety_reference.js";
 import { SAFETY_FINDINGS, type SafetyEntry, type SafetyState } from "./generated/safety_findings.js";
 
-const server = new McpServer({ name: "koichiro-mcp", version: "0.4.2" });
+const server = new McpServer({ name: "koichiro-mcp", version: "0.4.3" });
 
 server.registerTool(
   "check_memory_safety",

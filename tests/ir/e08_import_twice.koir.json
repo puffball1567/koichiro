@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 0,
+  "language": "example",
+  "file": "example/src.ex",
+  "resources": [
+    {
+      "name": "demo::heap",
+      "alloc": [
+        "alloc"
+      ],
+      "free": [
+        "dealloc"
+      ]
+    }
+  ],
+  "imports": [
+    {
+      "name": "ext",
+      "line": 1
+    },
+    {
+      "name": "ext",
+      "line": 2
+    }
+  ],
+  "functions": [
+    {
+      "name": "f",
+      "line": 3,
+      "body": []
+    }
+  ]
+}

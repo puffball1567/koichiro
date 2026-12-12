@@ -193,6 +193,11 @@ type Ctx* = object  ## module-local state during a single parse (all fields publ
   lockOrders*: seq[tuple[line: int, a, b: string]]  ## `@lock_order(a < b)` declarations
   initSites*: seq[tuple[file: string, line: int]] ## `@initcheck` opt-in marker locations
   raiiNames*: HashSet[string]        ## `@raii(Name)`: owner classes declared by NAME
+  validAfterMoveNames*: HashSet[string] ## `@valid_after_move(Name)`: classes declared by NAME
+  validAfterMoveSites*: seq[tuple[file: string, line: int]] ## `@valid_after_move` marker locations
+  validAfterMoveTypes*: HashSet[string] ## the classes that DEFINE the state a moved-from object
+                                     ## is left in (bare names): reading one after a move is
+                                     ## reading a defined value, so it is not followed
   foldedStatics*: Table[string, int64] ## file-scope `static` integer vars PROVABLY constant in this
                                      ## TU (initialised, never assigned / incremented / address-taken
                                      ## anywhere in it): USR -> value, folded in conditions
@@ -224,6 +229,12 @@ type Ctx* = object  ## module-local state during a single parse (all fields publ
                                      ## class template declared just below each is an RAII OWNER
                                      ## type (unique_ptr / kir_owned_scalar) whose instances own a
                                      ## resource their destructor releases at scope exit
+  moveCandidates*: HashSet[string]   ## decl USRs of the class-type VALUES (`std::string`, a
+                                     ## container, a class of the program) that some `std::move`
+                                     ## in their function names: each is followed as a movable
+                                     ## value, so reading it after the move and before it is given
+                                     ## a value again is USE_AFTER_MOVE. A value nothing moves is
+                                     ## not followed
   raiiTypes*: HashSet[string]        ## the bound `@raii` owner class names (bare, no template
                                      ## args / namespace): a local of one of these types is an
                                      ## ikRaiiAlloc origin — movable, never a leak

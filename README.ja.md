@@ -6,7 +6,7 @@
 
 **AI エージェントと C/C++ を書くために作りました。** [MCP サーバ](#ai-コーディングエージェントと使う-mcp)を通して、エージェントは書いたばかりの C/C++ を検査し、指摘が出た理由と直し方を確かめ、検査が何も報告しなくなるまで繰り返します。メモリ安全性は、書いた後のレビューではなく、エージェントが書く流れの一部になります。エージェントが書いた注釈は、koichiro が検査し続ける規則としてコードに残ります。
 
-> ステータス: **v0.4.2**、開発初期段階です。インタフェース、注釈の語彙、
+> ステータス: **v0.4.3**、開発初期段階です。インタフェース、注釈の語彙、
 > JSON 出力は今後も変わる可能性があります。
 >
 > 0.3.4 までは **kenbi** という名前でした。
@@ -403,7 +403,7 @@ findings は通常の `koichiro` 実行で確認してください。
 | `GREEN (contracted)` | 境界が宣言されている —— 依拠するコントラクトを *前提とすれば* 安全 |
 | `verified` | コントラクト付き依存閉包の全体もカバーされている: 信頼に委ねたものがない |
 | `trusted frontier` | GREEN が現在依拠している、カバーされていない callee —— これらをカバーすれば閉じる |
-| `@unsafe vouches` | koichiro が検査できなかった内容を作者が表明した箇所 |
+| `@unsafe vouches` | koichiro が検査できなかった内容を作者が表明した箇所。それぞれ、抑制した指摘のコード付き |
 
 `verified` は `GREEN` の真部分集合です。カバーされていない callee にコントラクトを宣言すると、関数は
 RED から GREEN に移り、その callee は trusted frontier に載ります。実際に finding を抑制している
@@ -632,6 +632,13 @@ void buf_release(Buf *b);       /* 1 つ返す。0 になれば解放 */
 派生クラスのオブジェクトを、仮想デストラクタを持たない基底クラス経由で `delete` すると `DELETE_NONVIRTUAL_BASE` です。
 `std::unique_ptr` / `std::shared_ptr`、`std::move`、`.get()` / `.release()` / `.reset()`、
 ラムダ、例外パス（`LEAK_ON_THROW`、`try` / `catch`、`noexcept` / `// @nothrow`）がモデル化されます。
+移動された後のオブジェクトが何を保持しているかは言語では決まっていないので、`std::string`、コンテナ、
+プログラム自身のクラスのいずれでも、代入し直す前に読むと `USE_AFTER_MOVE` です（標準ライブラリの
+クラスでは `clear()` も代入し直しとして扱います）。移動後の状態を自分で定義しているクラスは
+`// @valid_after_move`（または `// @valid_after_move(Name)`）で宣言します。koichiro はこの宣言を、
+クラスの移動コンストラクタと移動代入に照らして確かめます。確かめられない宣言は効果を持たず、
+`VALID_AFTER_MOVE_NOT_ESTABLISHED` が理由を示します。単純なデータ構造体は移動しても値が残るので、
+対象外です。
 完全なリファレンスは MCP サーバが `koichiro://annotations` として提供しています
 （[ソース](mcp/src/annotations.ts)）。
 
@@ -1003,8 +1010,8 @@ koichiro build/parser.koir.json
 ## テスト
 
 `tests/*.mc` はエンジンを直接駆動し（17 ケース）、`tests/ir/*.koir.json` は IR 交換形式を
-通して駆動します（28 ケース）。`tests/c/*.c` と `tests/cpp/*.cpp` は、
-それらのシナリオに加えて注釈固有のチェックを実際の C / C++ で書いたものです（388 ケース）。ランナーは
+通して駆動します（32 ケース）。`tests/c/*.c` と `tests/cpp/*.cpp` は、
+それらのシナリオに加えて注釈固有のチェックを実際の C / C++ で書いたものです（391 ケース）。ランナーは
 各ファイルを libclang で lowering し、生成された診断を —— **その発生行も含めて** —— 各ファイルの
 `//EXPECT CODE` マーカー（その行自体に書くか、`//EXPECT CODE@LINE`）と突き合わせて検証します。
 行が違っても、診断の過不足があっても suite は失敗します。`tests/run_tests_project.nim` は

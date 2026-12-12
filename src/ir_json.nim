@@ -189,7 +189,7 @@ proc parseIr*(text, path: string): Program =
     fail(top, "schemaVersion " & $version & " is not supported (this koichiro reads " &
                $irSchemaVersion & ")")
   members(root, top, ["schemaVersion", "functions"],
-          ["language", "file", "adopted", "resources"])
+          ["language", "file", "adopted", "resources", "imports"])
   if "language" in root: discard str(root, "language", top)
   let source = (if "file" in root: str(root, "file", top) else: path)
 
@@ -209,6 +209,26 @@ proc parseIr*(text, path: string): Program =
     if "size" in r: res.sizeId = str(r, "size", w)
     result.resources[res.name] = res
 
+  for i, m in list(root, "imports", top):
+    let w = "imports[" & $i & "]"
+    members(m, w, ["name", "line"], ["params", "ownsReturn"])
+    var decl = ImportDecl(name: str(m, "name", w), line: num(m, "line", w),
+                          ownsReturn: flag(m, "ownsReturn", w))
+    for other in result.imports:
+      if other.name == decl.name: fail(w, "'" & decl.name & "' is imported twice")
+    for j, p in list(m, "params", w):
+      let wp = w & ".params[" & $j & "]"
+      members(p, wp, ["index", "contract"], [])
+      let index = num(p, "index", wp)
+      if index < 0: fail(wp, "'index' must not be negative")
+      let contract = str(p, "contract", wp)
+      if contract notin ["frees", "borrows"]:
+        fail(wp, "'contract' must be \"frees\" or \"borrows\"")
+      for (seen, _) in decl.params:
+        if seen == index: fail(wp, "parameter " & $index & " is given twice")
+      decl.params.add (index, contract)
+    result.imports.add decl
+
   if flag(root, "adopted", top):
     result.allCovered = true
     result.hasKoichiroMarker = true
@@ -224,9 +244,14 @@ proc parseIr*(text, path: string): Program =
     let sc = Scope(fn: fn.name, where: w)
     for j, p in list(f, "params", w):
       let wp = w & ": params[" & $j & "]"
-      members(p, wp, ["var", "contract"], [])
+      members(p, wp, ["var", "contract"], ["index"])
       let v = sc.variable(p, "var", wp)
-      case str(p, "contract", wp)
+      let contract = str(p, "contract", wp)
+      if "index" in p:
+        let index = num(p, "index", wp)
+        if index < 0: fail(wp, "'index' must not be negative")
+        if contract != "none": fn.paramContracts.add (index, contract)
+      case contract
       of "frees":
         fn.body.add instr(ikObligation, fn.line, v.disp, v.key)
         fn.freesParams.add (v.key, v.disp)
@@ -371,7 +396,7 @@ proc emitIr*(prog: Program, source: string): JsonNode =
   for fn in prog.funcs:
     for field, v in fieldPairs(fn):
       when field in ["name", "file", "line", "body", "freesParams", "ownsReturn", "calls",
-                     "isStatic", "countEnd"]:
+                     "isStatic", "countEnd", "paramContracts"]:
         discard
       else:
         if not unset(v): cannot("function '" & fn.name & "' with '" & field & "'")

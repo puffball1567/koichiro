@@ -6,7 +6,7 @@
 
 **Feito para escrever C/C++ com agentes de IA.** Por meio do seu [servidor MCP](#com-agentes-de-programação-com-ia-mcp), um agente verifica o C/C++ que acabou de escrever, pergunta por que um achado aparece e como é a correção, e repete até que as verificações não relatem nada. A segurança de memória passa a fazer parte do ciclo de escrita do agente em vez de uma revisão posterior, e as anotações que ele escreve ficam no código como regras que o koichiro continua verificando.
 
-> Status: **v0.4.2**, desenvolvimento inicial. As interfaces, o vocabulário de anotações e a
+> Status: **v0.4.3**, desenvolvimento inicial. As interfaces, o vocabulário de anotações e a
 > saída JSON ainda podem mudar.
 >
 > Anteriormente chamado **kenbi** (até a versão 0.3.4).
@@ -408,7 +408,7 @@ Uma anotação não é uma prova, e o resultado de cobertura diz isso:
 | `GREEN (contracted)` | as fronteiras estão declaradas — seguro *dados* os contratos em que se apoia |
 | `verified` | todo o seu fecho de dependências com contrato também está coberto: nada aceito por confiança |
 | `trusted frontier` | os chamados não cobertos em que um GREEN se apoia atualmente — cubra-os para fechá-lo |
-| `@unsafe vouches` | os locais onde o autor afirmou o que o koichiro não pôde verificar |
+| `@unsafe vouches` | os locais onde o autor afirmou o que o koichiro não pôde verificar, cada um com o código do achado que suprimiu |
 
 `verified` é um subconjunto estrito de `GREEN`. Declarar um contrato em um chamado não coberto
 move uma função de RED para GREEN e coloca esse chamado na fronteira de confiança; um `@unsafe`
@@ -657,7 +657,13 @@ koichiro verifica que o destrutor o faz. Copiar tal classe sem operações de c�
 `SELF_ASSIGN_UNSAFE`. Excluir um objeto derivado por meio de uma classe base sem destrutor
 virtual é `DELETE_NONVIRTUAL_BASE`. `std::unique_ptr` / `std::shared_ptr`, `std::move`, `.get()` /
 `.release()` / `.reset()`, lambdas e caminhos de exceção (`LEAK_ON_THROW`, `try` / `catch`,
-`noexcept` / `// @nothrow`) são modelados. A referência completa é servida pelo servidor MCP como
+`noexcept` / `// @nothrow`) são modelados. A linguagem não define o que contém um objeto de uma classe do qual se moveu; lê-lo — um
+`std::string`, um contêiner, uma classe do programa — antes de o atribuir de novo é
+`USE_AFTER_MOVE` (para as classes da biblioteca padrão, `clear()` também conta). Uma classe que
+define o estado em que fica declara-o com `// @valid_after_move` (ou
+`// @valid_after_move(Name)`), e o koichiro verifica isso no construtor de movimento e na
+atribuição por movimento da classe: uma declaração que não pode ser estabelecida não tem efeito, e
+`VALID_AFTER_MOVE_NOT_ESTABLISHED` diz porquê. Dados simples mantêm o valor e não são seguidos. A referência completa é servida pelo servidor MCP como
 `koichiro://annotations` ([fonte](mcp/src/annotations.ts)).
 
 ### Saltos não locais (`setjmp` / `longjmp`)
@@ -1045,8 +1051,8 @@ que é reportada. Veja [docs/ir_interchange.md](docs/ir_interchange.md) (em ingl
 ## Testes
 
 `tests/*.mc` acionam o motor diretamente (17 casos), e `tests/ir/*.koir.json` o fazem pelo
-formato de intercâmbio de IR (28 casos). `tests/c/*.c` e `tests/cpp/*.cpp` carregam
-esses cenários mais as verificações específicas de anotações em C e C++ reais (388 casos); o
+formato de intercâmbio de IR (32 casos). `tests/c/*.c` e `tests/cpp/*.cpp` carregam
+esses cenários mais as verificações específicas de anotações em C e C++ reais (391 casos); o
 runner rebaixa cada um via libclang e verifica os diagnósticos produzidos — **incluindo a sua
 linha de origem** — contra os marcadores `//EXPECT CODE` em cada arquivo (na própria linha, ou
 `//EXPECT CODE@LINE`). Uma linha errada ou um diagnóstico faltante / excedente faz a suíte

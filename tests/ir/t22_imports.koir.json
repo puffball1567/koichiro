@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 0,
+  "language": "example",
+  "file": "example/src.ex",
+  "resources": [
+    {
+      "name": "demo::heap",
+      "alloc": [
+        "alloc"
+      ],
+      "free": [
+        "dealloc"
+      ]
+    }
+  ],
+  "imports": [
+    {
+      "name": "ext_make",
+      "line": 1,
+      "ownsReturn": true
+    },
+    {
+      "name": "ext_take",
+      "line": 2,
+      "params": [
+        {
+          "index": 0,
+          "contract": "frees"
+        },
+        {
+          "index": 1,
+          "contract": "borrows"
+        }
+      ]
+    }
+  ],
+  "functions": [
+    {
+      "name": "f",
+      "line": 3,
+      "body": []
+    }
+  ]
+}

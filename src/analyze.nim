@@ -81,7 +81,7 @@ type
                        ## their declared version and the result of checking their build
                        ## requirements. What a consumer needs to tell "contracts exist for this
                        ## library" from "contracts written for the build in front of me".
-    unsafeVouches*: seq[tuple[fn: string, line: int]]
+    unsafeVouches*: seq[tuple[fn: string, line: int, code: string]]
                        ## every `@unsafe` that actually suppressed a finding, with the function
                        ## it sits in. `@unsafe` is the strongest form of trust residue — the
                        ## author asserting what koichiro could not check — so a function carrying
@@ -106,9 +106,10 @@ type
     ## GREEN that rests on nothing unverified) can span the project instead of stopping at
     ## every file boundary.
     funcs*: seq[Func]
+    imports*: seq[ImportDecl]  ## functions defined elsewhere, as this file takes them to be
     status*: Table[string, tuple[adopted, green, vouched: bool]]
     flows*: seq[FlowInfo]   ## this file's entry-point flows, re-resolved by projectCoverage
-    unsafeVouches*: seq[tuple[fn: string, line: int]]   ## its `@unsafe` trust residue
+    unsafeVouches*: seq[tuple[fn: string, line: int, code: string]]   ## its `@unsafe` trust residue
     blocks*: int            ## its block-level `@koichiro` adoptions
     contractPackages*: seq[ContractPackage]  ## the shipped contract sets it applied
 
@@ -852,6 +853,7 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
     a.interiorVar[s.keyA] = false
     a.originDecl[o] = s.line
     a.originDisp[o] = s.a
+    if s.b.len > 0: a.originRes[o] = s.b     # what kind of thing is borrowed, when stated
     a.borrowedOrigins.incl o
     st[o] = {asOwned}
   of ikGoto, ikBreak, ikContinue, ikThrow, ikOwnsOut, ikMayLongjmp:
@@ -907,6 +909,8 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
       return
     a.varOrigin[s.keyB] = o
     a.interiorVar[s.keyB] = false
+    a.movedHandles.del s.keyB          # the receiver holds the resource: `x = std::move(y)`
+                                       # after `y = std::move(x)` gives x its own back
     a.movedHandles[s.keyA] = o
   of ikSetNull:
     # `p = NULL` (or a release declared to return NULL): p owns nothing from here and releasing
@@ -1733,6 +1737,10 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
         a.addDiag(s.line, "BORROW_MOVED",
           "moves arena-managed '" & s.a & "' individually — its arena owns it; region memory " &
           "cannot be handed to a `@moves` sink (which would release it)")
+      elif a.originRes.getOrDefault(o, "") == movedValueResource:
+        a.addDiag(s.line, "BORROW_MOVED",
+          "moves '" & s.a & "', a value received by reference — the caller still holds it " &
+          "and is left with a moved-from value it may go on to read")
       else:
         a.addDiag(s.line, "BORROW_MOVED",
           "moves '" & s.a & "' which is only borrowed (" & a.contractWord("borrows") &
@@ -4552,7 +4560,7 @@ proc analyzeFull*(prog: Program): tuple[diags: seq[Diag], cov: CoverageStats, un
           # an `@unsafe` that actually suppresses something: the author is asserting what
           # koichiro could not check. GREEN, because the boundary is declared — never `verified`.
           vouched = true
-          cov.unsafeVouches.add (fn: fn.name, line: a.diags[i].line)
+          cov.unsafeVouches.add (fn: fn.name, line: a.diags[i].line, code: a.diags[i].code)
         else: hasRed = true
       if fn.name.len > 0:
         status[fn.name] = (adopted, adopted and not hasRed, vouched)
@@ -4566,6 +4574,7 @@ proc analyzeFull*(prog: Program): tuple[diags: seq[Diag], cov: CoverageStats, un
     cov.blocks = prog.coveredBlocks.len
     unit.flows = cov.flows
     unit.unsafeVouches = cov.unsafeVouches
+    unit.imports = prog.imports
     unit.blocks = cov.blocks
     unit.contractPackages = prog.contractPackages
   else:
@@ -4616,6 +4625,63 @@ proc analyzeFull*(prog: Program): tuple[diags: seq[Diag], cov: CoverageStats, un
 proc analyze*(prog: Program): seq[Diag] =
   ## Diags-only view (the test harness + callers that don't need coverage).
   analyzeFull(prog).diags
+
+proc boundaryFindings*(units: seq[ProjectUnit]):
+    tuple[diags: seq[tuple[unit: int, diag: Diag]], matched, unmatched: int] =
+  ## BOUNDARIES between files that state their side separately. Each import — a function one
+  ## file takes to be defined elsewhere, with the contract its calls were lowered under — is
+  ## compared with the definition another analysed file has of that name. A disagreement means
+  ## the two sides were checked against different contracts: each can be clean on its own
+  ## while the pair releases an object twice, or never.
+  ##
+  ## `matched` counts the imports a definition was found for, `unmatched` those nothing
+  ## analysed defines (they stay on the trusted frontier).
+  var defs = initTable[string, Func]()
+  for u in units:
+    for fn in u.funcs:
+      if not fn.isStatic and fn.name.len > 0 and fn.name notin defs: defs[fn.name] = fn
+  proc held(params: seq[tuple[index: int, contract: string]], index: int): string =
+    for (i, c) in params:
+      if i == index: return c
+    "borrows"                    # nothing declared: the caller keeps what it passes
+  for ui, u in units:
+    for imp in u.imports:
+      if imp.name notin defs:
+        inc result.unmatched
+        continue
+      inc result.matched
+      let def = defs[imp.name]
+      var indexes: seq[int]
+      for (i, _) in imp.params:
+        if i notin indexes: indexes.add i
+      for (i, _) in def.paramContracts:
+        if i notin indexes: indexes.add i
+      for i in indexes:
+        let here = held(imp.params, i)
+        let there = held(def.paramContracts, i)
+        if here == there: continue
+        let consequence =
+          if here == "frees": "the caller gives the object up and the function does not " &
+                              "release it: it is never released"
+          else: "the caller keeps the object and the function releases it: it is released " &
+                "twice, or used after the release"
+        result.diags.add (ui, Diag(line: imp.line, code: "BOUNDARY_CONTRACT_MISMATCH",
+          sev: sevError,
+          msg: "'" & imp.name & "' is taken here to hold argument " & $(i + 1) & " as `" &
+               here & "`, but its definition (" & def.file & ":" & $def.line &
+               ") declares `" & there & "` — " & consequence))
+      if imp.ownsReturn != def.ownsReturn:
+        let consequence =
+          if imp.ownsReturn: "the caller releases a result the function still owns: it is " &
+                             "released twice"
+          else: "the function hands its result over and the caller does not take it: it " &
+                "is never released"
+        result.diags.add (ui, Diag(line: imp.line, code: "BOUNDARY_CONTRACT_MISMATCH",
+          sev: sevError,
+          msg: "'" & imp.name & "' is taken here to " &
+               (if imp.ownsReturn: "hand its result over" else: "keep its result") &
+               ", but its definition (" & def.file & ":" & $def.line & ") " &
+               (if def.ownsReturn: "hands it over" else: "keeps it") & " — " & consequence))
 
 proc projectCoverage*(units: seq[ProjectUnit]): CoverageStats =
   ## PROJECT coverage over several analysed translation units. Each file's verdicts are its
