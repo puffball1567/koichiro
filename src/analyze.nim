@@ -1229,6 +1229,10 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
     let o = a.nextOrigin
     inc a.nextOrigin
     a.varOrigin[s.keyA] = o
+    a.movedHandles.del s.keyA     # given a value again: no longer the handle that was moved
+                                  # from. Without this the record outlives the rebinding, and
+                                  # where a loop's entry and back edge meet — the handle bound
+                                  # to its first origin again — it read as still moved from
     a.interiorVar[s.keyA] = false
     a.interiorOff[s.keyA] = 0     # a fresh block: the handle addresses its start
     a.originRes[o] = s.b
@@ -1982,11 +1986,16 @@ proc dropOrphanedFreed(st: var StateMap, vo: Table[string, int]) =
   ## unreferenced at the body exit, but merging it into the loop head made the (rebound)
   ## aliases look like uses of freed memory on the next iteration. An OWNED orphan is a leak
   ## and stays — that is the leak scan's business.
+  ##
+  ## The same holds for an origin that was MOVED away and that no handle names: an owner
+  ## moved from and then given a new value inside a loop (`old = std::move(cur); cur = T(..);`)
+  ## leaves its first origin moved and unreferenced at the body exit, and merging that into the
+  ## head made the next iteration's move read as a second move of it.
   var live: HashSet[int]
   for _, o in vo: live.incl o
   var drop: seq[int]
   for o, s in st:
-    if o notin live and asOwned notin s and asFreed in s: drop.add o
+    if o notin live and asOwned notin s and (asFreed in s or asMoved in s): drop.add o
   for o in drop: st.del o
 
 proc joinBindings(a: var Analyzer, st: var StateMap,
@@ -2385,6 +2394,11 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
       var headBind = a.varOrigin
       var headInterior = a.interiorVar
       var headOff = a.interiorOff
+      # …and the record of which owner HANDLES have been moved from. An owner moved to another
+      # owner inside the body and not given a value again (`old = std::move(cur);`) is moved
+      # from when the next iteration starts; restoring the record from `base` on every pass
+      # forgot that, and the second iteration's move went unreported.
+      var headMoved = a.movedHandles
       # `do … while (0)` has no back edge at all: the body runs exactly once, so the head is
       # the entry state and no fixpoint is needed. Iterating one anyway made the release in the
       # standard `do { … } while (0)` macro wrapper a double free of itself.
@@ -2395,6 +2409,7 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
         a.varOrigin = headBind
         a.interiorVar = headInterior
         a.interiorOff = headOff
+        a.movedHandles = headMoved
         for k in headAmbiguous: a.ambiguousHandles.incl k
         for k in headUnknown:
           if k in a.varOrigin:
@@ -2413,6 +2428,9 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
         # via break/continue/return) AND every `continue`.
         var newHead = head
         var newHeadN = headN
+        var newMoved = headMoved
+        if not bodyDiverged:
+          for k, o in a.movedHandles: newMoved[k] = o
         if not bodyDiverged:
           dropOrphanedFreed(bodySt, a.varOrigin)  # a replaced-and-released buffer no handle names
           mergeStateInto(newHead, bodySt)
@@ -2452,9 +2470,10 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
         let newOff = a.interiorOff
         if newHead == head and newHeadN == headN and newUnknown == headUnknown and
            newAmbiguous == headAmbiguous and newBind == headBind and
-           newInterior == headInterior and newOff == headOff:
+           newInterior == headInterior and newOff == headOff and newMoved == headMoved:
           converged = true
           break                                            # fixpoint reached
+        headMoved = newMoved
         head = newHead
         headN = newHeadN
         headUnknown = newUnknown
@@ -2475,6 +2494,7 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
       a.varOrigin = headBind
       a.interiorVar = headInterior
       a.interiorOff = headOff
+      a.movedHandles = headMoved
       for k in headAmbiguous: a.ambiguousHandles.incl k
       for k in headUnknown:
         if k in a.varOrigin: a.ambiguousHandles.incl k
