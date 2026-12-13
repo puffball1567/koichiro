@@ -8,6 +8,17 @@ and the JSON output may change in any minor version.
 
 ## [Unreleased]
 
+### Fixed
+
+- An object moved from and given a new value in every iteration of a loop was reported:
+  `Item old = std::move(current); current = Item(old.value + "x");` in a loop drew
+  `DOUBLE_MOVE` at the move and `USE_AFTER_MOVE` after the loop. Where the loop's entry and its
+  back edge meet, the origin that had been moved away — and that nothing named any more — was
+  still carried into the next iteration. (#42)
+- An owner moved to another owner in every iteration and never given a value again
+  (`std::unique_ptr<int> old = std::move(current);` in a loop) was not reported: the record
+  of the moved-from handle was not carried around the loop. It is `DOUBLE_MOVE` now.
+
 ## [0.4.3] - 2026-12-12
 
 ### Added

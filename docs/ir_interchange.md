@@ -223,7 +223,7 @@ many were and were not:
 `tests/run_tests_ir_roundtrip.nim` lowers each C/C++ test with the built-in front end, writes
 the result out as an interchange description, reads it back and analyses both. A test that
 version 0 can express has to draw the same findings both ways; a test it cannot express is
-refused by the writer with the reason, and counted. Of the 391 C/C++ tests, 53 are expressible
+refused by the writer with the reason, and counted. Of the 392 C/C++ tests, 53 are expressible
 and round-trip, and 335 use something version 0 does not have.
 
 ## What version 0 does not have
