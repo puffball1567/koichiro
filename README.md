@@ -1038,8 +1038,10 @@ file, which koichiro analyses like a C file:
 koichiro build/parser.koir.json
 ```
 
-The format is experimental (`schemaVersion` 0) and covers ownership only: allocation, release,
-use, copies, moves, returns, branches and loops. koichiro refuses a description it does not
+The format is experimental (`schemaVersion` 0) and covers ownership: allocation, release,
+use, copies, moves, returns, branches and loops. It also carries the calls each function makes,
+so a described unit can stand among the `sources` of a `--safety` project and be checked
+together with the C code it calls into. koichiro refuses a description it does not
 fully understand, and the front end writes what it could not translate as an `unsupported`
 operation, which is reported. See [docs/ir_interchange.md](docs/ir_interchange.md).
 

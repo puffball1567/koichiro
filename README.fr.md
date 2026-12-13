@@ -1062,8 +1062,10 @@ fonctions sous forme de fichier JSON, que koichiro analyse comme un fichier C :
 koichiro build/parser.koir.json
 ```
 
-Le format est expérimental (`schemaVersion` 0) et ne couvre que la possession : allocation,
-libération, utilisation, copies, déplacements, retours, branches et boucles. koichiro refuse une
+Le format est expérimental (`schemaVersion` 0) et couvre la possession : allocation,
+libération, utilisation, copies, déplacements, retours, branches et boucles. Il porte aussi les
+appels de chaque fonction : une unité décrite peut figurer parmi les `sources` d'un projet
+`--safety` et être vérifiée avec le code C qu'elle appelle. koichiro refuse une
 description qu'il ne comprend pas entièrement, et le front-end écrit ce qu'il n'a pas pu traduire
 comme une opération `unsupported`, qui est signalée. Voir
 [docs/ir_interchange.md](docs/ir_interchange.md) (en anglais).

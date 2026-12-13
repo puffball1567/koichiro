@@ -937,8 +937,9 @@ koichiro 像分析 C 文件一样分析它：
 koichiro build/parser.koir.json
 ```
 
-该格式是实验性的（`schemaVersion` 0），只覆盖所有权：分配、释放、使用、复制、移动、返回、
-分支和循环。koichiro 会拒绝它不能完全理解的描述；前端把无法翻译的结构写成 `unsupported`
+该格式是实验性的（`schemaVersion` 0），覆盖所有权：分配、释放、使用、复制、移动、返回、
+分支和循环。它还携带每个函数所做的调用，因此被描述的单元可以列入 `--safety` 项目的
+`sources`，与它所调用的 C 代码一起检查。koichiro 会拒绝它不能完全理解的描述；前端把无法翻译的结构写成 `unsupported`
 操作，该操作会被报告。详见 [docs/ir_interchange.md](docs/ir_interchange.md)（英文）。
 
 ## 测试

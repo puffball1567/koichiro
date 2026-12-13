@@ -1052,8 +1052,10 @@ koichiro analiza como un archivo C:
 koichiro build/parser.koir.json
 ```
 
-El formato es experimental (`schemaVersion` 0) y cubre solo la propiedad: asignación,
-liberación, uso, copias, movimientos, retornos, ramas y bucles. koichiro rechaza una descripción
+El formato es experimental (`schemaVersion` 0) y cubre la propiedad: asignación,
+liberación, uso, copias, movimientos, retornos, ramas y bucles. También lleva las llamadas que
+hace cada función, de modo que una unidad descrita puede figurar entre los `sources` de un
+proyecto `--safety` y comprobarse junto con el código C al que llama. koichiro rechaza una descripción
 que no entiende por completo, y el front end escribe lo que no pudo traducir como una operación
 `unsupported`, que se reporta. Véase [docs/ir_interchange.md](docs/ir_interchange.md) (en
 inglés).

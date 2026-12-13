@@ -8,6 +8,17 @@ and the JSON output may change in any minor version.
 
 ## [Unreleased]
 
+### Added
+
+- **Described units in `--safety` projects.** The interchange format carries the facts the
+  configured checks read — the calls each function makes and what it does with function
+  pointers — in a new `effects` member, and a `.koir.json` file can be listed among a
+  project's `sources`. A function written in another language is then checked together with
+  the C code it calls into: a forbidden effect two calls away in C is reported with the whole
+  chain. The description names the files its facts were taken from with their digests, and a
+  run is refused when one of them has changed. Checks that depend on the order of operations
+  (protocols) report a described function as `unverified`.
+
 ### Fixed
 
 - An object moved from and given a new value in every iteration of a loop was reported:

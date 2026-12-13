@@ -19,6 +19,7 @@ task testir, "run the IR interchange format suite":
   exec "nim r --hints:off -d:release tests/run_tests_ir.nim"
   exec "nim r --hints:off -d:release tests/run_tests_ir_roundtrip.nim"   # needs libclang
   exec "nim r --hints:off -d:release tests/run_tests_boundary.nim"       # needs libclang
+  exec "nim r --hints:off -d:release tests/run_tests_ir_effects.nim"     # needs libclang
 
 task testc, "run the libclang front-end suite on real C / C++ (needs libclang)":
   exec "nim r --hints:off -d:release tests/run_tests_c.nim"
@@ -38,6 +39,7 @@ task testsafety, "build and test configured effect and protocol verification":
   exec "python3 tests/run_tests_boundary_results.py"
   exec "python3 tests/run_tests_composition.py"
   exec "python3 tests/run_tests_blocks.py"
+  exec "python3 tests/run_tests_safety_descriptions.py"
   exec "python3 tests/run_tests_arguments.py"
   exec "python3 tests/run_tests_recursion.py"
   exec "python3 tests/run_tests_state_effects.py"
@@ -106,6 +108,7 @@ task testall, "run every test suite":
   exec "nim r --hints:off -d:release tests/run_tests_c.nim"
   exec "nim r --hints:off -d:release tests/run_tests_ir_roundtrip.nim"
   exec "nim r --hints:off -d:release tests/run_tests_boundary.nim"
+  exec "nim r --hints:off -d:release tests/run_tests_ir_effects.nim"
   exec "nim r --hints:off -d:release tests/run_tests_loop_bindings.nim"
   exec "nim c --hints:off -d:release -o:koichiro src/koichiro.nim"
   exec "nim r --hints:off -d:release tests/run_tests_project.nim"   # uses ./koichiro for the --project checks
@@ -121,6 +124,7 @@ task testall, "run every test suite":
   exec "python3 tests/run_tests_boundary_results.py"
   exec "python3 tests/run_tests_composition.py"
   exec "python3 tests/run_tests_blocks.py"
+  exec "python3 tests/run_tests_safety_descriptions.py"
   exec "python3 tests/run_tests_arguments.py"
   exec "python3 tests/run_tests_recursion.py"
   exec "python3 tests/run_tests_state_effects.py"

@@ -1081,8 +1081,10 @@ JSON-Datei übergeben, die koichiro wie eine C-Datei analysiert:
 koichiro build/parser.koir.json
 ```
 
-Das Format ist experimentell (`schemaVersion` 0) und deckt nur Ownership ab: Allokation,
-Freigabe, Verwendung, Kopien, Moves, Rückgaben, Verzweigungen und Schleifen. koichiro lehnt eine
+Das Format ist experimentell (`schemaVersion` 0) und deckt Ownership ab: Allokation,
+Freigabe, Verwendung, Kopien, Moves, Rückgaben, Verzweigungen und Schleifen. Es trägt außerdem die
+Aufrufe jeder Funktion, sodass eine beschriebene Einheit unter den `sources` eines
+`--safety`-Projekts stehen und zusammen mit dem C-Code geprüft werden kann, den sie aufruft. koichiro lehnt eine
 Beschreibung ab, die es nicht vollständig versteht, und das Frontend schreibt, was es nicht
 übersetzen konnte, als Operation `unsupported`, die gemeldet wird. Siehe
 [docs/ir_interchange.md](docs/ir_interchange.md) (Englisch).

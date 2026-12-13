@@ -13,7 +13,7 @@
 ## could not translate is said in the file with the `unsupported` operation, which the engine
 ## reports.
 
-import std/[json, tables, sets, strutils]
+import std/[json, os, tables, sets, strutils]
 import ir
 
 type IrFormatError* = object of CatchableError
@@ -174,6 +174,168 @@ proc body(sc: Scope, prog: Program, nodes: seq[JsonNode], where: string): seq[St
   for i, n in nodes:
     result.add sc.statement(prog, n, where & "[" & $i & "]")
 
+# --- effect facts ---------------------------------------------------------------------------
+#
+# What the configured checks (`--safety`) read: for each function, the calls it makes and what
+# it does with function pointers. A description that carries them can stand in a project's
+# `sources` next to C/C++ translation units.
+
+proc cannot(what: string) {.noreturn.}
+
+const fnValueKinds = {'f': "function", 'p': "parameter", 'n': "null", 'o': "other"}
+
+proc fnValueKind(n: JsonNode, where: string): char =
+  let word = str(n, "kind", where)
+  for (c, w) in fnValueKinds:
+    if w == word: return c
+  fail(where, "'kind' must be \"function\", \"parameter\", \"null\" or \"other\"")
+
+proc text(n: JsonNode, key, where: string): string =
+  ## An optional string member: "" when absent, never empty when present.
+  if key in n: str(n, key, where) else: ""
+
+proc count(n: JsonNode, key, where: string): int =
+  ## A required member that is a non-negative integer.
+  result = num(n, key, where)
+  if result < 0: fail(where, "'" & key & "' must not be negative")
+
+proc parseEffects(n: JsonNode, where, baseDir: string): EffectUnit =
+  proc located(path: string): string =
+    if path.isAbsolute: path else: normalizedPath(baseDir / path)
+  members(n, where, ["inputs", "functions"],
+          ["target", "arguments", "unsupported", "requirements", "cellStores"])
+  if "target" in n:
+    let t = n["target"]
+    let w = where & ": target"
+    members(t, w, ["triple", "pointerWidth"], [])
+    result.targetTriple = str(t, "triple", w)
+    result.pointerWidth = count(t, "pointerWidth", w)
+    if result.pointerWidth == 0: fail(w, "'pointerWidth' must be positive")
+  result.arguments = names(n, "arguments", where)
+  result.unsupported = names(n, "unsupported", where)
+  for i, e in list(n, "inputs", where):
+    let w = where & ": inputs[" & $i & "]"
+    members(e, w, ["path", "sha1"], [])
+    let digest = str(e, "sha1", w).toUpperAscii
+    if digest.len != 40 or not digest.allCharsInSet(HexDigits):
+      fail(w, "'sha1' must be 40 hexadecimal digits")
+    result.inputs.add (located(str(e, "path", w)), digest)
+  if result.inputs.len == 0:
+    fail(where, "'inputs' must name at least one file the facts were taken from")
+  for i, e in list(n, "requirements", where):
+    let w = where & ": requirements[" & $i & "]"
+    members(e, w, ["symbol", "profile"], [])
+    result.requirements.add (str(e, "symbol", w), str(e, "profile", w))
+  for i, e in list(n, "cellStores", where):
+    let w = where & ": cellStores[" & $i & "]"
+    members(e, w, ["cell", "kind", "file", "line"], ["symbol"])
+    result.cellStores.add (str(e, "cell", w), fnValueKind(e, w), text(e, "symbol", w),
+                           located(str(e, "file", w)), count(e, "line", w))
+  for i, f in list(n, "functions", where):
+    var w = where & ": functions[" & $i & "]"
+    members(f, w, ["symbol", "name", "file", "first", "last"],
+            ["nameLine", "external", "blockOf", "params", "calls", "unsupported",
+             "addressTaken", "pointerStores"])
+    var fn = EffectFunction(symbol: str(f, "symbol", w), name: str(f, "name", w),
+                            file: located(str(f, "file", w)), first: count(f, "first", w),
+                            last: count(f, "last", w), external: flag(f, "external", w),
+                            protocolOwner: text(f, "blockOf", w))
+    w = where & ": function '" & fn.name & "'"
+    if fn.last < fn.first: fail(w, "'last' is before 'first'")
+    if "nameLine" in f: fn.nameLine = count(f, "nameLine", w)
+    fn.addressTaken = names(f, "addressTaken", w)
+    for j, e in list(f, "params", w):
+      let wp = w & ": params[" & $j & "]"
+      members(e, wp, [], ["symbol", "function"])     # an unnamed parameter has no symbol
+      fn.params.add (text(e, "symbol", wp), flag(e, "function", wp))
+    for j, e in list(f, "unsupported", w):
+      let wu = w & ": unsupported[" & $j & "]"
+      members(e, wu, ["line", "reason"], [])
+      fn.unsupported.add (count(e, "line", wu), str(e, "reason", wu))
+    for j, e in list(f, "pointerStores", w):
+      let ws = w & ": pointerStores[" & $j & "]"
+      members(e, ws, ["target", "kind"], ["symbol"])
+      fn.pointerStores.add (str(e, "target", ws), fnValueKind(e, ws), text(e, "symbol", ws))
+    for j, e in list(f, "calls", w):
+      let wc = w & ": calls[" & $j & "]"
+      members(e, wc, ["line"], ["symbol", "name", "file", "indirect", "pointer",
+                               "functionArguments"])
+      var call = EffectCall(symbol: text(e, "symbol", wc), name: text(e, "name", wc),
+                            line: count(e, "line", wc), indirect: flag(e, "indirect", wc),
+                            pointer: text(e, "pointer", wc))
+      if "file" in e: call.file = located(str(e, "file", wc))
+      if call.symbol.len == 0 and not call.indirect:
+        fail(wc, "a call names its callee with 'symbol', or is marked 'indirect'")
+      for k, a in list(e, "functionArguments", wc):
+        let wa = wc & ": functionArguments[" & $k & "]"
+        members(a, wa, ["position", "kind"], ["symbol"])
+        call.fnArgs.add (count(a, "position", wa), fnValueKind(a, wa), text(a, "symbol", wa))
+      fn.calls.add call
+    result.functions.add fn
+
+proc effectsNode*(u: EffectUnit): JsonNode =
+  ## The effect facts of a unit as the `effects` member of a description. The ordered protocol
+  ## tree of a function is not part of schemaVersion 0 and is not written.
+  proc kindWord(c: char): string =
+    for (k, w) in fnValueKinds:
+      if k == c: return w
+    cannot("a function value of kind '" & $c & "'")
+  proc put(n: JsonNode, key, value: string) =
+    if value.len > 0: n[key] = %value
+  result = %*{"inputs": [], "functions": []}
+  if u.targetTriple.len > 0:
+    result["target"] = %*{"triple": u.targetTriple, "pointerWidth": u.pointerWidth}
+  if u.arguments.len > 0: result["arguments"] = %u.arguments
+  if u.unsupported.len > 0: result["unsupported"] = %u.unsupported
+  for item in u.inputs: result["inputs"].add %*{"path": item.path, "sha1": item.digest}
+  if u.requirements.len > 0:
+    result["requirements"] = newJArray()
+    for r in u.requirements:
+      result["requirements"].add %*{"symbol": r.symbol, "profile": r.profile}
+  if u.cellStores.len > 0:
+    result["cellStores"] = newJArray()
+    for c in u.cellStores:
+      let n = %*{"cell": c.cell, "kind": kindWord(c.kind), "file": c.file, "line": c.line}
+      n.put("symbol", c.symbol)
+      result["cellStores"].add n
+  for fn in u.functions:
+    let f = %*{"symbol": fn.symbol, "name": fn.name, "file": fn.file, "first": fn.first,
+               "last": fn.last, "nameLine": fn.nameLine}
+    if fn.external: f["external"] = %true
+    f.put("blockOf", fn.protocolOwner)
+    if fn.addressTaken.len > 0: f["addressTaken"] = %fn.addressTaken
+    if fn.params.len > 0:
+      f["params"] = newJArray()
+      for p in fn.params:
+        let n = newJObject()
+        n.put("symbol", p.symbol)
+        if p.fn: n["function"] = %true
+        f["params"].add n
+    if fn.unsupported.len > 0:
+      f["unsupported"] = newJArray()
+      for x in fn.unsupported: f["unsupported"].add %*{"line": x.line, "reason": x.reason}
+    if fn.pointerStores.len > 0:
+      f["pointerStores"] = newJArray()
+      for st in fn.pointerStores:
+        let n = %*{"target": st.target, "kind": kindWord(st.kind)}
+        n.put("symbol", st.symbol)
+        f["pointerStores"].add n
+    if fn.calls.len > 0:
+      f["calls"] = newJArray()
+      for c in fn.calls:
+        let n = %*{"line": c.line}
+        n.put("symbol", c.symbol); n.put("name", c.name); n.put("file", c.file)
+        n.put("pointer", c.pointer)
+        if c.indirect: n["indirect"] = %true
+        if c.fnArgs.len > 0:
+          n["functionArguments"] = newJArray()
+          for a in c.fnArgs:
+            let an = %*{"position": a.pos, "kind": kindWord(a.kind)}
+            an.put("symbol", a.symbol)
+            n["functionArguments"].add an
+        f["calls"].add n
+    result["functions"].add f
+
 proc parseIr*(text, path: string): Program =
   ## The program an interchange file describes. `path` is the file's own path, the source file
   ## when the description names none.
@@ -189,11 +351,13 @@ proc parseIr*(text, path: string): Program =
     fail(top, "schemaVersion " & $version & " is not supported (this koichiro reads " &
                $irSchemaVersion & ")")
   members(root, top, ["schemaVersion", "functions"],
-          ["language", "file", "adopted", "resources", "imports"])
+          ["language", "file", "adopted", "resources", "imports", "effects"])
   if "language" in root: discard str(root, "language", top)
   let source = (if "file" in root: str(root, "file", top) else: path)
 
   result.described = true
+  if "effects" in root:
+    result.effects = parseEffects(root["effects"], "effects", absolutePath(path).parentDir)
   result.resources = initTable[string, Resource]()
   for i, r in list(root, "resources", top):
     let w = "resources[" & $i & "]"
