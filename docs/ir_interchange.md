@@ -14,9 +14,10 @@ A file is read as an interchange file when its name ends in `.koir.json`. `--for
 `--format=sarif` work as for C/C++ input, and the exit status is the same: 0 clean, 1 findings,
 2 a description koichiro refuses to read.
 
-> **Experimental.** This is `schemaVersion` 0. It covers ownership only — allocation, release,
-> use, copies, moves, returns, branches and loops — and it will change. A file written for one
-> version is refused by a koichiro that reads another.
+> **Experimental.** This is `schemaVersion` 0. It covers ownership — allocation, release,
+> use, copies, moves, returns, branches and loops — and the [effect facts](#effect-facts) the
+> configured `--safety` checks read, and it will change. A file written for one version is
+> refused by a koichiro that reads another.
 
 ## Who is responsible for what
 
@@ -71,6 +72,7 @@ src/parser.ex:16: error: use of 'n' after free [USE_AFTER_FREE]
 | `adopted` | optional | `true`: every function is under koichiro's discipline, as with `// @koichiro file` in C. See [adoption](#adoption) |
 | `resources` | optional | the [resources](#resources) the functions allocate |
 | `imports` | optional | the functions defined elsewhere that this file calls, as it takes them to be. See [boundaries](#boundaries-with-other-files) |
+| `effects` | optional | the calls each function makes, for the configured checks. See [effect facts](#effect-facts) |
 
 Every `line` is a line of the source file.
 
@@ -218,17 +220,112 @@ many were and were not:
   boundaries stated separately: 3  (2 compared with the definition, 1 with no definition analysed)
 ```
 
+## Effect facts
+
+The configured checks (`koichiro --safety=project.json`) answer questions such as "can this
+interrupt handler reach a heap allocation?". They read facts — which function calls which —
+and not source text, so a description that carries those facts stands among a project's
+`sources` next to C/C++ translation units:
+
+```json
+{
+  "schemaVersion": 1, "kind": "project", "id": "firmware",
+  "sources": ["hal.c", "build/worker.koir.json"],
+  "profiles": { "irq": { "forbid": ["heap_allocate", "block"] } },
+  "checks": [{ "file": "src/worker.ex", "function": "isr", "profile": "irq" }]
+}
+```
+
+```json
+{
+  "schemaVersion": 0,
+  "language": "example",
+  "functions": [],
+  "effects": {
+    "inputs": [{ "path": "../src/worker.ex", "sha1": "2fd4e1c67a2d28fced849ee1bb76e7391b93eb12" }],
+    "functions": [
+      {
+        "symbol": "example:worker.isr", "name": "isr", "file": "../src/worker.ex",
+        "first": 10, "last": 14, "external": true,
+        "calls": [{ "symbol": "c:@F@hal_alloc", "name": "hal_alloc", "line": 12 }]
+      }
+    ]
+  }
+}
+```
+
+If `hal_alloc` in `hal.c` calls `malloc`, the check of `isr` reports the forbidden effect with
+the chain `example:worker.isr` → `c:@F@hal_alloc` → `c:@F@malloc`. A callee that no source
+defines and no contract covers is not taken to be harmless: the check is `unverified`.
+
+**Symbols.** A symbol is the identity of a function across all the sources: two units mean the
+same function exactly when they write the same string. koichiro does not interpret it. The
+C/C++ front end uses Clang's USRs — `c:@F@name` for a C function with external linkage — so a
+description that calls into C names its callee that way, and a description's own functions
+need symbols no other unit uses for something else.
+
+**Inputs.** `inputs` lists the files the facts were taken from, each with the SHA-1 of its
+contents at that time. koichiro compares them with the files on disk and refuses the run when
+one differs, so a description cannot outlive the source it describes. At least one is
+required. Paths in `effects` are relative to the description.
+
+| member of `effects` | | |
+|---|---|---|
+| `inputs` | required | `[{ "path", "sha1" }]`, see above |
+| `functions` | required | the functions, see below |
+| `target` | optional | `{ "triple", "pointerWidth" }` — what the unit was built for; compared with a project's target requirement, which fails without it |
+| `arguments` | optional | the build arguments the facts depend on, reported with the result |
+| `unsupported` | optional | strings: what in the unit as a whole the front end could not turn into facts. Every check that reaches the unit is `unverified` |
+| `requirements` | optional | `[{ "symbol", "profile" }]` — checks the source itself asks for, like `// @verify(profile)` in C |
+| `cellStores` | optional | every store into a function-pointer field or variable: `{ "cell", "kind", "symbol"?, "file", "line" }` |
+
+| member of a function | | |
+|---|---|---|
+| `symbol`, `name`, `file` | required | its identity, the name a project's `checks` use, and the file it is in |
+| `first`, `last` | required | the lines it spans |
+| `nameLine` | optional | the line of its name |
+| `external` | optional | `true`: it can be called from outside the described sources |
+| `calls` | optional | its calls, see below |
+| `params` | optional | its parameters in order: `{ "symbol"?, "function"? }`, `function: true` for one of function-pointer type |
+| `addressTaken` | optional | symbols of the functions it names other than by calling them |
+| `pointerStores` | optional | what it assigns to its own function-pointer parameters: `{ "target", "kind", "symbol"? }` |
+| `unsupported` | optional | `[{ "line", "reason" }]` — what in this function could not be turned into facts |
+| `blockOf` | optional | for a block checked on its own: the symbol of the function it is part of |
+
+| member of a call | | |
+|---|---|---|
+| `line` | required | |
+| `symbol` | required unless `indirect` | the callee |
+| `name`, `file` | optional | the callee's name and the file of the call, for messages |
+| `indirect` | optional | `true`: a call through a pointer |
+| `pointer` | optional | the symbol of the field, variable or parameter an indirect call goes through |
+| `functionArguments` | optional | the arguments of function-pointer type: `{ "position", "kind", "symbol"? }` |
+
+A `kind` says what a function-pointer value is: `"function"` (a function named directly —
+`symbol` is that function), `"parameter"` (a function-pointer parameter of the enclosing
+function, passed on), `"null"`, or `"other"`.
+
+What a description cannot say yet: the order of operations inside a function. The checks that
+depend on it — protocols, states, borrows over a resource — report a described function as
+`unverified`. A project that pins the compilation of its sources (`compilation` in a contracts
+document) refuses a described unit, whose build koichiro cannot compare.
+
 ## Checking the format against the engine
 
 `tests/run_tests_ir_roundtrip.nim` lowers each C/C++ test with the built-in front end, writes
 the result out as an interchange description, reads it back and analyses both. A test that
 version 0 can express has to draw the same findings both ways; a test it cannot express is
-refused by the writer with the reason, and counted. Of the 392 C/C++ tests, 53 are expressible
-and round-trip, and 335 use something version 0 does not have.
+refused by the writer with the reason, and counted. 53 of the C/C++ tests are expressible and
+round-trip; the others use something version 0 does not have.
+
+`tests/run_tests_ir_effects.nim` does the same for the effect facts: every C/C++ test is
+parsed with them, they are written as `effects`, read back and compared. All of them come back
+as they went out. `tests/run_tests_safety_descriptions.py` runs `--safety` on a project with a
+C source and a described unit that calls into it.
 
 ## What version 0 does not have
 
 Everything koichiro checks beyond the list above: bounds, locks, initialisation, tagged
 unions, references into managed storage, reference counting, arenas, `switch`, `goto`,
-exceptions, the configured `--safety` checks. A front end that needs one of them has to write
-the construct as `unsupported` for now.
+exceptions, and the order of operations the protocol checks of `--safety` read. A front end
+that needs one of them has to write the construct as `unsupported` for now.
