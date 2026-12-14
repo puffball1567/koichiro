@@ -6,7 +6,7 @@
 
 **Conçu pour écrire du C/C++ avec des agents IA.** Grâce à son [serveur MCP](#avec-des-agents-de-programmation-ia-mcp), un agent vérifie le C/C++ qu'il vient d'écrire, demande pourquoi un constat apparaît et à quoi ressemble la correction, et recommence jusqu'à ce que les vérifications ne signalent plus rien. La sûreté mémoire devient une partie de la boucle d'écriture de l'agent plutôt qu'une revue après coup, et les annotations qu'il écrit restent dans le code comme des règles que koichiro continue de vérifier.
 
-> Statut : **v0.4.3**, développement précoce. Les interfaces, le vocabulaire d'annotations et la
+> Statut : **v0.4.4**, développement précoce. Les interfaces, le vocabulaire d'annotations et la
 > sortie JSON peuvent encore changer.
 >
 > Anciennement nommé **kenbi** (jusqu'à la version 0.3.4).
@@ -850,6 +850,29 @@ langage à modèle unique doit retomber sur `unsafe`. À comparer avec [`demo/ve
 proprement mais lève une **consultative** `ESCAPE_UNCHECKED` — la propriété du champ est
 honnêtement signalée comme non vérifiée, pas passée silencieusement.
 
+## Alloué d'un côté, libéré de l'autre
+
+La façon de libérer un objet doit correspondre à la façon dont il a été alloué, y compris quand
+les deux ont lieu dans des fichiers ou des langages différents. Une famille nomme les fonctions
+qui produisent la ressource et les libérations qu'elle accepte ; quand l'une de ces fonctions est
+définie dans un fichier de la même exécution, koichiro sait ce qu'elle renvoie réellement, et ce
+qu'une fonction de libération appelle réellement, et compare la déclaration avec cela :
+
+```cpp
+// lib.c alloue avec malloc :   /* @owns */ int *make_node(void) { … malloc … }
+// @allocator node { alloc: make_node, free: delete }
+```
+
+```
+user.cpp:7: error: 'node' is declared released with 'delete', but 'make_node' (lib.c:7) returns memory that is released with 'free' — releasing it any other way is undefined behaviour [DEALLOCATOR_MISMATCH]
+```
+
+Il en va de même dans l'autre sens — un objet qu'un fichier C++ crée avec `new`, déclaré libéré
+avec `free` ailleurs — et à l'intérieur d'un seul fichier (`alloc: malloc, free: delete`). Une
+libération qui passe par des enveloppes est suivie jusqu'au bout (`retire_node` appelle
+`drop_node`, qui appelle `free`). Une libération qu'aucun fichier analysé ne définit ne peut pas
+être comparée, et rien n'est signalé à son sujet.
+
 ## Un allocateur, plusieurs destructeurs typés
 
 Les projets réels allouent avec un wrapper générique et libèrent via des destructeurs typés
@@ -1062,8 +1085,10 @@ fonctions sous forme de fichier JSON, que koichiro analyse comme un fichier C :
 koichiro build/parser.koir.json
 ```
 
-Le format est expérimental (`schemaVersion` 0) et ne couvre que la possession : allocation,
-libération, utilisation, copies, déplacements, retours, branches et boucles. koichiro refuse une
+Le format est expérimental (`schemaVersion` 0) et couvre la possession : allocation,
+libération, utilisation, copies, déplacements, retours, branches et boucles. Il porte aussi les
+appels de chaque fonction : une unité décrite peut figurer parmi les `sources` d'un projet
+`--safety` et être vérifiée avec le code C qu'elle appelle. koichiro refuse une
 description qu'il ne comprend pas entièrement, et le front-end écrit ce qu'il n'a pas pu traduire
 comme une opération `unsupported`, qui est signalée. Voir
 [docs/ir_interchange.md](docs/ir_interchange.md) (en anglais).
@@ -1072,7 +1097,7 @@ comme une opération `unsupported`, qui est signalée. Voir
 
 `tests/*.mc` pilotent directement le moteur (17 cas), et `tests/ir/*.koir.json` le font via le
 format d'échange d'IR (32 cas). `tests/c/*.c` et `tests/cpp/*.cpp` portent
-ces scénarios plus les contrôles spécifiques aux annotations en C et C++ réels (391 cas) ; le
+ces scénarios plus les contrôles spécifiques aux annotations en C et C++ réels (392 cas) ; le
 lanceur abaisse chacun via libclang et vérifie les diagnostics produits — **y compris leur ligne
 source** — par rapport aux marqueurs `//EXPECT CODE` de chaque fichier (sur la ligne elle-même,
 ou `//EXPECT CODE@LINE`). Une mauvaise ligne ou un diagnostic manquant / superflu fait échouer la

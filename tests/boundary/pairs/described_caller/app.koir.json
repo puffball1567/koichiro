@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 0,
+  "language": "example",
+  "file": "app.ex",
+  "adopted": true,
+  "resources": [
+    { "name": "app::node", "line": 3, "alloc": ["make_node"], "free": ["delete"] }
+  ],
+  "imports": [
+    { "name": "make_node", "line": 2, "ownsReturn": true }
+  ],
+  "functions": [
+    {
+      "name": "useIt",
+      "line": 5,
+      "body": [
+        { "op": "alloc", "line": 6, "var": "n", "resource": "app::node" },
+        { "op": "free", "line": 7, "var": "n", "by": "delete" }
+      ]
+    }
+  ]
+}

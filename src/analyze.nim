@@ -112,6 +112,10 @@ type
     unsafeVouches*: seq[tuple[fn: string, line: int, code: string]]   ## its `@unsafe` trust residue
     blocks*: int            ## its block-level `@koichiro` adoptions
     contractPackages*: seq[ContractPackage]  ## the shipped contract sets it applied
+    resources*: Table[string, Resource]  ## the resources it declares
+    returned*: Table[string, seq[string]]  ## function -> the resources whose objects it returns
+    releases*: Table[string, seq[string]]  ## function -> what it releases the objects it is
+                                           ## handed (its `frees` parameters) with
 
   StateMap = Table[int, set[AllocState]]
   PathState = tuple[st: StateMap, nst: NullState,
@@ -223,6 +227,8 @@ type
     clobberLine: Table[string, int]  ## local -> the setjmp line a jump back to which left it
                                      ## indeterminate (for the SETJMP_CLOBBERED message)
     clobberReported: HashSet[string] ## `local:line` uses already reported SETJMP_CLOBBERED
+    curReturned: HashSet[string]     ## the resources whose objects this function returns
+    curReleases: HashSet[string]     ## what this function releases its `frees` parameters with
     movedHandles: Table[string, int] ## owner HANDLES moved-from by an ikRaiiMove (var key ->
                                      ## the origin it held then): the resource is still owned,
                                      ## by the destination; using / moving / freeing / returning
@@ -1229,6 +1235,10 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
     let o = a.nextOrigin
     inc a.nextOrigin
     a.varOrigin[s.keyA] = o
+    a.movedHandles.del s.keyA     # given a value again: no longer the handle that was moved
+                                  # from. Without this the record outlives the rebinding, and
+                                  # where a loop's entry and back edge meet — the handle bound
+                                  # to its first origin again — it read as still moved from
     a.interiorVar[s.keyA] = false
     a.interiorOff[s.keyA] = 0     # a fresh block: the handle addresses its start
     a.originRes[o] = s.b
@@ -1567,6 +1577,7 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
       return
     let o = a.originOf(s.keyA, s.a, s.line)
     if o < 0: return
+    if o in a.contractOrigins and s.b.len > 0: a.curReleases.incl s.b
     if o in a.listOrigins and asFreed notin st.getOrDefault(o):
       # a cursor on an intrusive collection: this releases ONE element, not "the" resource.
       # koichiro cannot count elements, so the collection's own state is unchanged and only a
@@ -1915,6 +1926,7 @@ proc checkReturn(a: var Analyzer, s: Stmt, st: var StateMap, nst: NullState) =
       return
     let o = a.varOrigin[key]
     let cur = st.getOrDefault(o)
+    if o in a.originRes and a.originRes[o].len > 0: a.curReturned.incl a.originRes[o]
     if asFreed in cur and key notin a.nulledByRelease:
       a.addDiag(s.line, "DANGLING_RETURN",
         "returns '" & s.a & "' after it has been freed (dangling pointer)")
@@ -1982,11 +1994,16 @@ proc dropOrphanedFreed(st: var StateMap, vo: Table[string, int]) =
   ## unreferenced at the body exit, but merging it into the loop head made the (rebound)
   ## aliases look like uses of freed memory on the next iteration. An OWNED orphan is a leak
   ## and stays — that is the leak scan's business.
+  ##
+  ## The same holds for an origin that was MOVED away and that no handle names: an owner
+  ## moved from and then given a new value inside a loop (`old = std::move(cur); cur = T(..);`)
+  ## leaves its first origin moved and unreferenced at the body exit, and merging that into the
+  ## head made the next iteration's move read as a second move of it.
   var live: HashSet[int]
   for _, o in vo: live.incl o
   var drop: seq[int]
   for o, s in st:
-    if o notin live and asOwned notin s and asFreed in s: drop.add o
+    if o notin live and asOwned notin s and (asFreed in s or asMoved in s): drop.add o
   for o in drop: st.del o
 
 proc joinBindings(a: var Analyzer, st: var StateMap,
@@ -2385,6 +2402,11 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
       var headBind = a.varOrigin
       var headInterior = a.interiorVar
       var headOff = a.interiorOff
+      # …and the record of which owner HANDLES have been moved from. An owner moved to another
+      # owner inside the body and not given a value again (`old = std::move(cur);`) is moved
+      # from when the next iteration starts; restoring the record from `base` on every pass
+      # forgot that, and the second iteration's move went unreported.
+      var headMoved = a.movedHandles
       # `do … while (0)` has no back edge at all: the body runs exactly once, so the head is
       # the entry state and no fixpoint is needed. Iterating one anyway made the release in the
       # standard `do { … } while (0)` macro wrapper a double free of itself.
@@ -2395,6 +2417,7 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
         a.varOrigin = headBind
         a.interiorVar = headInterior
         a.interiorOff = headOff
+        a.movedHandles = headMoved
         for k in headAmbiguous: a.ambiguousHandles.incl k
         for k in headUnknown:
           if k in a.varOrigin:
@@ -2413,6 +2436,9 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
         # via break/continue/return) AND every `continue`.
         var newHead = head
         var newHeadN = headN
+        var newMoved = headMoved
+        if not bodyDiverged:
+          for k, o in a.movedHandles: newMoved[k] = o
         if not bodyDiverged:
           dropOrphanedFreed(bodySt, a.varOrigin)  # a replaced-and-released buffer no handle names
           mergeStateInto(newHead, bodySt)
@@ -2452,9 +2478,10 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
         let newOff = a.interiorOff
         if newHead == head and newHeadN == headN and newUnknown == headUnknown and
            newAmbiguous == headAmbiguous and newBind == headBind and
-           newInterior == headInterior and newOff == headOff:
+           newInterior == headInterior and newOff == headOff and newMoved == headMoved:
           converged = true
           break                                            # fixpoint reached
+        headMoved = newMoved
         head = newHead
         headN = newHeadN
         headUnknown = newUnknown
@@ -2475,6 +2502,7 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
       a.varOrigin = headBind
       a.interiorVar = headInterior
       a.interiorOff = headOff
+      a.movedHandles = headMoved
       for k in headAmbiguous: a.ambiguousHandles.incl k
       for k in headUnknown:
         if k in a.varOrigin: a.ambiguousHandles.incl k
@@ -2833,6 +2861,8 @@ proc analyzeFunc(a: var Analyzer, fn: Func, covered: bool) =
   ## under `@koichiro` discipline: if not, its findings are dropped (uncovered code is
   ## neutral — never RED), so adoption is gradual and never a wall of red.
   a.curCovered = covered
+  a.curReturned = initHashSet[string]()
+  a.curReleases = initHashSet[string]()
   (a.gotoMode, a.modelledGotos) = modelledGotos(fn.body, a.prog.noreturnLabels)
   a.pendingLabels = initTable[string, seq[LabelDeposit]]()
   a.tryFrames = @[]
@@ -4517,7 +4547,7 @@ proc analyzeFull*(prog: Program): tuple[diags: seq[Diag], cov: CoverageStats, un
   ## this file's contribution to PROJECT coverage (see projectCoverage).
   var a = Analyzer(prog: prog)
   var cov: CoverageStats
-  var unit = ProjectUnit(funcs: prog.funcs,
+  var unit = ProjectUnit(funcs: prog.funcs, resources: prog.resources,
                          status: initTable[string, tuple[adopted, green, vouched: bool]]())
   # A file with no `@koichiro` marker is un-adopted: treat it as all-covered for GATING
   # (a single-file / fixture check), but NOT as adopted for the coverage metric — a
@@ -4531,6 +4561,14 @@ proc analyzeFull*(prog: Program): tuple[diags: seq[Diag], cov: CoverageStats, un
       let adopted = prog.allCovered or fn.name in prog.coveredFuncs  # explicit marker only
       let mark = a.diags.len
       a.analyzeFunc(fn, axOwnership in axes)
+      if a.curReturned.len > 0:
+        var names: seq[string]
+        for r in a.curReturned: names.add r
+        unit.returned[fn.name] = names
+      if a.curReleases.len > 0:
+        var names: seq[string]
+        for r in a.curReleases: names.add r
+        unit.releases[fn.name] = names
       # SPATIAL (bounds) axis — independent opt-in (`@spatial`), so temporal-only files
       # are never bounds-checked. Emitted findings join the gate like any other.
       if axBounds in axes:
@@ -4682,6 +4720,86 @@ proc boundaryFindings*(units: seq[ProjectUnit]):
                (if imp.ownsReturn: "hand its result over" else: "keep its result") &
                ", but its definition (" & def.file & ":" & $def.line & ") " &
                (if def.ownsReturn: "hands it over" else: "keeps it") & " — " & consequence))
+
+  # HOW an object is released has to agree across the boundary too. A resource names the
+  # functions that produce it and the releases it accepts; where one of those functions is
+  # defined in an analysed file, what it really returns — and what a releasing function
+  # really calls — is known, and the declaration is compared with it. `malloc`ed memory
+  # handed over a boundary and released there with `delete`, or the reverse, is each side
+  # clean on its own and undefined behaviour together.
+  const builtinRelease = {"malloc": "free", "calloc": "free", "realloc": "free",
+                          "strdup": "free", "strndup": "free", "aligned_alloc": "free",
+                          "new": "delete", "new[]": "delete[]"}.toTable
+  const plainReleases = ["free", "delete", "delete[]"]
+  var unitOf = initTable[string, int]()
+  for ui, u in units:
+    for fn in u.funcs:
+      if not fn.isStatic and fn.name.len > 0 and fn.name notin unitOf: unitOf[fn.name] = ui
+  proc ends(units: seq[ProjectUnit], unitOf: Table[string, int], by: string,
+            seen: var HashSet[string]): tuple[known: bool, with: HashSet[string]] =
+    ## What a release named `by` comes down to: itself for the language's own, and for a
+    ## function an analysed file defines, what that function releases its parameter with.
+    ## Not known for anything else — a library function nothing here defines.
+    if by in plainReleases: return (true, [by].toHashSet)
+    if by in seen or by notin unitOf: return (false, initHashSet[string]())
+    seen.incl by
+    let inner = units[unitOf[by]].releases.getOrDefault(by, @[])
+    if inner.len == 0: return (false, initHashSet[string]())
+    result.known = true
+    for b in inner:
+      let e = ends(units, unitOf, b, seen)
+      if not e.known: return (false, initHashSet[string]())
+      for x in e.with: result.with.incl x
+  proc listed(names: HashSet[string]): string =
+    var sorted: seq[string]
+    for n in names: sorted.add n
+    sorted.sort()
+    "'" & sorted.join("' / '") & "'"
+  for ui, u in units:
+    var names: seq[string]
+    for name in u.resources.keys: names.add name
+    names.sort()
+    for name in names:
+      let r = u.resources[name]
+      # what the declaration says the resource is released with, as far as it can be followed
+      var declared: seq[tuple[by: string, with: HashSet[string]]]
+      for by in r.freeIds:
+        var seen = initHashSet[string]()
+        let e = ends(units, unitOf, by, seen)
+        if e.known: declared.add (by, e.with)
+      if declared.len == 0: continue
+      for producer in r.allocIds:
+        # what the producer's objects have to be released with
+        var required = initHashSet[string]()
+        var origin = ""
+        if producer in builtinRelease:
+          required.incl builtinRelease[producer]
+          origin = "'" & producer & "' allocates memory"
+        elif producer in unitOf:
+          let du = units[unitOf[producer]]
+          var known = true
+          for res in du.returned.getOrDefault(producer, @[]):
+            if res notin du.resources: (known = false; break)
+            for by in du.resources[res].freeIds:
+              var seen = initHashSet[string]()
+              let e = ends(units, unitOf, by, seen)
+              if not e.known: (known = false; break)
+              for x in e.with: required.incl x
+          if not known or required.len == 0: continue
+          var def = defs[producer]
+          origin = "'" & producer & "' (" & def.file & ":" & $def.line & ") returns memory"
+        else: continue
+        for d in declared:
+          var foreign = initHashSet[string]()
+          for x in d.with:
+            if x notin required: foreign.incl x
+          if foreign.len == 0: continue
+          result.diags.add (ui, Diag(line: r.declLine, code: "DEALLOCATOR_MISMATCH",
+            sev: sevError,
+            msg: "'" & name & "' is declared released with '" & d.by & "'" &
+                 (if d.with == [d.by].toHashSet: "" else: ", which releases with " & listed(d.with)) &
+                 ", but " & origin & " that is released with " & listed(required) &
+                 " — releasing it any other way is undefined behaviour"))
 
 proc projectCoverage*(units: seq[ProjectUnit]): CoverageStats =
   ## PROJECT coverage over several analysed translation units. Each file's verdicts are its

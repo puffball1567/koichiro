@@ -6,7 +6,7 @@
 
 **Pensado para escribir C/C++ con agentes de IA.** A través de su [servidor MCP](#con-agentes-de-programación-con-ia-mcp), un agente comprueba el C/C++ que acaba de escribir, pregunta por qué aparece un hallazgo y cómo es la corrección, y repite hasta que las comprobaciones no informan de nada. La seguridad de memoria pasa a formar parte del ciclo de escritura del agente en lugar de una revisión posterior, y las anotaciones que escribe quedan en el código como reglas que koichiro sigue comprobando.
 
-> Estado: **v0.4.3**, desarrollo temprano. Las interfaces, el vocabulario de anotaciones y la
+> Estado: **v0.4.4**, desarrollo temprano. Las interfaces, el vocabulario de anotaciones y la
 > salida JSON aún pueden cambiar.
 >
 > Antes se llamaba **kenbi** (hasta la versión 0.3.4).
@@ -844,6 +844,29 @@ un `malloc` manual almacenado en un campo de struct se verifica limpio pero leva
 una **advertencia consultiva** `ESCAPE_UNCHECKED` — la propiedad del campo se señala
 honestamente como no comprobada, no se pasa en silencio.
 
+## Asignado en un lado, liberado en el otro
+
+La forma de liberar un objeto tiene que corresponder a la forma en que se asignó, también cuando
+ambas cosas ocurren en archivos o lenguajes distintos. Una familia nombra las funciones que
+producen el recurso y las liberaciones que acepta; cuando una de esas funciones está definida en
+un archivo de la misma ejecución, koichiro sabe qué devuelve realmente, y qué llama realmente una
+función que libera, y compara la declaración con ello:
+
+```cpp
+// lib.c asigna con malloc:   /* @owns */ int *make_node(void) { … malloc … }
+// @allocator node { alloc: make_node, free: delete }
+```
+
+```
+user.cpp:7: error: 'node' is declared released with 'delete', but 'make_node' (lib.c:7) returns memory that is released with 'free' — releasing it any other way is undefined behaviour [DEALLOCATOR_MISMATCH]
+```
+
+Lo mismo vale en sentido contrario —un objeto que un archivo C++ crea con `new`, declarado como
+liberado con `free` en otro lugar— y dentro de un solo archivo (`alloc: malloc, free: delete`).
+Una liberación que pasa por envoltorios se sigue hasta el final (`retire_node` llama a
+`drop_node`, que llama a `free`). Una liberación que ningún archivo analizado define no puede
+compararse, y no se informa nada sobre ella.
+
 ## Un asignador, muchos destructores tipados
 
 Los proyectos reales asignan con un envoltorio genérico y liberan mediante destructores tipados
@@ -1052,8 +1075,10 @@ koichiro analiza como un archivo C:
 koichiro build/parser.koir.json
 ```
 
-El formato es experimental (`schemaVersion` 0) y cubre solo la propiedad: asignación,
-liberación, uso, copias, movimientos, retornos, ramas y bucles. koichiro rechaza una descripción
+El formato es experimental (`schemaVersion` 0) y cubre la propiedad: asignación,
+liberación, uso, copias, movimientos, retornos, ramas y bucles. También lleva las llamadas que
+hace cada función, de modo que una unidad descrita puede figurar entre los `sources` de un
+proyecto `--safety` y comprobarse junto con el código C al que llama. koichiro rechaza una descripción
 que no entiende por completo, y el front end escribe lo que no pudo traducir como una operación
 `unsupported`, que se reporta. Véase [docs/ir_interchange.md](docs/ir_interchange.md) (en
 inglés).
@@ -1062,7 +1087,7 @@ inglés).
 
 `tests/*.mc` accionan el motor directamente (17 casos), y `tests/ir/*.koir.json` lo hacen a
 través del formato de intercambio de IR (32 casos). `tests/c/*.c` y `tests/cpp/*.cpp` llevan
-esos escenarios más las comprobaciones específicas de anotaciones en C y C++ reales (391 casos); el
+esos escenarios más las comprobaciones específicas de anotaciones en C y C++ reales (392 casos); el
 runner baja cada uno vía libclang y verifica los diagnósticos producidos — **incluida su línea de
 origen** — frente a los marcadores `//EXPECT CODE` de cada archivo (en la propia línea, o
 `//EXPECT CODE@LINE`). Una línea incorrecta o un diagnóstico faltante / sobrante hace fallar la

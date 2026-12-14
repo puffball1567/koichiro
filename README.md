@@ -13,7 +13,7 @@ looks like, and repeats until the checks report nothing. Memory safety becomes p
 agent's write loop rather than a review after the fact, and the annotations it writes stay in
 the code as rules koichiro keeps checking.
 
-> Status: **v0.4.3**, early development. The interfaces, the annotation vocabulary and the
+> Status: **v0.4.4**, early development. The interfaces, the annotation vocabulary and the
 > JSON output may still change.
 >
 > Formerly named **kenbi** (up to 0.3.4).
@@ -841,6 +841,28 @@ single-model language must drop to `unsafe`. Contrast [`demo/vec.c`](demo/vec.c)
 clean but raises an `ESCAPE_UNCHECKED` **advisory** — the field's ownership is
 honestly flagged as unchecked, not silently passed.
 
+## Allocated on one side, released on the other
+
+How an object is released has to match how it was allocated, also when the two happen in
+different files or different languages. A family names the functions that produce the resource
+and the releases it accepts; where one of those functions is defined in a file of the same
+run, koichiro knows what it really returns, and what a releasing function really calls, and
+compares the declaration with it:
+
+```cpp
+// lib.c allocates with malloc:   /* @owns */ int *make_node(void) { … malloc … }
+// @allocator node { alloc: make_node, free: delete }
+```
+
+```
+user.cpp:7: error: 'node' is declared released with 'delete', but 'make_node' (lib.c:7) returns memory that is released with 'free' — releasing it any other way is undefined behaviour [DEALLOCATOR_MISMATCH]
+```
+
+The same holds the other way round — an object a C++ file makes with `new`, declared released
+with `free` elsewhere — and inside one file (`alloc: malloc, free: delete`). A release that
+goes through wrappers is followed to the end (`retire_node` calls `drop_node` calls `free`). A
+release that no analysed file defines cannot be compared, and nothing is reported about it.
+
 ## One allocator, many typed destructors
 
 Real projects allocate with a generic wrapper and release through typed destructors around it.
@@ -1038,8 +1060,10 @@ file, which koichiro analyses like a C file:
 koichiro build/parser.koir.json
 ```
 
-The format is experimental (`schemaVersion` 0) and covers ownership only: allocation, release,
-use, copies, moves, returns, branches and loops. koichiro refuses a description it does not
+The format is experimental (`schemaVersion` 0) and covers ownership: allocation, release,
+use, copies, moves, returns, branches and loops. It also carries the calls each function makes,
+so a described unit can stand among the `sources` of a `--safety` project and be checked
+together with the C code it calls into. koichiro refuses a description it does not
 fully understand, and the front end writes what it could not translate as an `unsupported`
 operation, which is reported. See [docs/ir_interchange.md](docs/ir_interchange.md).
 
@@ -1047,7 +1071,7 @@ operation, which is reported. See [docs/ir_interchange.md](docs/ir_interchange.m
 
 `tests/*.mc` drive the engine directly (17 cases), and `tests/ir/*.koir.json` do so through
 the IR interchange format (32 cases). `tests/c/*.c` and `tests/cpp/*.cpp` carry
-those scenarios plus the annotation-specific checks in real C and C++ (391 cases); the runner
+those scenarios plus the annotation-specific checks in real C and C++ (392 cases); the runner
 lowers each through libclang and asserts the produced diagnostics — **including their source
 line** — against the `//EXPECT CODE` markers in each file (on the line itself, or
 `//EXPECT CODE@LINE`). A wrong line or a missing/extra

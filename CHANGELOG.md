@@ -8,6 +8,39 @@ and the JSON output may change in any minor version.
 
 ## [Unreleased]
 
+## [0.4.4] - 2026-12-14
+
+### Added
+
+- **Described units in `--safety` projects.** The interchange format carries the facts the
+  configured checks read — the calls each function makes and what it does with function
+  pointers — in a new `effects` member, and a `.koir.json` file can be listed among a
+  project's `sources`. A function written in another language is then checked together with
+  the C code it calls into: a forbidden effect two calls away in C is reported with the whole
+  chain. The description names the files its facts were taken from with their digests, and a
+  run is refused when one of them has changed. Checks that depend on the order of operations
+  (protocols) report a described function as `unverified`.
+
+- **Allocated on one side, released on the other.** How an object is released has to match
+  how it was allocated, across files and languages. Where a function a resource names as its
+  producer is defined in a file of the same run, what it really returns is compared with
+  the releases the resource declares; a release that goes through functions defined in the
+  run is followed to what it finally calls. `malloc`ed memory from a C file declared released
+  with `delete` in a C++ file, an object made with `new` declared released with `free`, and
+  `alloc: malloc, free: delete` in one file are `DEALLOCATOR_MISMATCH`. A release no
+  analysed file defines cannot be compared and is not reported.
+
+### Fixed
+
+- An object moved from and given a new value in every iteration of a loop was reported:
+  `Item old = std::move(current); current = Item(old.value + "x");` in a loop drew
+  `DOUBLE_MOVE` at the move and `USE_AFTER_MOVE` after the loop. Where the loop's entry and its
+  back edge meet, the origin that had been moved away — and that nothing named any more — was
+  still carried into the next iteration. (#42)
+- An owner moved to another owner in every iteration and never given a value again
+  (`std::unique_ptr<int> old = std::move(current);` in a loop) was not reported: the record
+  of the moved-from handle was not carried around the loop. It is `DOUBLE_MOVE` now.
+
 ## [0.4.3] - 2026-12-12
 
 ### Added
@@ -451,7 +484,8 @@ Also: `--project` closure over a `compile_commands.json`, `--emit-contracts`, `k
 which checks ran on which functions, and what a result without findings rests on without
 having checked it.
 
-[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.4.3...HEAD
+[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.4.4...HEAD
+[0.4.4]: https://github.com/puffball1567/koichiro/compare/v0.4.3...v0.4.4
 [0.4.3]: https://github.com/puffball1567/koichiro/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/puffball1567/koichiro/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/puffball1567/koichiro/compare/v0.4.0...v0.4.1

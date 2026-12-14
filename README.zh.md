@@ -6,7 +6,7 @@
 
 **为与 AI agent 一起编写 C/C++ 而设计。** 通过它的 [MCP 服务器](#与-ai-编程-agent-一起使用-mcp)，agent 检查自己刚写的 C/C++，询问某个结果为何出现、修复应是什么样子，并反复进行，直到检查不再报告任何问题。内存安全由此成为 agent 编写循环的一部分，而不是事后的审查；agent 写下的注解留在代码中，作为 koichiro 持续检查的规则。
 
-> 状态：**v0.4.3**，早期开发阶段。接口、注解词汇以及 JSON 输出仍可能变化。
+> 状态：**v0.4.4**，早期开发阶段。接口、注解词汇以及 JSON 输出仍可能变化。
 >
 > 0.3.4 及之前的版本名为 **kenbi**。
 
@@ -747,6 +747,25 @@ double-free / 泄漏 / use-after-region-free / 单独释放）—— 而**非** 
 存入一个结构体字段，验证为干净，但会引发一条 `ESCAPE_UNCHECKED` **建议** —— 该字段的
 所有权被诚实地标记为未检查，而非被悄然放过。
 
+## 在一侧分配，在另一侧释放
+
+对象的释放方式必须与其分配方式相符，即使二者发生在不同的文件或不同的语言中。一个族会列出
+产生该资源的函数以及它接受的释放方式；当其中某个函数定义在同一次运行的文件中时，koichiro
+知道它实际返回什么、释放函数实际调用什么，并据此核对声明：
+
+```cpp
+// lib.c 用 malloc 分配：   /* @owns */ int *make_node(void) { … malloc … }
+// @allocator node { alloc: make_node, free: delete }
+```
+
+```
+user.cpp:7: error: 'node' is declared released with 'delete', but 'make_node' (lib.c:7) returns memory that is released with 'free' — releasing it any other way is undefined behaviour [DEALLOCATOR_MISMATCH]
+```
+
+反方向同样如此——C++ 文件用 `new` 创建的对象，在别处被声明为用 `free` 释放——单个文件之内
+（`alloc: malloc, free: delete`）也一样。经由包装函数的释放会被一直追踪到底（`retire_node`
+调用 `drop_node`，后者调用 `free`）。没有任何被分析的文件定义的释放无法核对，对它不作任何报告。
+
 ## 一个分配器，多个类型化析构函数
 
 真实项目使用一个通用包装函数进行分配，并通过围绕它的类型化析构函数进行释放。因此
@@ -937,15 +956,16 @@ koichiro 像分析 C 文件一样分析它：
 koichiro build/parser.koir.json
 ```
 
-该格式是实验性的（`schemaVersion` 0），只覆盖所有权：分配、释放、使用、复制、移动、返回、
-分支和循环。koichiro 会拒绝它不能完全理解的描述；前端把无法翻译的结构写成 `unsupported`
+该格式是实验性的（`schemaVersion` 0），覆盖所有权：分配、释放、使用、复制、移动、返回、
+分支和循环。它还携带每个函数所做的调用，因此被描述的单元可以列入 `--safety` 项目的
+`sources`，与它所调用的 C 代码一起检查。koichiro 会拒绝它不能完全理解的描述；前端把无法翻译的结构写成 `unsupported`
 操作，该操作会被报告。详见 [docs/ir_interchange.md](docs/ir_interchange.md)（英文）。
 
 ## 测试
 
 `tests/*.mc` 直接驱动引擎（17 个用例），`tests/ir/*.koir.json` 通过 IR 交换格式驱动引擎
 （32 个用例）。`tests/c/*.c` 与 `tests/cpp/*.cpp` 以真实
-C 和 C++ 承载这些场景外加注解专属的检查（391 个用例）；运行器通过 libclang 下降每个
+C 和 C++ 承载这些场景外加注解专属的检查（392 个用例）；运行器通过 libclang 下降每个
 文件，并将产生的诊断 —— **连同其源代码行号** —— 与各文件中的 `//EXPECT CODE` 标记进行
 核对（标记位于该行本身，或写作 `//EXPECT CODE@LINE`）。行号错误，或诊断缺失 / 多余，都会
 使测试集失败。`tests/run_tests_project.nim` 检查项目范围的覆盖率结果，`tests/run_tests_*.py`

@@ -6,7 +6,7 @@
 
 **Gebaut, um C/C++ mit KI-Agenten zu schreiben.** Über seinen [MCP-Server](#mit-ki-coding-agenten-mcp) prüft ein Agent das C/C++, das er gerade geschrieben hat, fragt, warum ein Befund auftritt und wie die Korrektur aussieht, und wiederholt das, bis die Prüfungen nichts mehr melden. Speichersicherheit wird so Teil der Schreibschleife des Agenten statt einer nachträglichen Review, und die Annotationen, die er schreibt, bleiben als Regeln im Code, die koichiro weiter prüft.
 
-> Status: **v0.4.3**, frühe Entwicklungsphase. Die Schnittstellen, das Annotationsvokabular und
+> Status: **v0.4.4**, frühe Entwicklungsphase. Die Schnittstellen, das Annotationsvokabular und
 > die JSON-Ausgabe können sich noch ändern.
 >
 > Früher unter dem Namen **kenbi** (bis 0.3.4).
@@ -869,6 +869,29 @@ gespeichert in ein Struct-Feld, verifiziert sauber, löst aber eine
 `ESCAPE_UNCHECKED`-**Advisory** aus — der Besitz des Feldes wird ehrlich als
 ungeprüft markiert, nicht stillschweigend weitergereicht.
 
+## Auf einer Seite alloziert, auf der anderen freigegeben
+
+Wie ein Objekt freigegeben wird, muss dazu passen, wie es alloziert wurde – auch wenn beides in
+verschiedenen Dateien oder verschiedenen Sprachen geschieht. Eine Familie nennt die Funktionen,
+die die Ressource erzeugen, und die Freigaben, die sie akzeptiert; ist eine dieser Funktionen in
+einer Datei desselben Laufs definiert, weiß koichiro, was sie tatsächlich zurückgibt und was eine
+freigebende Funktion tatsächlich aufruft, und vergleicht die Deklaration damit:
+
+```cpp
+// lib.c alloziert mit malloc:   /* @owns */ int *make_node(void) { … malloc … }
+// @allocator node { alloc: make_node, free: delete }
+```
+
+```
+user.cpp:7: error: 'node' is declared released with 'delete', but 'make_node' (lib.c:7) returns memory that is released with 'free' — releasing it any other way is undefined behaviour [DEALLOCATOR_MISMATCH]
+```
+
+Dasselbe gilt umgekehrt – ein Objekt, das eine C++-Datei mit `new` erzeugt und das anderswo als
+mit `free` freigegeben deklariert ist – und innerhalb einer Datei (`alloc: malloc, free: delete`).
+Eine Freigabe über Wrapper wird bis zum Ende verfolgt (`retire_node` ruft `drop_node` ruft
+`free`). Eine Freigabe, die keine analysierte Datei definiert, lässt sich nicht vergleichen; über
+sie wird nichts gemeldet.
+
 ## Ein Allocator, viele typisierte Destruktoren
 
 Reale Projekte allozieren mit einem generischen Wrapper und geben über typisierte Destruktoren
@@ -1081,8 +1104,10 @@ JSON-Datei übergeben, die koichiro wie eine C-Datei analysiert:
 koichiro build/parser.koir.json
 ```
 
-Das Format ist experimentell (`schemaVersion` 0) und deckt nur Ownership ab: Allokation,
-Freigabe, Verwendung, Kopien, Moves, Rückgaben, Verzweigungen und Schleifen. koichiro lehnt eine
+Das Format ist experimentell (`schemaVersion` 0) und deckt Ownership ab: Allokation,
+Freigabe, Verwendung, Kopien, Moves, Rückgaben, Verzweigungen und Schleifen. Es trägt außerdem die
+Aufrufe jeder Funktion, sodass eine beschriebene Einheit unter den `sources` eines
+`--safety`-Projekts stehen und zusammen mit dem C-Code geprüft werden kann, den sie aufruft. koichiro lehnt eine
 Beschreibung ab, die es nicht vollständig versteht, und das Frontend schreibt, was es nicht
 übersetzen konnte, als Operation `unsupported`, die gemeldet wird. Siehe
 [docs/ir_interchange.md](docs/ir_interchange.md) (Englisch).
@@ -1091,7 +1116,7 @@ Beschreibung ab, die es nicht vollständig versteht, und das Frontend schreibt, 
 
 `tests/*.mc` treiben die Engine direkt an (17 Fälle), `tests/ir/*.koir.json` über das
 IR-Austauschformat (32 Fälle). `tests/c/*.c` und `tests/cpp/*.cpp` tragen
-diese Szenarien plus die annotationsspezifischen Prüfungen in echtem C und C++ (391 Fälle); der
+diese Szenarien plus die annotationsspezifischen Prüfungen in echtem C und C++ (392 Fälle); der
 Runner überführt jedes über libclang und prüft die erzeugten Diagnosen — **einschließlich ihrer
 Quellzeile** — gegen die `//EXPECT CODE`-Marker in jeder Datei (in der Zeile selbst oder
 `//EXPECT CODE@LINE`). Eine falsche Zeile oder eine fehlende / überzählige

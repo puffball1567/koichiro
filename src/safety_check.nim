@@ -3,7 +3,7 @@
 import std/[json, os, sets, tables, algorithm, strutils, sequtils]
 import version
 import checksums/sha1
-import ir, frontend_c, safety_config, clang, protocol_check
+import ir, ir_json, frontend_c, safety_config, clang, protocol_check
 
 const effectCapability = "source-effects.c.v1"
 
@@ -44,10 +44,27 @@ proc checkSafety*(cfg: SafetyConfig): tuple[report: JsonNode, exitCode: int] =
       fail(item.path & ": configured input changed during loading")
     inputHashes[item.path] = item.digest
   for source in cfg.sources:
-    if source.splitFile.ext.toLowerAscii notin [".c", ".cc", ".cpp", ".cxx"]:
-      fail(source & ": safety checks require a C/C++ translation unit")
-    let program = parseCFile(source, cfg.arguments, collectEffects = true)
-    let facts = program.effects
+    var facts: EffectUnit
+    if isIrFile(source):
+      # A unit described in the interchange format: its facts are read, not taken from a parse.
+      # The description is an input like any other, and the files it says the facts were
+      # taken from are checked against what is on disk, so a description that no longer
+      # matches its source is refused with the rest of the stale inputs below.
+      var text: string
+      try: text = readFile(source)
+      except IOError as e: fail(source & ": " & e.msg)
+      try: facts = parseIr(text, source).effects
+      except IrFormatError as e: fail(source & ": " & e.msg)
+      if facts.inputs.len == 0:
+        fail(source & ": the description carries no effect facts (no 'effects' member)")
+      if cfg.compilationBindings.len > 0:
+        fail(source & ": compilation requirements cannot be established for a described unit")
+      facts.inputs.add (source, $secureHash(text))
+    else:
+      if source.splitFile.ext.toLowerAscii notin [".c", ".cc", ".cpp", ".cxx"]:
+        fail(source & ": safety checks require a C/C++ translation unit or a description (" &
+          ".koir.json)")
+      facts = parseCFile(source, cfg.arguments, collectEffects = true).effects
     for binding in cfg.targetBindings:
       if facts.targetTriple.len == 0 or facts.pointerWidth <= 0:
         fail(binding.source & ": target information unavailable for " & source)
