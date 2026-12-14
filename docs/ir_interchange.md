@@ -220,6 +220,12 @@ many were and were not:
   boundaries stated separately: 3  (2 compared with the definition, 1 with no definition analysed)
 ```
 
+The way an object is released is compared as well. A resource of the description that names
+a function of another analysed file among its `alloc` entries has to declare a `free` that
+matches what that function's definition returns: `"alloc": ["make_node"], "free": ["delete"]`
+against a C definition that returns `malloc`ed memory is `DEALLOCATOR_MISMATCH`, reported at
+the resource's `line`.
+
 ## Effect facts
 
 The configured checks (`koichiro --safety=project.json`) answer questions such as "can this

@@ -242,6 +242,13 @@ the declared intent and reports where they disagree.
   twice \`DOUBLE_FREE\`, released with anything but the declared function
   \`WRONG_DEALLOCATOR\`. Several names per field, whitespace-separated; one line per family
   (aligned / pooled allocations are their own family — do not mix them).
+  The declared \`free:\` has to MATCH how the family's producers allocate: where a function
+  named in \`alloc:\` is defined in a file of the same run, what it really returns is compared
+  with the declared releases, following wrappers to what they finally call. \`malloc\`ed
+  memory declared released with \`delete\` (or \`new\`ed memory with \`free\`), in one file
+  or across a C / C++ boundary, is \`DEALLOCATOR_MISMATCH\` at the declaration. To fix:
+  declare the release the allocating side pairs with (often the library's own release
+  function).
 - \`free_returns_null:\` instead of \`free:\` when the release hands back NULL and the house
   style is \`p = release(p)\`: p then owns nothing, and releasing it again is the defined
   no-op rather than a double free.

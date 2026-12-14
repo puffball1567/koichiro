@@ -19,6 +19,15 @@ and the JSON output may change in any minor version.
   run is refused when one of them has changed. Checks that depend on the order of operations
   (protocols) report a described function as `unverified`.
 
+- **Allocated on one side, released on the other.** How an object is released has to match
+  how it was allocated, across files and languages. Where a function a resource names as its
+  producer is defined in a file of the same run, what it really returns is compared with
+  the releases the resource declares; a release that goes through functions defined in the
+  run is followed to what it finally calls. `malloc`ed memory from a C file declared released
+  with `delete` in a C++ file, an object made with `new` declared released with `free`, and
+  `alloc: malloc, free: delete` in one file are `DEALLOCATOR_MISMATCH`. A release no
+  analysed file defines cannot be compared and is not reported.
+
 ### Fixed
 
 - An object moved from and given a new value in every iteration of a loop was reported:

@@ -844,6 +844,29 @@ un `malloc` manual almacenado en un campo de struct se verifica limpio pero leva
 una **advertencia consultiva** `ESCAPE_UNCHECKED` — la propiedad del campo se señala
 honestamente como no comprobada, no se pasa en silencio.
 
+## Asignado en un lado, liberado en el otro
+
+La forma de liberar un objeto tiene que corresponder a la forma en que se asignó, también cuando
+ambas cosas ocurren en archivos o lenguajes distintos. Una familia nombra las funciones que
+producen el recurso y las liberaciones que acepta; cuando una de esas funciones está definida en
+un archivo de la misma ejecución, koichiro sabe qué devuelve realmente, y qué llama realmente una
+función que libera, y compara la declaración con ello:
+
+```cpp
+// lib.c asigna con malloc:   /* @owns */ int *make_node(void) { … malloc … }
+// @allocator node { alloc: make_node, free: delete }
+```
+
+```
+user.cpp:7: error: 'node' is declared released with 'delete', but 'make_node' (lib.c:7) returns memory that is released with 'free' — releasing it any other way is undefined behaviour [DEALLOCATOR_MISMATCH]
+```
+
+Lo mismo vale en sentido contrario —un objeto que un archivo C++ crea con `new`, declarado como
+liberado con `free` en otro lugar— y dentro de un solo archivo (`alloc: malloc, free: delete`).
+Una liberación que pasa por envoltorios se sigue hasta el final (`retire_node` llama a
+`drop_node`, que llama a `free`). Una liberación que ningún archivo analizado define no puede
+compararse, y no se informa nada sobre ella.
+
 ## Un asignador, muchos destructores tipados
 
 Los proyectos reales asignan con un envoltorio genérico y liberan mediante destructores tipados
