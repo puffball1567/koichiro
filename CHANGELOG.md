@@ -8,6 +8,8 @@ and the JSON output may change in any minor version.
 
 ## [Unreleased]
 
+## [0.4.4] - 2026-12-14
+
 ### Added
 
 - **Described units in `--safety` projects.** The interchange format carries the facts the
@@ -482,7 +484,8 @@ Also: `--project` closure over a `compile_commands.json`, `--emit-contracts`, `k
 which checks ran on which functions, and what a result without findings rests on without
 having checked it.
 
-[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.4.3...HEAD
+[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.4.4...HEAD
+[0.4.4]: https://github.com/puffball1567/koichiro/compare/v0.4.3...v0.4.4
 [0.4.3]: https://github.com/puffball1567/koichiro/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/puffball1567/koichiro/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/puffball1567/koichiro/compare/v0.4.0...v0.4.1
