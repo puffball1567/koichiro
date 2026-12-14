@@ -33,16 +33,30 @@ char *dup_name(const char *s) {
 ```console
 $ ./koichiro demo/quickstart.c
 demo/quickstart.c:8: error: leak: 'app::buf' allocated here is never freed or moved [LEAK]
-  checked: ownership; not checked: bounds, locks, initialisation, tagged unions
+  checked: ownership; not checked: bounds, locks, initialisation, tagged unions, references
+── checks over all functions ───────────────────
+  functions analysed        : 1
+                    checked  nothing to check  not checked
+  ownership               1                 0            0
+  bounds                  0                 1            0
+  locks                   0                 1            0
+  initialisation          0                 1            0
+  tagged unions           0                 1            0
+  references              0                 1            0
+  nothing left unchecked    : 1 of 1  (100%)  ← every check ran or had nothing to look at
 ── koichiro coverage ───────────────────────────
   memory-relevant functions : 1
   GREEN (contracted)        : 0  (0%)  ← boundaries declared, modular-trust
   verified (no trust residue): 0  (0%)  ← whole closure covered
   adopted (@koichiro)       : 1  (100%)
   RED (needs fixing)        : 1  (separate from coverage — fix these)
+  flows needing work        : 1 of 1
+      dup_name  ← blocked by: its own findings
 ```
 
 `@koichiro` 让该文件接受所有权检查，`@mem` 声明一种资源及其分配与释放方式。把提前返回改为 `{ free(p); return NULL; }`，文件就会报告 `ok — no findings from the checks that ran`，退出码为 0。`checked:` 行出现在每个结果中：没有结果只针对它所列出的检查。
+
+表格针对每项检查统计每个函数：检查在该函数上运行了、该函数没有检查所关注的内容，或者有这样的内容而检查没有运行。`nothing left unchecked` 是对每项检查都属于前两类的函数所占的比例。它说明检查覆盖到了哪里，不决定结果；运行过检查的函数仍可能有结果被报告。
 
 ## 有何不同
 
@@ -77,6 +91,7 @@ demo/quickstart.c:8: error: leak: 'app::buf' allocated here is never freed or mo
    Scope — the result covers only this:
      - ownership, lifetime and null (`@koichiro`, or a file with no marker): checked in every function
      - NOT checked anywhere: bounds (`@spatial`); locks (`@threadsafe`); initialisation (`@initcheck`); tagged unions (`@typecheck`); references into managed storage (`@refcheck`)
+     - all 1 function(s): every check either ran or had nothing to look at
      - verified (nothing taken on trust): 0 of 1 adopted memory-relevant functions
      - code the preprocessor excluded under these flags was not analysed
    ```
@@ -114,6 +129,7 @@ demo/quickstart.c:8: error: leak: 'app::buf' allocated here is never freed or mo
    Scope — the result covers only this:
      - ownership, lifetime and null (`@koichiro`, or a file with no marker): checked in every function
      - NOT checked anywhere: bounds (`@spatial`); locks (`@threadsafe`); initialisation (`@initcheck`); tagged unions (`@typecheck`); references into managed storage (`@refcheck`)
+     - all 1 function(s): every check either ran or had nothing to look at
      - verified (nothing taken on trust): 1 of 1 adopted memory-relevant functions
      - code the preprocessor excluded under these flags was not analysed
    ```
@@ -965,7 +981,7 @@ koichiro build/parser.koir.json
 
 `tests/*.mc` 直接驱动引擎（17 个用例），`tests/ir/*.koir.json` 通过 IR 交换格式驱动引擎
 （32 个用例）。`tests/c/*.c` 与 `tests/cpp/*.cpp` 以真实
-C 和 C++ 承载这些场景外加注解专属的检查（392 个用例）；运行器通过 libclang 下降每个
+C 和 C++ 承载这些场景外加注解专属的检查（394 个用例）；运行器通过 libclang 下降每个
 文件，并将产生的诊断 —— **连同其源代码行号** —— 与各文件中的 `//EXPECT CODE` 标记进行
 核对（标记位于该行本身，或写作 `//EXPECT CODE@LINE`）。行号错误，或诊断缺失 / 多余，都会
 使测试集失败。`tests/run_tests_project.nim` 检查项目范围的覆盖率结果，`tests/run_tests_*.py`

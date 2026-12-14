@@ -69,6 +69,18 @@ export function scopeSummary(result: KoichiroResult): string {
 
   const c = result.coverage;
   if (c) {
+    if (c.functions && c.checks && c.nothingLeftUnchecked !== undefined) {
+      // every function, check by check: where a check did not run on code it looks at
+      const left = Object.entries(c.checks)
+        .filter(([, n]) => n.notChecked > 0)
+        .map(([name, n]) => `${name === "taggedUnions" ? "tagged unions" : name} in ${n.notChecked}`);
+      lines.push(
+        left.length === 0
+          ? `  - all ${c.functions} function(s): every check either ran or had nothing to look at`
+          : `  - ${c.functions - c.nothingLeftUnchecked} of ${c.functions} function(s) hold code a check ` +
+              `looks at but did not run on: ${left.join("; ")}`
+      );
+    }
     if (c.adopted === 0) {
       lines.push(
         "  - trust: no function is adopted with `@koichiro`, so nothing here is `verified`; calls into " +

@@ -38,6 +38,12 @@ check("project: memory-relevant", proj.totalMem, 4, failed)
 check("project: green", proj.green, 4, failed)
 check("project: verified", proj.verified, 3, failed)
 check("project: red", proj.red, 0, failed)
+# the counts over every function add up across the files
+check("project: functions", proj.allFuncs, app.cov.allFuncs + lib.cov.allFuncs, failed)
+check("project: functions analysed", proj.allFuncs, 4, failed)
+check("project: nothing left unchecked", proj.settled, 4, failed)
+check("project: ownership checked", proj.axes[axOwnership].checked, 4, failed)
+check("project: bounds, nothing to check", proj.axes[axBounds].nothing, 4, failed)
 if proj.trustedFrontier != @["vendor_release"]:
   echo "FAIL  project: frontier = ", proj.trustedFrontier
   inc failed

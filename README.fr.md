@@ -34,16 +34,30 @@ char *dup_name(const char *s) {
 ```console
 $ ./koichiro demo/quickstart.c
 demo/quickstart.c:8: error: leak: 'app::buf' allocated here is never freed or moved [LEAK]
-  checked: ownership; not checked: bounds, locks, initialisation, tagged unions
+  checked: ownership; not checked: bounds, locks, initialisation, tagged unions, references
+── checks over all functions ───────────────────
+  functions analysed        : 1
+                    checked  nothing to check  not checked
+  ownership               1                 0            0
+  bounds                  0                 1            0
+  locks                   0                 1            0
+  initialisation          0                 1            0
+  tagged unions           0                 1            0
+  references              0                 1            0
+  nothing left unchecked    : 1 of 1  (100%)  ← every check ran or had nothing to look at
 ── koichiro coverage ───────────────────────────
   memory-relevant functions : 1
   GREEN (contracted)        : 0  (0%)  ← boundaries declared, modular-trust
   verified (no trust residue): 0  (0%)  ← whole closure covered
   adopted (@koichiro)       : 1  (100%)
   RED (needs fixing)        : 1  (separate from coverage — fix these)
+  flows needing work        : 1 of 1
+      dup_name  ← blocked by: its own findings
 ```
 
 `@koichiro` place le fichier sous la vérification de possession, et `@mem` déclare un type de ressource et la manière dont il est alloué et libéré. Remplacez le retour anticipé par `{ free(p); return NULL; }` et le fichier signale `ok — no findings from the checks that ran`, avec le code de sortie 0. La ligne `checked:` fait partie de chaque résultat : l'absence de constat ne couvre que les vérifications qu'elle énumère.
+
+Le tableau compte chaque fonction pour chaque vérification : la vérification s'y est exécutée, la fonction ne contient rien que la vérification examine, ou elle contient quelque chose et la vérification ne s'est pas exécutée. `nothing left unchecked` est la part des fonctions qui se trouvent dans les deux premiers groupes pour toutes les vérifications. Ce chiffre indique jusqu'où les vérifications sont allées, il ne décide pas du résultat, et une vérification exécutée peut tout de même avoir signalé des constats.
 
 ## Ce qui le distingue
 
@@ -78,6 +92,7 @@ La boucle sur [`demo/quickstart.c`](demo/quickstart.c), avec les réponses réel
    Scope — the result covers only this:
      - ownership, lifetime and null (`@koichiro`, or a file with no marker): checked in every function
      - NOT checked anywhere: bounds (`@spatial`); locks (`@threadsafe`); initialisation (`@initcheck`); tagged unions (`@typecheck`); references into managed storage (`@refcheck`)
+     - all 1 function(s): every check either ran or had nothing to look at
      - verified (nothing taken on trust): 0 of 1 adopted memory-relevant functions
      - code the preprocessor excluded under these flags was not analysed
    ```
@@ -115,6 +130,7 @@ La boucle sur [`demo/quickstart.c`](demo/quickstart.c), avec les réponses réel
    Scope — the result covers only this:
      - ownership, lifetime and null (`@koichiro`, or a file with no marker): checked in every function
      - NOT checked anywhere: bounds (`@spatial`); locks (`@threadsafe`); initialisation (`@initcheck`); tagged unions (`@typecheck`); references into managed storage (`@refcheck`)
+     - all 1 function(s): every check either ran or had nothing to look at
      - verified (nothing taken on trust): 1 of 1 adopted memory-relevant functions
      - code the preprocessor excluded under these flags was not analysed
    ```
@@ -1097,7 +1113,7 @@ comme une opération `unsupported`, qui est signalée. Voir
 
 `tests/*.mc` pilotent directement le moteur (17 cas), et `tests/ir/*.koir.json` le font via le
 format d'échange d'IR (32 cas). `tests/c/*.c` et `tests/cpp/*.cpp` portent
-ces scénarios plus les contrôles spécifiques aux annotations en C et C++ réels (392 cas) ; le
+ces scénarios plus les contrôles spécifiques aux annotations en C et C++ réels (394 cas) ; le
 lanceur abaisse chacun via libclang et vérifie les diagnostics produits — **y compris leur ligne
 source** — par rapport aux marqueurs `//EXPECT CODE` de chaque fichier (sur la ligne elle-même,
 ou `//EXPECT CODE@LINE`). Une mauvaise ligne ou un diagnostic manquant / superflu fait échouer la
