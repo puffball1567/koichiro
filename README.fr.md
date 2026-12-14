@@ -850,6 +850,29 @@ langage à modèle unique doit retomber sur `unsafe`. À comparer avec [`demo/ve
 proprement mais lève une **consultative** `ESCAPE_UNCHECKED` — la propriété du champ est
 honnêtement signalée comme non vérifiée, pas passée silencieusement.
 
+## Alloué d'un côté, libéré de l'autre
+
+La façon de libérer un objet doit correspondre à la façon dont il a été alloué, y compris quand
+les deux ont lieu dans des fichiers ou des langages différents. Une famille nomme les fonctions
+qui produisent la ressource et les libérations qu'elle accepte ; quand l'une de ces fonctions est
+définie dans un fichier de la même exécution, koichiro sait ce qu'elle renvoie réellement, et ce
+qu'une fonction de libération appelle réellement, et compare la déclaration avec cela :
+
+```cpp
+// lib.c alloue avec malloc :   /* @owns */ int *make_node(void) { … malloc … }
+// @allocator node { alloc: make_node, free: delete }
+```
+
+```
+user.cpp:7: error: 'node' is declared released with 'delete', but 'make_node' (lib.c:7) returns memory that is released with 'free' — releasing it any other way is undefined behaviour [DEALLOCATOR_MISMATCH]
+```
+
+Il en va de même dans l'autre sens — un objet qu'un fichier C++ crée avec `new`, déclaré libéré
+avec `free` ailleurs — et à l'intérieur d'un seul fichier (`alloc: malloc, free: delete`). Une
+libération qui passe par des enveloppes est suivie jusqu'au bout (`retire_node` appelle
+`drop_node`, qui appelle `free`). Une libération qu'aucun fichier analysé ne définit ne peut pas
+être comparée, et rien n'est signalé à son sujet.
+
 ## Un allocateur, plusieurs destructeurs typés
 
 Les projets réels allouent avec un wrapper générique et libèrent via des destructeurs typés

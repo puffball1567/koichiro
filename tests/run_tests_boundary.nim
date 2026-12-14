@@ -2,8 +2,11 @@
 ## describes a caller written in another language; it is analysed together with
 ## `tests/boundary/lib.c`, the C side, and what is reported against the description has to be
 ## what the `.expect` file beside it lists (`CODE@LINE` per line; empty: nothing).
+##
+## `tests/boundary/pairs/*/` are cases whose two sides are both source files (C and C++, or a
+## description): how an object is released has to agree with how it was allocated.
 
-import std/[os, strutils, algorithm]
+import std/[os, strutils, algorithm, tables]
 import "../src/frontend_c", "../src/analyze", "../src/ir_json"
 
 let dir = currentSourcePath().parentDir() / "boundary"
@@ -35,6 +38,46 @@ for path in names:
   else:
     inc failed
     echo "FAIL  ", extractFilename(path)
+    echo "  expected: ", expected
+    echo "  got:      ", got
+
+# Pairs: each directory under `tests/boundary/pairs` is one case — the files of both sides,
+# analysed together, and an `expect` file listing `file: CODE@LINE` for everything reported.
+# An empty `expect` also requires every function of the case to be GREEN.
+var cases: seq[string]
+for kind, path in walkDir(dir / "pairs"):
+  if kind == pcDir: cases.add path
+cases.sort()
+for caseDir in cases:
+  inc ran
+  var files: seq[string]
+  for _, path in walkDir(caseDir):
+    if path.endsWith(".c") or path.endsWith(".cpp") or path.endsWith(".koir.json"): files.add path
+  files.sort()
+  var expected: seq[string]
+  for line in readFile(caseDir / "expect").splitLines():
+    if line.strip().len > 0: expected.add line.strip()
+  var got: seq[string]
+  var units: seq[ProjectUnit]
+  for f in files:
+    let r = analyzeFull(if f.endsWith(".koir.json"): parseIrFile(f) else: parseCFile(f))
+    for d in r.diags: got.add extractFilename(f) & ": " & d.code & "@" & $d.line
+    units.add r.unit
+  for (unit, d) in boundaryFindings(units).diags:
+    got.add extractFilename(files[unit]) & ": " & d.code & "@" & $d.line
+  # a case that is to be clean has to be GREEN, not merely silent: every function of both
+  # sides adopted and without findings
+  if expected.len == 0:
+    for i, u in units:
+      for name, st in u.status:
+        if not (st.adopted and st.green):
+          got.add extractFilename(files[i]) & ": '" & name & "' is not GREEN"
+  expected.sort()
+  got.sort()
+  if expected == got: echo "PASS  pairs/", extractFilename(caseDir)
+  else:
+    inc failed
+    echo "FAIL  pairs/", extractFilename(caseDir)
     echo "  expected: ", expected
     echo "  got:      ", got
 

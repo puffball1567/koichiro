@@ -869,6 +869,29 @@ gespeichert in ein Struct-Feld, verifiziert sauber, löst aber eine
 `ESCAPE_UNCHECKED`-**Advisory** aus — der Besitz des Feldes wird ehrlich als
 ungeprüft markiert, nicht stillschweigend weitergereicht.
 
+## Auf einer Seite alloziert, auf der anderen freigegeben
+
+Wie ein Objekt freigegeben wird, muss dazu passen, wie es alloziert wurde – auch wenn beides in
+verschiedenen Dateien oder verschiedenen Sprachen geschieht. Eine Familie nennt die Funktionen,
+die die Ressource erzeugen, und die Freigaben, die sie akzeptiert; ist eine dieser Funktionen in
+einer Datei desselben Laufs definiert, weiß koichiro, was sie tatsächlich zurückgibt und was eine
+freigebende Funktion tatsächlich aufruft, und vergleicht die Deklaration damit:
+
+```cpp
+// lib.c alloziert mit malloc:   /* @owns */ int *make_node(void) { … malloc … }
+// @allocator node { alloc: make_node, free: delete }
+```
+
+```
+user.cpp:7: error: 'node' is declared released with 'delete', but 'make_node' (lib.c:7) returns memory that is released with 'free' — releasing it any other way is undefined behaviour [DEALLOCATOR_MISMATCH]
+```
+
+Dasselbe gilt umgekehrt – ein Objekt, das eine C++-Datei mit `new` erzeugt und das anderswo als
+mit `free` freigegeben deklariert ist – und innerhalb einer Datei (`alloc: malloc, free: delete`).
+Eine Freigabe über Wrapper wird bis zum Ende verfolgt (`retire_node` ruft `drop_node` ruft
+`free`). Eine Freigabe, die keine analysierte Datei definiert, lässt sich nicht vergleichen; über
+sie wird nichts gemeldet.
+
 ## Ein Allocator, viele typisierte Destruktoren
 
 Reale Projekte allozieren mit einem generischen Wrapper und geben über typisierte Destruktoren

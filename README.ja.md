@@ -804,6 +804,27 @@ Rust の完全な保証 **ではありません**: aliasing-XOR-mutation（`&mut
 はクリーンに検証されますが `ESCAPE_UNCHECKED` の **advisory** を上げます —— フィールドの
 所有権は黙って通されるのではなく、正直に未検査として示されます。
 
+## 片側で確保し、もう片側で解放する
+
+オブジェクトの解放の方法は、確保の方法と合っていなければなりません。確保と解放が別のファイル、
+別の言語で行われる場合も同じです。ファミリーは、その資源を作る関数と、受け付ける解放を名前で
+挙げます。それらの関数が同じ実行の中のファイルで定義されていれば、koichiro はその関数が実際に
+何を返すか、解放する関数が実際に何を呼ぶかを知っているので、宣言をそれと照らし合わせます。
+
+```cpp
+// lib.c は malloc で確保する:   /* @owns */ int *make_node(void) { … malloc … }
+// @allocator node { alloc: make_node, free: delete }
+```
+
+```
+user.cpp:7: error: 'node' is declared released with 'delete', but 'make_node' (lib.c:7) returns memory that is released with 'free' — releasing it any other way is undefined behaviour [DEALLOCATOR_MISMATCH]
+```
+
+逆向き（C++ のファイルが `new` で作ったオブジェクトを、別の場所で `free` で解放すると宣言する）も、
+1 つのファイルの中（`alloc: malloc, free: delete`）も同じです。ラッパーを経由する解放は最後まで
+たどります（`retire_node` が `drop_node` を呼び、それが `free` を呼ぶ）。検査対象のどのファイルも
+定義していない解放は照らし合わせられないので、それについては何も報告しません。
+
 ## 1 つのアロケータ、複数の型付きデストラクタ
 
 実際のプロジェクトは汎用ラッパーで確保し、その周りの型付きデストラクタを通じて解放します。

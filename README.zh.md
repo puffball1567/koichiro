@@ -747,6 +747,25 @@ double-free / 泄漏 / use-after-region-free / 单独释放）—— 而**非** 
 存入一个结构体字段，验证为干净，但会引发一条 `ESCAPE_UNCHECKED` **建议** —— 该字段的
 所有权被诚实地标记为未检查，而非被悄然放过。
 
+## 在一侧分配，在另一侧释放
+
+对象的释放方式必须与其分配方式相符，即使二者发生在不同的文件或不同的语言中。一个族会列出
+产生该资源的函数以及它接受的释放方式；当其中某个函数定义在同一次运行的文件中时，koichiro
+知道它实际返回什么、释放函数实际调用什么，并据此核对声明：
+
+```cpp
+// lib.c 用 malloc 分配：   /* @owns */ int *make_node(void) { … malloc … }
+// @allocator node { alloc: make_node, free: delete }
+```
+
+```
+user.cpp:7: error: 'node' is declared released with 'delete', but 'make_node' (lib.c:7) returns memory that is released with 'free' — releasing it any other way is undefined behaviour [DEALLOCATOR_MISMATCH]
+```
+
+反方向同样如此——C++ 文件用 `new` 创建的对象，在别处被声明为用 `free` 释放——单个文件之内
+（`alloc: malloc, free: delete`）也一样。经由包装函数的释放会被一直追踪到底（`retire_node`
+调用 `drop_node`，后者调用 `free`）。没有任何被分析的文件定义的释放无法核对，对它不作任何报告。
+
 ## 一个分配器，多个类型化析构函数
 
 真实项目使用一个通用包装函数进行分配，并通过围绕它的类型化析构函数进行释放。因此

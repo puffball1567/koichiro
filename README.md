@@ -841,6 +841,28 @@ single-model language must drop to `unsafe`. Contrast [`demo/vec.c`](demo/vec.c)
 clean but raises an `ESCAPE_UNCHECKED` **advisory** — the field's ownership is
 honestly flagged as unchecked, not silently passed.
 
+## Allocated on one side, released on the other
+
+How an object is released has to match how it was allocated, also when the two happen in
+different files or different languages. A family names the functions that produce the resource
+and the releases it accepts; where one of those functions is defined in a file of the same
+run, koichiro knows what it really returns, and what a releasing function really calls, and
+compares the declaration with it:
+
+```cpp
+// lib.c allocates with malloc:   /* @owns */ int *make_node(void) { … malloc … }
+// @allocator node { alloc: make_node, free: delete }
+```
+
+```
+user.cpp:7: error: 'node' is declared released with 'delete', but 'make_node' (lib.c:7) returns memory that is released with 'free' — releasing it any other way is undefined behaviour [DEALLOCATOR_MISMATCH]
+```
+
+The same holds the other way round — an object a C++ file makes with `new`, declared released
+with `free` elsewhere — and inside one file (`alloc: malloc, free: delete`). A release that
+goes through wrappers is followed to the end (`retire_node` calls `drop_node` calls `free`). A
+release that no analysed file defines cannot be compared, and nothing is reported about it.
+
 ## One allocator, many typed destructors
 
 Real projects allocate with a generic wrapper and release through typed destructors around it.
