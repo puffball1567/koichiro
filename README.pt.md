@@ -34,16 +34,30 @@ char *dup_name(const char *s) {
 ```console
 $ ./koichiro demo/quickstart.c
 demo/quickstart.c:8: error: leak: 'app::buf' allocated here is never freed or moved [LEAK]
-  checked: ownership; not checked: bounds, locks, initialisation, tagged unions
+  checked: ownership; not checked: bounds, locks, initialisation, tagged unions, references
+── checks over all functions ───────────────────
+  functions analysed        : 1
+                    checked  nothing to check  not checked
+  ownership               1                 0            0
+  bounds                  0                 1            0
+  locks                   0                 1            0
+  initialisation          0                 1            0
+  tagged unions           0                 1            0
+  references              0                 1            0
+  nothing left unchecked    : 1 of 1  (100%)  ← every check ran or had nothing to look at
 ── koichiro coverage ───────────────────────────
   memory-relevant functions : 1
   GREEN (contracted)        : 0  (0%)  ← boundaries declared, modular-trust
   verified (no trust residue): 0  (0%)  ← whole closure covered
   adopted (@koichiro)       : 1  (100%)
   RED (needs fixing)        : 1  (separate from coverage — fix these)
+  flows needing work        : 1 of 1
+      dup_name  ← blocked by: its own findings
 ```
 
 `@koichiro` coloca o arquivo sob a verificação de posse, e `@mem` declara um tipo de recurso e como ele é alocado e liberado. Troque o retorno antecipado por `{ free(p); return NULL; }` e o arquivo relata `ok — no findings from the checks that ran`, com código de saída 0. A linha `checked:` faz parte de todo resultado: a ausência de achados cobre apenas as verificações que ela lista.
+
+A tabela conta cada função para cada verificação: a verificação foi executada nela, a função não contém nada que a verificação examine, ou contém algo e a verificação não foi executada. `nothing left unchecked` é a proporção de funções que estão nos dois primeiros grupos para todas as verificações. O número mostra até onde as verificações chegaram, não decide o resultado, e uma verificação executada ainda pode ter relatado achados.
 
 ## O que o diferencia
 
@@ -78,6 +92,7 @@ O ciclo em [`demo/quickstart.c`](demo/quickstart.c), com as respostas reais do s
    Scope — the result covers only this:
      - ownership, lifetime and null (`@koichiro`, or a file with no marker): checked in every function
      - NOT checked anywhere: bounds (`@spatial`); locks (`@threadsafe`); initialisation (`@initcheck`); tagged unions (`@typecheck`); references into managed storage (`@refcheck`)
+     - all 1 function(s): every check either ran or had nothing to look at
      - verified (nothing taken on trust): 0 of 1 adopted memory-relevant functions
      - code the preprocessor excluded under these flags was not analysed
    ```
@@ -115,6 +130,7 @@ O ciclo em [`demo/quickstart.c`](demo/quickstart.c), com as respostas reais do s
    Scope — the result covers only this:
      - ownership, lifetime and null (`@koichiro`, or a file with no marker): checked in every function
      - NOT checked anywhere: bounds (`@spatial`); locks (`@threadsafe`); initialisation (`@initcheck`); tagged unions (`@typecheck`); references into managed storage (`@refcheck`)
+     - all 1 function(s): every check either ran or had nothing to look at
      - verified (nothing taken on trust): 1 of 1 adopted memory-relevant functions
      - code the preprocessor excluded under these flags was not analysed
    ```
@@ -1077,7 +1093,7 @@ que é reportada. Veja [docs/ir_interchange.md](docs/ir_interchange.md) (em ingl
 
 `tests/*.mc` acionam o motor diretamente (17 casos), e `tests/ir/*.koir.json` o fazem pelo
 formato de intercâmbio de IR (32 casos). `tests/c/*.c` e `tests/cpp/*.cpp` carregam
-esses cenários mais as verificações específicas de anotações em C e C++ reais (392 casos); o
+esses cenários mais as verificações específicas de anotações em C e C++ reais (394 casos); o
 runner rebaixa cada um via libclang e verifica os diagnósticos produzidos — **incluindo a sua
 linha de origem** — contra os marcadores `//EXPECT CODE` em cada arquivo (na própria linha, ou
 `//EXPECT CODE@LINE`). Uma linha errada ou um diagnóstico faltante / excedente faz a suíte

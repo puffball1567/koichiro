@@ -41,19 +41,37 @@ char *dup_name(const char *s) {
 ```console
 $ ./koichiro demo/quickstart.c
 demo/quickstart.c:8: error: leak: 'app::buf' allocated here is never freed or moved [LEAK]
-  checked: ownership; not checked: bounds, locks, initialisation, tagged unions
+  checked: ownership; not checked: bounds, locks, initialisation, tagged unions, references
+── checks over all functions ───────────────────
+  functions analysed        : 1
+                    checked  nothing to check  not checked
+  ownership               1                 0            0
+  bounds                  0                 1            0
+  locks                   0                 1            0
+  initialisation          0                 1            0
+  tagged unions           0                 1            0
+  references              0                 1            0
+  nothing left unchecked    : 1 of 1  (100%)  ← every check ran or had nothing to look at
 ── koichiro coverage ───────────────────────────
   memory-relevant functions : 1
   GREEN (contracted)        : 0  (0%)  ← boundaries declared, modular-trust
   verified (no trust residue): 0  (0%)  ← whole closure covered
   adopted (@koichiro)       : 1  (100%)
   RED (needs fixing)        : 1  (separate from coverage — fix these)
+  flows needing work        : 1 of 1
+      dup_name  ← blocked by: its own findings
 ```
 
 `@koichiro` puts the file under the ownership check, and `@mem` declares a kind of resource and
 how it is allocated and released. Change the early return to `{ free(p); return NULL; }` and
 the file reports `ok — no findings from the checks that ran`, with exit code 0. The
 `checked:` line is part of every result: no findings covers only the checks it lists.
+
+The table counts every function for every check: the check ran on it, the function holds
+nothing the check looks at, or it holds something and the check did not run. `nothing left
+unchecked` is the share of functions in the first two groups for every check. It reports how
+far the checks reached, it does not decide the result, and a check that ran may still have
+reported findings.
 
 ## How it differs
 
@@ -100,6 +118,7 @@ summary is followed by koichiro's full JSON document, left out here):
    Scope — the result covers only this:
      - ownership, lifetime and null (`@koichiro`, or a file with no marker): checked in every function
      - NOT checked anywhere: bounds (`@spatial`); locks (`@threadsafe`); initialisation (`@initcheck`); tagged unions (`@typecheck`); references into managed storage (`@refcheck`)
+     - all 1 function(s): every check either ran or had nothing to look at
      - verified (nothing taken on trust): 0 of 1 adopted memory-relevant functions
      - code the preprocessor excluded under these flags was not analysed
    ```
@@ -138,6 +157,7 @@ summary is followed by koichiro's full JSON document, left out here):
    Scope — the result covers only this:
      - ownership, lifetime and null (`@koichiro`, or a file with no marker): checked in every function
      - NOT checked anywhere: bounds (`@spatial`); locks (`@threadsafe`); initialisation (`@initcheck`); tagged unions (`@typecheck`); references into managed storage (`@refcheck`)
+     - all 1 function(s): every check either ran or had nothing to look at
      - verified (nothing taken on trust): 1 of 1 adopted memory-relevant functions
      - code the preprocessor excluded under these flags was not analysed
    ```
@@ -1071,7 +1091,7 @@ operation, which is reported. See [docs/ir_interchange.md](docs/ir_interchange.m
 
 `tests/*.mc` drive the engine directly (17 cases), and `tests/ir/*.koir.json` do so through
 the IR interchange format (32 cases). `tests/c/*.c` and `tests/cpp/*.cpp` carry
-those scenarios plus the annotation-specific checks in real C and C++ (392 cases); the runner
+those scenarios plus the annotation-specific checks in real C and C++ (394 cases); the runner
 lowers each through libclang and asserts the produced diagnostics — **including their source
 line** — against the `//EXPECT CODE` markers in each file (on the line itself, or
 `//EXPECT CODE@LINE`). A wrong line or a missing/extra

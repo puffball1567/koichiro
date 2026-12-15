@@ -317,6 +317,27 @@ proc renderText(results: seq[FileResult], base: BaselineStats) =
       echo "  recorded, no longer found : ", base.gone,
            "  ← write the baseline again to drop them"
   let c = totalCoverage(results)
+  # a description carries no C annotations: name the marker only when every input is C or C++
+  var cOnly = true
+  for r in results:
+    if not isCSource(r.path): cOnly = false
+  let marker = (if cOnly: " (@koichiro)" else: "")
+  if c.allFuncs > 0:
+    # every function analysed, check by check. A report, not a result: a check that did not
+    # run on a function is not a finding, and a check that ran may still have reported.
+    echo "── checks over all functions ───────────────────"
+    echo "  functions analysed        : ", c.allFuncs
+    echo "  ", alignLeft("", 16), align("checked", 9), align("nothing to check", 18),
+         align("not checked", 13)
+    for ax in Axis:
+      let label = (if ax == axUnions: "tagged unions" else: $ax)
+      echo "  ", alignLeft(label, 16), align($c.axes[ax].checked, 9),
+           align($c.axes[ax].nothing, 18), align($c.axes[ax].unchecked, 13)
+    echo "  nothing left unchecked    : ", c.settled, " of ", c.allFuncs, "  (",
+         pct(c.settled, c.allFuncs), ")  ← every check ran or had nothing to look at"
+    if c.unsafeVouches.len > 0:
+      echo "  @unsafe vouches           : ", c.unsafeVouches.len,
+           "  ← inside what was checked; asserted, not verified"
   if c.totalMem > 0:
     echo "── koichiro coverage ───────────────────────────"
     echo "  memory-relevant functions : ", c.totalMem
@@ -324,9 +345,10 @@ proc renderText(results: seq[FileResult], base: BaselineStats) =
          ")  ← boundaries declared, modular-trust"
     echo "  verified (no trust residue): ", c.verified, "  (", pct(c.verified, c.totalMem),
          ")  ← whole closure covered"
-    echo "  adopted (@koichiro)       : ", c.adopted, "  (", pct(c.adopted, c.totalMem), ")"
+    echo "  ", alignLeft("adopted" & marker, 26), ": ", c.adopted, "  (",
+         pct(c.adopted, c.totalMem), ")"
     if c.blocks > 0:
-      echo "  blocks adopted (@koichiro): ", c.blocks,
+      echo "  ", alignLeft("blocks adopted" & marker, 26), ": ", c.blocks,
            "  ← inside functions that are not adopted as a whole"
     if c.red > 0:
       echo "  RED (needs fixing)        : ", c.red, "  (separate from coverage — fix these)"
@@ -369,7 +391,10 @@ proc renderText(results: seq[FileResult], base: BaselineStats) =
         echo "      ", fl.entry, "  ← blocked by: ",
              (if fl.blockers.len > 0: fl.blockers.join(", ") else: own)
     if c.adopted == 0 and c.blocks == 0:
-      echo "  (no @koichiro markers — add one to adopt a function/file and start raising coverage)"
+      if cOnly:
+        echo "  (no @koichiro markers — add one to adopt a function/file and start raising coverage)"
+      else:
+        echo "  (nothing adopted — adopt a function or a file to start raising coverage)"
 
 proc sarifUri(path: string): string =
   ## The path as a URI reference: percent-encoded, relative where `displayPath` made it so.
@@ -480,7 +505,14 @@ proc renderJson(results: seq[FileResult], base: BaselineStats) =
     var bl = newJArray()
     for b in fl.blockers: bl.add %b
     flowsJson.add %*{"entry": fl.entry, "verified": fl.verified, "blockers": bl}
+  var axesJson = newJObject()
+  for ax in Axis:
+    axesJson[$ax] = %*{"checked": c.axes[ax].checked, "nothingToCheck": c.axes[ax].nothing,
+                       "notChecked": c.axes[ax].unchecked}
   let coverage = %*{
+    "functions": c.allFuncs,
+    "checks": axesJson,
+    "nothingLeftUnchecked": c.settled,
     "memoryFunctions": c.totalMem,
     "green": c.green,
     "verified": c.verified,

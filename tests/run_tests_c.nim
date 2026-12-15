@@ -50,7 +50,8 @@ proc extraArgs(src: string): seq[string] =
 proc covExpectations(src: string): seq[(string, string)] =
   ## `//COV key=value ...` directives assert CoverageStats fields (Phase 3 per-flow
   ## / trusted-frontier). Keys: green, verified, adopted, totalMem, red, blocks,
-  ## unsafeVouches (int) and frontier (comma-separated sorted names, or `-` for none).
+  ## unsafeVouches (int) and frontier (comma-separated sorted names, or `-` for none);
+  ## functions, settled and `check.<name>` for the counts over every function.
   ## A file with no //COV line skips the coverage assertion.
   for line in src.splitLines():
     let s = line.strip()
@@ -79,8 +80,21 @@ proc covMatches(exp: seq[(string, string)], cov: CoverageStats): (bool, string) 
                   parts[2] & " got " & vs & "/" & bl)
       if not found: return (false, "no flow with entry '" & parts[0] & "'")
       continue
+    if k.startsWith("check."):
+      # `check.<name>=<checked>/<nothing to check>/<not checked>` over every function
+      var found = false
+      for ax in Axis:
+        if $ax != k[6 .. ^1]: continue
+        found = true
+        let c = cov.axes[ax]
+        let got = $c.checked & "/" & $c.nothing & "/" & $c.unchecked
+        if got != v: return (false, k & " expected " & v & " got " & got)
+      if not found: return (false, "unknown check '" & k & "'")
+      continue
     let got =
       case k
+      of "functions": $cov.allFuncs
+      of "settled": $cov.settled
       of "green": $cov.green
       of "verified": $cov.verified
       of "adopted": $cov.adopted

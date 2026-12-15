@@ -6,7 +6,7 @@
 ## whose whole closure is analysed and GREEN becomes VERIFIED and drops off the frontier. What
 ## nothing in the project defines stays on it — that is the genuine outside.
 import std/[os, json, osproc, strutils]
-import "../src/frontend_c", "../src/analyze"
+import "../src/frontend_c", "../src/analyze", "../src/ir_json"
 
 proc unitOf(path: string): tuple[cov: CoverageStats, unit: ProjectUnit] =
   let full = analyzeFull(parseCFile(path))
@@ -38,6 +38,12 @@ check("project: memory-relevant", proj.totalMem, 4, failed)
 check("project: green", proj.green, 4, failed)
 check("project: verified", proj.verified, 3, failed)
 check("project: red", proj.red, 0, failed)
+# the counts over every function add up across the files
+check("project: functions", proj.allFuncs, app.cov.allFuncs + lib.cov.allFuncs, failed)
+check("project: functions analysed", proj.allFuncs, 4, failed)
+check("project: nothing left unchecked", proj.settled, 4, failed)
+check("project: ownership checked", proj.axes[axOwnership].checked, 4, failed)
+check("project: bounds, nothing to check", proj.axes[axBounds].nothing, 4, failed)
 if proj.trustedFrontier != @["vendor_release"]:
   echo "FAIL  project: frontier = ", proj.trustedFrontier
   inc failed
@@ -52,6 +58,15 @@ if not appFlowVerified:
   echo "FAIL  project: the `app` flow should be verified"; inc failed
 if vendorBlockers != @["vendor_release"]:
   echo "FAIL  project: app_vendor blockers = ", vendorBlockers; inc failed
+
+# a described function carries what the ownership check looks at and nothing of the other
+# checks: it is counted as not checked for them, never as holding nothing
+let described = analyzeFull(parseIrFile(dir.parentDir / "ir" / "t01_double_free.koir.json")).cov
+check("described: functions", described.allFuncs, 1, failed)
+check("described: ownership checked", described.axes[axOwnership].checked, 1, failed)
+check("described: bounds not checked", described.axes[axBounds].unchecked, 1, failed)
+check("described: bounds, nothing to check", described.axes[axBounds].nothing, 0, failed)
+check("described: nothing left unchecked", described.settled, 0, failed)
 
 # an entry with a finding of its own is not verified, even though nothing it calls blocks it
 let red = projectCoverage(@[unitOf(dir / "red_entry.c").unit])

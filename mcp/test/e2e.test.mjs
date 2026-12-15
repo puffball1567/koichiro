@@ -126,6 +126,16 @@ test("a GREEN resting on trust names what it rests on", async () => {
   assert.match(s, /`@unsafe` \(asserted by the author, not checked\): vouched \(line 17: [A-Z_]+\)/);
 });
 
+test("code a check looks at but did not run on is counted over every function", async () => {
+  const s = await summaryOf(resolve(repoRoot, "tests/c/t340_checks_over_all_functions.c"));
+  assert.match(s, /2 of 4 function\(s\) hold code a check looks at but did not run on: bounds in 1; initialisation in 1/);
+});
+
+test("with the checks a file needs enabled, no function is left unchecked", async () => {
+  const s = await summaryOf(resolve(repoRoot, "tests/c/t341_checks_all_enabled.c"));
+  assert.match(s, /all 3 function\(s\): every check either ran or had nothing to look at/);
+});
+
 test("a result with findings carries the scope too", async () => {
   const s = await summaryOf(resolve(repoRoot, "tests/c/t01_double_free.c"));
   assert.match(s, /DOUBLE_FREE/);

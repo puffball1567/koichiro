@@ -57,6 +57,21 @@ type
                           ## uncontracted escape boundary, an uncovered contracted
                           ## callee (trusted frontier), or a RED covered callee
 
+  Axis* = enum
+    ## The independent checks koichiro runs on a function, each opted into separately.
+    axOwnership = "ownership"       ## lifetime, ownership and null: `@koichiro`, or a file with no marker
+    axBounds = "bounds"             ## `@spatial`
+    axLocks = "locks"               ## `@threadsafe`
+    axInit = "initialisation"       ## `@initcheck`
+    axUnions = "taggedUnions"       ## `@typecheck`
+    axRefs = "references"           ## `@refcheck`
+
+  AxisCount* = tuple[checked, nothing, unchecked: int]
+    ## Where the functions stand for one check. `checked`: the check ran on the function and
+    ## the function holds something it looks at. `nothing`: the function holds nothing the
+    ## check looks at, so whether it ran makes no difference. `unchecked`: the function holds
+    ## something the check looks at and the check did not run there.
+
   CoverageStats* = object
     ## Adoption / safety coverage over memory-relevant functions. "Adopted" requires an explicit
     ## `@koichiro` marker — the no-marker convenience (a single file checked as
@@ -98,6 +113,13 @@ type
                        ## translation unit, the merge key (`file::name` for a `static`) across
                        ## a project, where two files may each define a different `static f`.
     flows*: seq[FlowInfo] ## per-entry-point flows, sorted by entry name
+    allFuncs*: int     ## every function analysed, memory-relevant or not: the denominator of
+                       ## `axes` and `settled`
+    axes*: array[Axis, AxisCount]
+                       ## per check, how the functions divide (see AxisCount). A report, never a
+                       ## gate: a function a check did not run on is not a finding.
+    settled*: int      ## functions no check left unchecked: for each check it either ran or the
+                       ## function holds nothing it looks at
 
   ProjectUnit* = object
     ## What one analysed translation unit contributes to PROJECT-level coverage: its
@@ -116,6 +138,9 @@ type
     returned*: Table[string, seq[string]]  ## function -> the resources whose objects it returns
     releases*: Table[string, seq[string]]  ## function -> what it releases the objects it is
                                            ## handed (its `frees` parameters) with
+    allFuncs*: int          ## how many functions it defines
+    axes*: array[Axis, AxisCount]  ## how they divide, per check
+    settled*: int           ## those no check left unchecked
 
   StateMap = Table[int, set[AllocState]]
   PathState = tuple[st: StateMap, nst: NullState,
@@ -2992,6 +3017,69 @@ proc memRelevant(fn: Func): bool =
     false
   scan(fn.body)
 
+const
+  # What each opt-in check looks at. A function holding none of these has nothing for the
+  # check to decide.
+  axisSubject: array[axBounds .. axRefs, set[InstrKind]] = [
+    axBounds: {ikIndex, ikArgRelCheck, ikArgLowCheck, ikMaintainsCheck, ikInvariantWrite,
+               ikEstablishCheck, ikLowInvariantCheck},
+    axLocks: {ikLockAcquire, ikLockRelease, ikGuardedAccess, ikGuardedEscape,
+              ikRequiredLockCall, ikIndirectCall, ikFnAssign},
+    axInit: {ikInitRead},
+    axUnions: {ikVariantAccess},
+    axRefs: {ikRefDerive, ikRefUse, ikRefInvalidate}]
+  # Instructions the ownership check decides nothing on: plain control flow, and what belongs
+  # to another check alone. Everything else counts as its subject, so an instruction missing
+  # from this list makes a function "checked" or "not checked", never wrongly "nothing to
+  # check".
+  notOwnershipSubject = {ikReturn, ikBreak, ikContinue, ikGoto,
+    ikValidate, ikTaint, ikScalarStep, ikLowBound, ikValueCopy, ikInitWrite, ikInitRead,
+    ikIndex, ikArgRelCheck, ikArgLowCheck, ikMaintainsCheck, ikInvariantWrite,
+    ikEstablishCheck, ikLowInvariantCheck, ikLockAcquire, ikLockRelease, ikGuardedAccess,
+    ikGuardedEscape, ikRequiredLockCall, ikFnAssign, ikVariantAccess, ikRefDerive, ikRefUse,
+    ikRefInvalidate}
+
+proc holdsSubject(fn: Func, ax: Axis): bool =
+  ## Does `fn` hold anything the check `ax` looks at?
+  proc scan(stmts: seq[Stmt]): bool =
+    for s in stmts:
+      case s.kind
+      of stInstr:
+        if ax == axOwnership:
+          if s.ik notin notOwnershipSubject: return true
+        elif s.ik in axisSubject[ax]: return true
+      of stIf:
+        if scan(s.thenBody) or scan(s.elseBody): return true
+      of stLoop:
+        if scan(s.loopBody): return true
+      of stSwitch:
+        for c in s.cases:
+          if scan(c): return true
+      of stTry:
+        if scan(s.tryBody): return true
+        for h in s.handlers:
+          if scan(h): return true
+      of stLabel: discard
+    false
+  scan(fn.body)
+
+proc countAxes(fn: Func, ran: set[Axis], described: bool,
+               axes: var array[Axis, AxisCount], settled: var int) =
+  ## Enter `fn` into the per-check counts, given the checks that ran on it. An interchange
+  ## description carries what the ownership check looks at and nothing of the other checks, so
+  ## a described function cannot be shown to hold nothing for them: it counts as not checked.
+  var left = false
+  for ax in Axis:
+    if described and ax != axOwnership:
+      inc axes[ax].unchecked
+      left = true
+    elif not holdsSubject(fn, ax): inc axes[ax].nothing
+    elif ax in ran: inc axes[ax].checked
+    else:
+      inc axes[ax].unchecked
+      left = true
+  if not left: inc settled
+
 proc mergeKey(fn: Func): string =
   ## The name a function is known by when several files are merged: a `static` one is
   ## invisible outside its TU, so it is keyed per file and can never be confused with a
@@ -4518,16 +4606,6 @@ proc analyzeRefs(fn: Func, axisOn: bool): seq[Diag] =
     walk(fn.body, st, breaks, conts)
   diags
 
-type
-  Axis* = enum
-    ## The independent checks koichiro runs on a function, each opted into separately.
-    axOwnership = "ownership"       ## lifetime, ownership and null: `@koichiro`, or a file with no marker
-    axBounds = "bounds"             ## `@spatial`
-    axLocks = "locks"               ## `@threadsafe`
-    axInit = "initialisation"       ## `@initcheck`
-    axUnions = "taggedUnions"       ## `@typecheck`
-    axRefs = "references"           ## `@refcheck`
-
 include analyze_counts
 
 proc axesOf*(prog: Program, fn: Func): set[Axis] =
@@ -4603,12 +4681,17 @@ proc analyzeFull*(prog: Program): tuple[diags: seq[Diag], cov: CoverageStats, un
       if fn.name.len > 0:
         status[fn.name] = (adopted, adopted and not hasRed, vouched)
         unit.status[mergeKey(fn)] = (adopted, adopted and not hasRed, vouched)
+      inc cov.allFuncs
+      countAxes(fn, axes, prog.described, cov.axes, cov.settled)
       if memRelevant(fn):
         inc cov.totalMem
         if adopted:
           inc cov.adopted
           if hasRed: inc cov.red else: inc cov.green
     computeFlowCoverage(prog, status, cov)
+    unit.allFuncs = cov.allFuncs
+    unit.axes = cov.axes
+    unit.settled = cov.settled
     cov.blocks = prog.coveredBlocks.len
     unit.flows = cov.flows
     unit.unsafeVouches = cov.unsafeVouches
@@ -4818,6 +4901,12 @@ proc projectCoverage*(units: seq[ProjectUnit]): CoverageStats =
     for k, v in u.status: status[k] = v
     for v in u.unsafeVouches: result.unsafeVouches.add v
     result.blocks += u.blocks
+    result.allFuncs += u.allFuncs
+    result.settled += u.settled
+    for ax in Axis:
+      result.axes[ax].checked += u.axes[ax].checked
+      result.axes[ax].nothing += u.axes[ax].nothing
+      result.axes[ax].unchecked += u.axes[ax].unchecked
     for pk in u.contractPackages:      # the same package reaches every file that includes it
       var seen = false
       for have in result.contractPackages:
