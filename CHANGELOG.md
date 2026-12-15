@@ -15,7 +15,9 @@ and the JSON output may change in any minor version.
   groups: the check ran on the function, the function holds nothing the check looks at, or it
   holds something and the check did not run. `nothing left unchecked` gives the functions in
   the first two groups for every check. The counts add up across the files of a run. They
-  report reach and never decide the result. In the JSON output they are `coverage.functions`,
+  report reach and never decide the result. A function read from an interchange description
+  counts as not checked for every check but ownership, since the format carries nothing of the
+  others. In the JSON output they are `coverage.functions`,
   `coverage.checks` and `coverage.nothingLeftUnchecked`; the MCP summary states them in one
   line.
 

@@ -3063,11 +3063,17 @@ proc holdsSubject(fn: Func, ax: Axis): bool =
     false
   scan(fn.body)
 
-proc countAxes(fn: Func, ran: set[Axis], axes: var array[Axis, AxisCount], settled: var int) =
-  ## Enter `fn` into the per-check counts, given the checks that ran on it.
+proc countAxes(fn: Func, ran: set[Axis], described: bool,
+               axes: var array[Axis, AxisCount], settled: var int) =
+  ## Enter `fn` into the per-check counts, given the checks that ran on it. An interchange
+  ## description carries what the ownership check looks at and nothing of the other checks, so
+  ## a described function cannot be shown to hold nothing for them: it counts as not checked.
   var left = false
   for ax in Axis:
-    if not holdsSubject(fn, ax): inc axes[ax].nothing
+    if described and ax != axOwnership:
+      inc axes[ax].unchecked
+      left = true
+    elif not holdsSubject(fn, ax): inc axes[ax].nothing
     elif ax in ran: inc axes[ax].checked
     else:
       inc axes[ax].unchecked
@@ -4676,7 +4682,7 @@ proc analyzeFull*(prog: Program): tuple[diags: seq[Diag], cov: CoverageStats, un
         status[fn.name] = (adopted, adopted and not hasRed, vouched)
         unit.status[mergeKey(fn)] = (adopted, adopted and not hasRed, vouched)
       inc cov.allFuncs
-      countAxes(fn, axes, cov.axes, cov.settled)
+      countAxes(fn, axes, prog.described, cov.axes, cov.settled)
       if memRelevant(fn):
         inc cov.totalMem
         if adopted:

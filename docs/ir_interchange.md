@@ -180,6 +180,11 @@ check and counts as not adopted in the coverage figures. `"adopted": true` at th
 adopts every function; on a function it adopts that function, and the other functions of the
 file are then outside the discipline.
 
+In the summary's count of checks over all functions, a described function is counted under
+the ownership check like any other. For bounds, locks, initialisation, tagged unions and
+references it is counted as not checked: the format carries nothing those checks look at, so
+a description cannot show that a function holds nothing for them.
+
 ## Boundaries with other files
 
 A call into a function defined in another file is written as what it does to the caller's

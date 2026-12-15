@@ -6,7 +6,7 @@
 ## whose whole closure is analysed and GREEN becomes VERIFIED and drops off the frontier. What
 ## nothing in the project defines stays on it — that is the genuine outside.
 import std/[os, json, osproc, strutils]
-import "../src/frontend_c", "../src/analyze"
+import "../src/frontend_c", "../src/analyze", "../src/ir_json"
 
 proc unitOf(path: string): tuple[cov: CoverageStats, unit: ProjectUnit] =
   let full = analyzeFull(parseCFile(path))
@@ -58,6 +58,15 @@ if not appFlowVerified:
   echo "FAIL  project: the `app` flow should be verified"; inc failed
 if vendorBlockers != @["vendor_release"]:
   echo "FAIL  project: app_vendor blockers = ", vendorBlockers; inc failed
+
+# a described function carries what the ownership check looks at and nothing of the other
+# checks: it is counted as not checked for them, never as holding nothing
+let described = analyzeFull(parseIrFile(dir.parentDir / "ir" / "t01_double_free.koir.json")).cov
+check("described: functions", described.allFuncs, 1, failed)
+check("described: ownership checked", described.axes[axOwnership].checked, 1, failed)
+check("described: bounds not checked", described.axes[axBounds].unchecked, 1, failed)
+check("described: bounds, nothing to check", described.axes[axBounds].nothing, 0, failed)
+check("described: nothing left unchecked", described.settled, 0, failed)
 
 # an entry with a finding of its own is not verified, even though nothing it calls blocks it
 let red = projectCoverage(@[unitOf(dir / "red_entry.c").unit])
