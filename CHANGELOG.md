@@ -21,6 +21,13 @@ and the JSON output may change in any minor version.
   `coverage.checks` and `coverage.nothingLeftUnchecked`; the MCP summary states them in one
   line.
 
+### Fixed
+
+- **A release in a `for` increment on the `continue` path** ([#48]). A `continue` runs the
+  loop's increment before the next iteration, but what the increment does was applied only on
+  the path that reaches the end of the body. A resource released before `continue` and again
+  by the increment was not reported; it is now `DOUBLE_FREE`.
+
 ### Changed
 
 - The coverage summary names the `@koichiro` marker only when every input is C or C++. With an
@@ -502,6 +509,7 @@ Also: `--project` closure over a `compile_commands.json`, `--emit-contracts`, `k
 which checks ran on which functions, and what a result without findings rests on without
 having checked it.
 
+[#48]: https://github.com/puffball1567/koichiro/issues/48
 [Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.4.4...HEAD
 [0.4.4]: https://github.com/puffball1567/koichiro/compare/v0.4.3...v0.4.4
 [0.4.3]: https://github.com/puffball1567/koichiro/compare/v0.4.2...v0.4.3
