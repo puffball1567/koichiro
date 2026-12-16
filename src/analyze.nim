@@ -2118,6 +2118,8 @@ proc joinBindings(a: var Analyzer, st: var StateMap,
     a.varOrigin.del k
     a.interiorVar.del k
 
+proc analyzeIteration(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState): bool
+
 proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
                  nst: var NullState): bool =
   ## Returns true if control definitely leaves the function at the end of this body
@@ -2455,7 +2457,7 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
         var bodyN = headN
         let savedSilent = a.silent
         a.silent = true
-        let bodyDiverged = a.analyzeBody(s.loopBody, bodySt, bodyN)
+        let bodyDiverged = a.analyzeIteration(s, bodySt, bodyN)
         a.silent = savedSilent
         # back edges into the head: the fall-through body exit (unless every path left
         # via break/continue/return) AND every `continue`.
@@ -2536,7 +2538,7 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
       a.continueStates = @[]
       var ds = head
       var dn = headN
-      let diagDiverged = a.analyzeBody(s.loopBody, ds, dn)
+      let diagDiverged = a.analyzeIteration(s, ds, dn)
       # Post-loop state.
       var atLeastOnce: seq[PathState]
       if s.doWhile:
@@ -2749,6 +2751,49 @@ proc settled(ps: PathState): PathState =
   result = ps
   dropOrphanedFreed(result.st, result.vo)
 
+proc runLoopHeader(a: var Analyzer, s: Stmt, diverged: bool, st: var StateMap,
+                   nst: var NullState): bool =
+  ## The loop's own statements — a `for`'s increment, the effects of the condition — after the
+  ## part of the body before them has been analysed (`diverged`: no path reached its end). A
+  ## `continue` jumps to these statements, not past them, so they run on each such path too:
+  ## the states the `continue`s deposited are joined, taken through the statements, and
+  ## deposited again as what reaches the head. Without this a release in the increment was
+  ## never applied on a `continue` path, and a double free there went unreported. Returns true
+  ## when no path reaches the end of the iteration by falling through.
+  let header = s.loopBody[s.headerAt .. ^1]
+  let conts = a.continueStates
+  a.continueStates = @[]
+  var after: seq[PathState]
+  let mark = a.diags.len
+  if conts.len > 0:
+    let here = a.currentPath(st, nst)
+    var cs: StateMap
+    var cn: NullState
+    a.enterJoin(conts, cs, cn)
+    if not a.analyzeBody(header, cs, cn): after.add a.currentPath(cs, cn)
+    a.enterJoin(@[here], st, nst)
+  let viaContinue = a.diags.len
+  result = diverged or a.analyzeBody(header, st, nst)
+  # a finding both walks of the statements drew is one finding
+  var i = viaContinue
+  while i < a.diags.len:
+    var twice = false
+    for k in mark ..< viaContinue:
+      if a.diags[k].line == a.diags[i].line and a.diags[k].code == a.diags[i].code:
+        twice = true
+        break
+    if twice: a.diags.delete i else: inc i
+  # a `continue` inside the statements themselves cannot occur; what they deposited is kept
+  a.continueStates.add after
+
+proc analyzeIteration(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState): bool =
+  ## One iteration of the loop `s` from the head state. Returns true when no path reaches the
+  ## end of the iteration by falling through (as analyzeBody does).
+  if s.headerAt < 0 or s.headerAt >= s.loopBody.len:
+    return a.analyzeBody(s.loopBody, st, nst)      # no statements of the loop's own
+  let diverged = a.analyzeBody(s.loopBody[0 ..< s.headerAt], st, nst)
+  a.runLoopHeader(s, diverged, st, nst)
+
 proc analyzeFrom(a: var Analyzer, body: seq[Stmt], id: int, st: var StateMap,
                  nst: var NullState): bool =
   ## Analyse `body` as a longjmp back to landing site `id` runs it: from the site's landing part,
@@ -2791,7 +2836,14 @@ proc analyzeFrom(a: var Analyzer, body: seq[Stmt], id: int, st: var StateMap,
     a.breakStates = @[]
     a.continueStates = @[]
     var heads, exits: seq[PathState]
-    let d = a.analyzeFrom(s.loopBody, id, st, nst)
+    var d: bool
+    if s.headerAt > 0 and s.headerAt < s.loopBody.len and
+       containsLanding(s.loopBody[0 ..< s.headerAt], id):
+      # the loop's own statements run after the rest of the body, on `continue` paths too
+      let bodyGone = a.analyzeFrom(s.loopBody[0 ..< s.headerAt], id, st, nst)
+      d = a.runLoopHeader(s, bodyGone, st, nst)
+    else:
+      d = a.analyzeFrom(s.loopBody, id, st, nst)
     let endPath = (if d: @[] else: @[settled(a.currentPath(st, nst))])
     var conts: seq[PathState]
     for cs in a.continueStates: conts.add settled(cs)
