@@ -100,7 +100,7 @@ O ciclo em [`demo/quickstart.c`](demo/quickstart.c), com as respostas reais do s
 2. Ele chama `explain_finding` com `LEAK` e recebe exemplos trabalhados; o primeiro termina com a correção:
 
    ~~~text
-   # Fixing `LEAK`  (CWE-403 · ownership axis · contracts: @mem)
+   # Fixing `LEAK`  (CWE-401 · ownership axis · contracts: @mem)
    Intent: free on every path, including early returns. Free obligation skipped on an early-return branch.
 
    ## A — what triggers it (RED)            …
@@ -480,6 +480,8 @@ sink(p);  // @move demo::buf   — obligation transferred out; p is now moved-fr
 - **copy**: `// @copy <resource>` em uma atribuição marca uma cópia *profunda* — um novo objeto
   possuído independente, com sua própria obrigação, e não um mero alias.
 - **move**: uma chamada em uma linha com `// @move` transfere a obrigação para fora.
+  Numa atribuição ou inicialização (`y = x;  // @move`) o destino assume o objeto e o nome `x` é
+  abandonado: usá-lo depois é `USE_AFTER_MOVE`.
 - **unsafe**: `// @unsafe` em uma linha a coloca em quarentena — os achados ali são suprimidos
   (você assume a responsabilidade). Um `@unsafe` que não cobre nada é reportado como
   `STALE_UNSAFE`, como um lint-disable não utilizado.
@@ -674,7 +676,11 @@ função, as cotas que essa função detém:
 ### C++
 
 `// @raii` (ou `// @raii(Name)`) marca uma classe cujo destrutor libera o que ela possui, e o
-koichiro verifica que o destrutor o faz. Copiar tal classe sem operações de cópia próprias é
+koichiro verifica que o destrutor o faz: um membro alocado num construtor, na sua lista de inicialização
+ou por um inicializador de membro padrão, e que nenhum destrutor próprio da classe libera (nenhum
+escrito, ou `= default`, deixa o do compilador, que não libera nada), é um `LEAK`. Um destrutor cuja
+classe tem um construtor definido em outro arquivo é `RAII_CONSTRUCTOR_ELSEWHERE`: o que liberar não
+está à vista. Copiar tal classe sem operações de cópia próprias é
 `MISSING_COPY_CONTROL`, e um `operator=` que libera antes de ler sua origem é
 `SELF_ASSIGN_UNSAFE`. Excluir um objeto derivado por meio de uma classe base sem destrutor
 virtual é `DELETE_NONVIRTUAL_BASE`. `std::unique_ptr` / `std::shared_ptr`, `std::move`, `.get()` /
@@ -826,7 +832,7 @@ argumento alcança, ou que o corpo guarda),
 `BORROW_MOVED` / `UNCONTRACTED_MOVE` (um move a partir de um empréstimo, ou para um chamado que
 não declara recebimento), `REALLOC_UNVERIFIED` / `REALLOC_SELF_REASSIGN` (um `realloc` cujo
 resultado não é resolvido antes do uso, ou cujo único handle é sobrescrito),
-`MISSING_COPY_CONTROL` / `SELF_ASSIGN_UNSAFE` / `DELETE_NONVIRTUAL_BASE` (C++), `UNSUPPORTED_CONSTRUCT` (uma alocação ou
+`MISSING_COPY_CONTROL` / `SELF_ASSIGN_UNSAFE` / `DELETE_NONVIRTUAL_BASE` / `RAII_CONSTRUCTOR_ELSEWHERE` (C++), `UNSUPPORTED_CONSTRUCT` (uma alocação ou
 liberação em uma construção que o koichiro não modela, recusada em vez de descartada), mais as
 verificações de higiene `UNKNOWN_RESOURCE` / `STALE_UNSAFE`. Sob os eixos opt-in:
 `UNVALIDATED_INDEX`, `UNVALIDATED_SIZE`, `INAPPROPRIATE_BOUND`, `INDEX_MAYBE_NEGATIVE`,
@@ -1126,7 +1132,7 @@ que é reportada. Veja [docs/ir_interchange.md](docs/ir_interchange.md) (em ingl
 
 `tests/*.mc` acionam o motor diretamente (17 casos), e `tests/ir/*.koir.json` o fazem pelo
 formato de intercâmbio de IR (74 casos). `tests/c/*.c` e `tests/cpp/*.cpp` carregam
-esses cenários mais as verificações específicas de anotações em C e C++ reais (403 casos); o
+esses cenários mais as verificações específicas de anotações em C e C++ reais (409 casos); o
 runner rebaixa cada um via libclang e verifica os diagnósticos produzidos — **incluindo a sua
 linha de origem** — contra os marcadores `//EXPECT CODE` em cada arquivo (na própria linha, ou
 `//EXPECT CODE@LINE`). Uma linha errada ou um diagnóstico faltante / excedente faz a suíte

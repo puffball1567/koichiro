@@ -1054,6 +1054,7 @@ type
     # Independent of `@koichiro`/`@spatial` so non-concurrent files are never lock-checked; a
     # `@guarded_by(field: lock)` access without the lock held gates only when opted in.
     concurrentFuncs*: HashSet[string] ## functions with a `@threadsafe` marker
+    declaredMoves*: HashSet[int]   ## lines whose assignment gives its source up (`// @move`)
     lockSections*: seq[tuple[name, lock, data, disp, file: string, line: int]]
                                       ## what each `@lock_start` .. `@lock_end` section says: the
                                       ## data (by declaration) it uses, under which lock, for

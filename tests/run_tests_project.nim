@@ -92,6 +92,12 @@ checkSections("sections: another name", sectionCodes("a.c", "other_name.c"),
               @["other_name.c:6 LOCK_SECTION_MISMATCH"], failed)
 checkSections("sections: another lock", sectionCodes("a.c", "other_lock.c"),
               @["other_lock.c:6 LOCK_SECTION_MISMATCH"], failed)
+# a lock in a struct is the field of that struct: the same field reached through another variable
+# is the same lock, a field of the same name in another struct is not
+checkSections("sections: same member lock", sectionCodes("member.c", "member_same.c"), @[], failed)
+checkSections("sections: member of another struct",
+              sectionCodes("member.c", "member_other_struct.c"),
+              @["member_other_struct.c:6 LOCK_SECTION_MISMATCH"], failed)
 # a file that uses the data in no section is asked about it by itself
 var lone: seq[string]
 for d in analyze(parseCFile(dir / "sections" / "no_section.c")): lone.add d.code

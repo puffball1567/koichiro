@@ -43,6 +43,27 @@ and the JSON output may change in any minor version.
 
 ### Fixed
 
+- **`@raii` destructors that release nothing.** The destructor of an `@raii` class was checked
+  only against members a constructor's body allocates, and only when the class wrote a destructor.
+  Now:
+  - a class with no destructor of its own (none written, or `= default`) is a `LEAK` at each
+    member its constructors allocate: the compiler's destructor releases nothing;
+  - a member allocated in a constructor's member initializer list, or by a default member
+    initializer, has to be released like one allocated in the body;
+  - a destructor whose class has a constructor defined in another file is
+    `RAII_CONSTRUCTOR_ELSEWHERE`: what it has to release cannot be known in its own file.
+- **Allocations stored without a variable in between.** `s->data = malloc(n)`, `*out = malloc(n)`,
+  `a[i] = malloc(n)`, a C++ member initializer and a default member initializer were accepted
+  undeclared. They are now `UNKNOWN_RESOURCE` like any other undeclared allocation, and one stored
+  where no tracked path leads is `ESCAPE_UNCHECKED` unless declared `@owns(*out)` or `@escapes`.
+- **Initializer lists.** `struct S s = { make() };` and `T *a[2] = { p, make() };` are followed as
+  the assignments they stand for, designators included: leaks, double frees and uses after free
+  through such a member or element were not reported.
+- **One variable, two live objects.** After `if (c) z = x; else z = y;`, releasing or returning
+  only `z` leaves the other object behind and is now a `LEAK`.
+- **`// @move` on an assignment** had no effect. It now gives the source name up.
+- **`@initcheck` and `&v`.** Taking the address of an uninitialised variable counted as assigning
+  it. A read before any call or store through a pointer is now `USE_OF_UNINITIALIZED`.
 - **Accesses the lock check passed over.** In a `@threadsafe` scope these were reported clean,
   or counted as nothing to check:
   - a field of a struct that holds a lock, with nothing declared about it. It is now

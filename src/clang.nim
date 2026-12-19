@@ -154,6 +154,7 @@ const
   ckCXXBaseSpecifier* = 44  ## `: public Base` in a class definition — references the base
   ckTypeRef*        = 43   ## a reference to a type in a decl (e.g. the `T` of `T *v;`) — not
                           ## an initializer expression, so its presence ≠ the var has an init
+  ckMemberRef*      = 47   ## the member a constructor's initializer list initializes
   ckCallExpr*       = 103
   ckDeclRefExpr*    = 101
   ckMemberRefExpr*  = 102

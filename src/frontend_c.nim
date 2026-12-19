@@ -2068,6 +2068,19 @@ proc bindsTarget(body: seq[Stmt], key: string): bool =
         if h.bindsTarget(key): return true
   false
 
+proc declaredMove(ctx: var Ctx, value: CXCursor, targetName, targetKey: string, line: int,
+                  outp: var seq[Stmt]) =
+  ## `y = x;  // @move` (also into a member, also in an initializer): the target holds the object
+  ## from here and the name `x` is given up — using, releasing or moving it again is an error,
+  ## although the object is still alive under its new name.
+  if line notin ctx.moveLines: return
+  let v = unwrap(value)
+  if clang_getCursorKind(v) == ckDeclRefExpr and targetKey.len > 0 and
+     referencedUsr(v) != targetKey and ctx.tracked.getOrDefault(referencedUsr(v), false):
+    ctx.prog.declaredMoves.incl line
+    outp.add emit(ikRaiiMove, line, a = spelling(v), b = targetName, aKey = referencedUsr(v),
+                  bKey = targetKey)
+
 proc lowerAssign(ctx: var Ctx, targetName, targetKey: string, value: CXCursor,
                  line: int, outp: var seq[Stmt]) =
   ## Lower an assignment, then make sure the target's OLD identity does not survive it.
@@ -2079,6 +2092,7 @@ proc lowerAssign(ctx: var Ctx, targetName, targetKey: string, value: CXCursor,
   ctx.valueReadsOutsideCalls(value, outp)
   let before = outp.len
   ctx.lowerAssignInner(targetName, targetKey, value, line, outp)
+  ctx.declaredMove(value, targetName, targetKey, line, outp)
   if wasTracked and not outp[before .. ^1].bindsTarget(targetKey):
     outp.add emit(ikRebind, line, a = targetName, aKey = targetKey)
     # `tracked` deliberately stays true: it decides which INSTRUCTIONS are emitted for later
@@ -5889,11 +5903,20 @@ proc unplacedLockUses(ctx: Ctx, c: CXCursor, outp: var seq[Stmt]) =
     of fuVariable, fuConfined, fuConfinedVar, fuSetOnce, fuNone: discard
   for ch in collectChildren(c): ctx.unplacedLockUses(ch, outp)
 
+proc addrTakenWritten(ctx: Ctx, line: int, outp: var seq[Stmt]) =
+  ## A call or a store through a pointer: each uninitialised local whose address was taken may be
+  ## written by it, so from here it counts as assigned.
+  for key, name in ctx.initAddrTaken[]:
+    outp.add emit(ikInitWrite, line, a = name, aKey = key)
+  ctx.initAddrTaken[].clear()
+
 proc scanInitEffects(ctx: Ctx, c: CXCursor, outp: var seq[Stmt]) =
   ## INIT (definite-assignment): emit ikInitRead for a READ of a declared-uninit local and
   ## ikInitWrite where one becomes assigned. Reads are emitted in evaluation order BEFORE the
-  ## write of an assignment (`v = rhs` reads rhs, then assigns v). `&v` = assigned (a callee may
-  ## initialise it — conservative). A compound `v += …` / `v++` reads then writes.
+  ## write of an assignment (`v = rhs` reads rhs, then assigns v). Taking `&v` assigns nothing
+  ## by itself: from there a call (which may write through the pointer) or a store through a
+  ## pointer counts as assigning `v`, and a read before either is still a read of an
+  ## uninitialised `v`. A compound `v += …` / `v++` reads then writes.
   let k = clang_getCursorKind(c)
   let kids = collectChildren(c)
   case k
@@ -5903,9 +5926,9 @@ proc scanInitEffects(ctx: Ctx, c: CXCursor, outp: var seq[Stmt]) =
       outp.add emit(ikInitRead, startLine(c), a = spelling(c), aKey = key)
   of ckUnaryOperator:
     if ctx.firstTokenSpelling(c) == "&" and kids.len >= 1:
-      let o = unwrap(kids[0])                    # `&v`: address escapes -> assume assigned
+      let o = unwrap(kids[0])                    # `&v`: may be written through from here on
       if clang_getCursorKind(o) == ckDeclRefExpr and referencedUsr(o) in ctx.uninitLocals:
-        outp.add emit(ikInitWrite, startLine(c), a = spelling(o), aKey = referencedUsr(o))
+        ctx.initAddrTaken[][referencedUsr(o)] = spelling(o)
         return
     let d = ctx.incDecDelta(c)
     if d != 0 and kids.len >= 1:                 # `v++`/`--v`: a read then a write
@@ -5916,6 +5939,10 @@ proc scanInitEffects(ctx: Ctx, c: CXCursor, outp: var seq[Stmt]) =
         outp.add emit(ikInitWrite, startLine(c), a = spelling(o), aKey = key)
         return
     for ch in kids: ctx.scanInitEffects(ch, outp)
+  of ckSizeOfExpr: discard                       # `sizeof v` does not evaluate (read) `v`
+  of ckCallExpr:                                 # the arguments are read, then the callee may
+    for ch in kids: ctx.scanInitEffects(ch, outp) # write what an address was taken of
+    ctx.addrTakenWritten(startLine(c), outp)
   of ckBinaryOperator:
     if ctx.binOperator(c) == "=" and kids.len == 2:
       ctx.scanInitEffects(kids[1], outp)         # RHS reads first
@@ -5924,6 +5951,8 @@ proc scanInitEffects(ctx: Ctx, c: CXCursor, outp: var seq[Stmt]) =
         outp.add emit(ikInitWrite, startLine(c), a = spelling(lhs), aKey = referencedUsr(lhs))
       else:
         ctx.scanInitEffects(kids[0], outp)       # `arr[i]=` / `*p=` / `s->f=` have their own reads
+        if clang_getCursorKind(lhs) != ckDeclRefExpr:
+          ctx.addrTakenWritten(startLine(c), outp)   # a store through a pointer may reach one
     else:
       for ch in kids: ctx.scanInitEffects(ch, outp)
   of ckCompoundAssign:
@@ -6066,6 +6095,95 @@ proc isLoopTest(c: CXCursor): bool =
   of ckCompoundAssign, ckUnaryOperator, ckCallExpr: false
   else: true
 
+proc handsOut(ctx: Ctx, lhs: CXCursor): bool =
+  ## Is `lhs` the pointee of a `@owns(*p)` out-parameter, the declared hand-out to the caller?
+  if clang_getCursorKind(lhs) != ckUnaryOperator or ctx.firstTokenSpelling(lhs) != "*": return
+  let kids = collectChildren(lhs)
+  kids.len >= 1 and clang_getCursorKind(unwrap(kids[0])) == ckDeclRefExpr and
+    ctx.ownsOutParams.getOrDefault(referencedUsr(unwrap(kids[0])), "-") == "*"
+
+proc allocatedResource(ctx: Ctx, rhs: CXCursor, owner: string, line: int):
+    tuple[allocates: bool, res: string] =
+  ## Does `rhs` allocate, and which declared resource is it when `owner` receives it?
+  let rk = clang_getCursorKind(rhs)
+  if rk == ckCallExpr and spelling(rhs) in ctx.customAllocRes:
+    return (true, ctx.customAllocRes[spelling(rhs)])
+  if rk == ckCXXNewExpr or (rk == ckCallExpr and spelling(rhs) in allocators):
+    return (true, ctx.resourceFor(owner, line))
+
+proc lowerSlotAlloc(ctx: var Ctx, lhs, rhs: CXCursor, line: int, outp: var seq[Stmt]):
+    tuple[key, disp: string] =
+  ## `*out = malloc(n)`, `a[i] = malloc(n)`, `x.in.f = malloc(n)`: an allocation stored where no
+  ## tracked path leads, lowered as if it went through a variable first (`t = malloc(n);`).
+  ## Empty when `rhs` allocates nothing.
+  let toks = ctx.cursorTokens(lhs)
+  var owner = ""
+  for t in toks:                       # the name an `@mem … { owner: … }` would give it
+    if t.len > 0 and t[0] in {'a'..'z', 'A'..'Z', '_'}:
+      owner = t
+      if clang_getCursorKind(lhs) == ckArraySubscriptExpr: break
+  let al = ctx.allocatedResource(rhs, owner, line)
+  if not al.allocates: return
+  result = ("\x01slot:" & $startOffset(rhs), toks.join(""))
+  outp.add emit(ikAlloc, line, a = result.disp, b = al.res, aKey = result.key)
+
+proc lowerInitList(ctx: var Ctx, d, init: CXCursor, outp: var seq[Stmt]) =
+  ## `struct S s = { make(), p };` / `T *a[2] = { make(), p };`: each member the list names is
+  ## initialized as `s.f = value` would assign it — an allocation belongs to the variable's
+  ## member, a followed pointer moves into it. Nested lists hold members no path names.
+  if clang_getCursorKind(init) != ckInitListExpr: return
+  let base = usr(d)
+  let isLocal = hasAutomaticStorage(d)
+  var names: seq[string]                         # the members, in order; an array's by index
+  let t = clang_getCanonicalType(clang_getCursorType(d))
+  let isArray = isArrayType(d)
+  if not isArray:
+    let rec = clang_getTypeDeclaration(t)
+    if clang_getCursorKind(rec) notin [ckStructDecl, ckClassDecl]: return   # a union: one member
+    for m in collectChildren(rec):
+      if clang_getCursorKind(m) == ckFieldDecl: names.add spelling(m)
+  var pos = 0
+  for item in collectChildren(init):
+    var value = item
+    var member = ""
+    let parts = collectChildren(item)
+    if clang_getCursorKind(item) == ckUnexposedExpr and parts.len >= 2:   # a designator
+      if clang_getCursorKind(parts[0]) == ckMemberRef:
+        member = spelling(parts[0])
+        let at = names.find(member)
+        if at < 0: return
+        pos = at
+      elif isArray:
+        let ix = constIntValue(unwrap(parts[0]))
+        if not ix.known: return
+        pos = int(ix.value)
+      else: return
+      value = parts[^1]
+    if isArray: member = "[" & $pos & "]"
+    elif member.len == 0:
+      if pos >= names.len: return
+      member = names[pos]
+    inc pos
+    let rhs = unwrap(value)
+    let rk = clang_getCursorKind(rhs)
+    let key = base & "::" & member
+    let disp = spelling(d) & (if isArray: member else: "->" & member)
+    let line = startLine(value)
+    if rk == ckCXXNewExpr or (rk == ckCallExpr and
+       (spelling(rhs) in allocators or spelling(rhs) in ctx.customAllocRes)):
+      outp.add emit(ikFieldAlloc, line, a = disp,
+                    b = (if rk == ckCallExpr and spelling(rhs) in ctx.customAllocRes:
+                           ctx.customAllocRes[spelling(rhs)]
+                         else: ctx.resourceFor(member, line)),
+                    aKey = key, cKey = base, off = (if isLocal: 1 else: 0))
+    elif rk == ckDeclRefExpr and ctx.tracked.getOrDefault(referencedUsr(rhs), false):
+      outp.add emit(ikFieldStore, line, a = spelling(rhs), aKey = referencedUsr(rhs), b = disp,
+                    bKey = key, cKey = base, off = (if isLocal: 1 else: 0))
+      ctx.declaredMove(rhs, disp, key, line, outp)
+    else: continue
+    ctx.tracked[key] = true
+    if isLocal: ctx.fieldBaseVars.incl base
+
 proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
   let k = clang_getCursorKind(c)
   # SCOPE (C++, for longjmp): a declaration puts its objects in scope for the rest of the
@@ -6196,6 +6314,7 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
           let ik = clang_getCursorKind(init)
           if ik != ckParmDecl:
             ctx.lowerAssign(spelling(d), usr(d), init, startLine(d), outp)
+            ctx.lowerInitList(d, init, outp)
             ctx.scanDerefs(init, outp)
             ctx.scanInvariantWrites(init, outp)
             ctx.threadVar = (if "thread" in $clang_getTypeSpelling(clang_getCursorType(d)): usr(d) else: "")
@@ -6249,6 +6368,16 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
             ctx.tracked[tgt.slotKey] = true
             ctx.slotRes[tgt.slotKey] = ctx.resourceFor(spelling(rhs), startLine(c))
             if isLocal: ctx.fieldBaseVars.incl tgt.baseKey
+          else:
+            let slot = ctx.lowerSlotAlloc(lhs, rhs, startLine(c), outp)   # `m[k] = new T`
+            if slot.key.len > 0:
+              let isLocal = tgt.baseKey in ctx.localVars
+              outp.add emit(ikFieldStore, startLine(c), a = slot.disp, aKey = slot.key,
+                            b = tgt.slotDisp, bKey = tgt.slotKey,
+                            cKey = tgt.baseKey, off = (if isLocal: 1 else: 0))
+              ctx.tracked[tgt.slotKey] = true
+              ctx.slotRes[tgt.slotKey] = outp[^2].b
+              if isLocal: ctx.fieldBaseVars.incl tgt.baseKey
         elif ctx.addrStoreTarget(lhs).has:
           # `*dataPtr = x` with `dataPtr = &data`: an assignment to the local `data` itself
           let at = ctx.addrStoreTarget(lhs)
@@ -6309,6 +6438,10 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
                             cKey = bi.key, off = (if bi.isLocal: 1 else: 0))
               ctx.tracked[fk] = true
               if bi.isLocal: ctx.fieldBaseVars.incl bi.key
+          elif fk.len == 0 and ctx.allocatedResource(rhs, "", startLine(c)).allocates:
+            let slot = ctx.lowerSlotAlloc(lhs, rhs, startLine(c), outp)
+            if ctx.handsOut(lhs): ctx.prog.escapesLines.incl startLine(c)
+            outp.add emit(ikEscape, startLine(c), a = slot.disp, aKey = slot.key)
           elif rk == ckDeclRefExpr and ctx.tracked.getOrDefault(referencedUsr(rhs), false):
             if fk.len > 0:
               # `b->buf = p`: the FIELD takes ownership of the tracked pointer. Re-key the origin
@@ -6318,17 +6451,14 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
               outp.add emit(ikFieldStore, startLine(c), a = spelling(rhs),
                             aKey = referencedUsr(rhs), b = fd, bKey = fk,
                             cKey = bi.key, off = (if bi.isLocal: 1 else: 0))
+              ctx.declaredMove(rhs, fd, fk, startLine(c), outp)
               ctx.tracked[fk] = true
               if bi.isLocal: ctx.fieldBaseVars.incl bi.key
             else:
               # stored into a non-field untracked location (`*p` / `arr[i]`) -> escape
               # (not a false leak; the obligation leaves our view -> advisory). Through the
               # pointee of a `@owns(*p)` out-parameter it is the DECLARED hand-out to the caller.
-              if clang_getCursorKind(lhs) == ckUnaryOperator and ctx.firstTokenSpelling(lhs) == "*":
-                let bk = collectChildren(lhs)
-                if bk.len >= 1 and clang_getCursorKind(unwrap(bk[0])) == ckDeclRefExpr and
-                   ctx.ownsOutParams.getOrDefault(referencedUsr(unwrap(bk[0])), "-") == "*":
-                  ctx.prog.escapesLines.incl startLine(c)
+              if ctx.handsOut(lhs): ctx.prog.escapesLines.incl startLine(c)
               outp.add emit(ikEscape, startLine(c), a = spelling(rhs), aKey = referencedUsr(rhs))
           elif fk.len > 0 and isIntegerType(lhs):   # SPATIAL: an integer field is reassigned
             # follow the field's scalar dataflow so a guard's validation does not persist
@@ -7719,15 +7849,62 @@ proc collectSectionData(ctx: var Ctx) =
   if ctx.sections.len == 0: return
   ctx.curLockNames = ctx.globalVars
   ctx.curGuarded = initTable[string, tuple[disp, lockKey, lockDisp: string]]()
-  proc identity(ctx: Ctx, at: CXCursor, lock: string): string =
+  proc declNamed(at: CXCursor, name: string, found: var seq[CXCursor]) =
+    for ch in collectChildren(at):
+      if clang_getCursorKind(ch) in [ckParmDecl, ckVarDecl] and spelling(ch) == name: found.add ch
+      declNamed(ch, name, found)
+  proc identity(ctx: Ctx, inFn: bool, fn, at: CXCursor, lock: string): string =
     ## What the lock is, as far as it can be told in another file: a class or a global by itself,
-    ## a member by the struct it belongs to.
+    ## a member by the field of the struct it belongs to (`s->inner.lock` is the field `lock` of
+    ## the struct `inner` is). A lock that cannot be told this way is unlike any other, so that a
+    ## section naming it agrees with no section of another file.
+    let unknown = "?" & fileOf(clang_getCursorLocation(at)) & ":" & $startLine(at) & ":" & lock
     let k = ctx.lockOperand(lock)
     if k.len > 0: return k
-    let i = lock.rfind("->")
-    if i < 0: return "?" & lock
-    "member " & lock[i + 2 .. ^1]
+    var parts: seq[string]
+    var word = ""
+    var i = 0
+    while i < lock.len:
+      let ch = lock[i]
+      if ch in {'a'..'z', 'A'..'Z', '0'..'9', '_'}: word.add ch
+      elif ch == '.' or (ch == '-' and i + 1 < lock.len and lock[i + 1] == '>'):
+        if word.len == 0: return unknown
+        parts.add word
+        word = ""
+        if ch == '-': inc i
+      elif ch != ' ': return unknown
+      inc i
+    if word.len == 0 or parts.len == 0: return unknown
+    parts.add word
+    var decls: seq[CXCursor]
+    if inFn: declNamed(fn, parts[0], decls)
+    if decls.len == 0:
+      for ch in collectChildren(clang_getTranslationUnitCursor(ctx.tu)):
+        if clang_getCursorKind(ch) == ckVarDecl and spelling(ch) == parts[0]: decls.add ch
+    if decls.len == 0: return unknown
+    var rec = recordOf(decls[0]).rec
+    for d in decls:                  # one name for several variables: they have to be one struct
+      let r = recordOf(d)
+      if not r.found or usr(r.rec) != usr(rec): return unknown
+    for j in 1 ..< parts.len:
+      var fields: seq[CXCursor]
+      for ch in collectChildren(rec):
+        if clang_getCursorKind(ch) == ckFieldDecl and spelling(ch) == parts[j]: fields.add ch
+      if fields.len != 1: return unknown
+      let field = fields[0]
+      if j == parts.len - 1: return "member " & usr(field)
+      let r = recordOf(field)
+      if not r.found: return unknown
+      rec = r.rec
+    unknown
+  var fn: CXCursor
+  var inFn = false
   proc visit(ctx: var Ctx, c: CXCursor) =
+    let (outer, wasIn) = (fn, inFn)
+    if clang_getCursorKind(c) in [ckFunctionDecl, ckCXXMethod, ckConstructor, ckDestructor,
+                                  ckFunctionTemplate, ckLambdaExpr]:
+      (fn, inFn) = (c, true)
+    defer: (fn, inFn) = (outer, wasIn)
     if clang_getCursorKind(c) in [ckMemberRefExpr, ckDeclRefExpr]:
       let here = ctx.sectionAt(c)
       if here.found == 1 and ctx.fieldUse(c).use == fuGuarded:
@@ -7736,7 +7913,7 @@ proc collectSectionData(ctx: var Ctx) =
           let one = (lock: here.name, key: ctx.lockOperand(here.lock))
           if one notin ctx.sectionData.getOrDefault(data, @[]):
             ctx.sectionData.mgetOrPut(data, @[]).add one
-          let said = (name: here.name, lock: identity(ctx, c, here.lock), data: data,
+          let said = (name: here.name, lock: identity(ctx, inFn, fn, c, here.lock), data: data,
                       disp: spelling(c), file: fileOf(clang_getCursorLocation(c)),
                       line: startLine(c))
           if not ctx.prog.lockSections.anyIt(it.name == said.name and it.data == data and
@@ -8355,6 +8532,7 @@ proc scanCtorAllocs(ctx: var Ctx) =
   ## analysed entering with each such member owned (fnVisitor), and a destructor that does not
   ## release it leaks it: the declared RAII promise, verified against the implementation.
   ctx.ctorAllocs = initTable[string, seq[tuple[field: string, line: int, freed: bool]]]()
+  ctx.ctorAllocSites = initTable[string, seq[tuple[ctor: string, found: seq[tuple[field: string, line: int, freed: bool]]]]]()
   var ctors: seq[CXCursor]
   proc cv(c, p: CXCursor, client: CXClientData): CXChildVisitResult {.cdecl.} =
     if isFuncContainer(c): return cvrRecurse
@@ -8388,13 +8566,62 @@ proc scanCtorAllocs(ctx: var Ctx) =
             for i in 0 ..< found.len:
               if found[i].field == fk[6 .. ^1]: found[i].freed = true
       for kk in collectChildren(n): ctx.walk(kk, found)
+    # the member initializer list (`A() : data(new char[10])`): a MemberRef followed by the
+    # expression it is initialized with, both children of the constructor
+    let inits = collectChildren(ctor)
+    for i in 0 ..< inits.len - 1:
+      if clang_getCursorKind(inits[i]) == ckMemberRef and
+         isPointerType(clang_getCursorReferenced(inits[i])):   # a smart pointer releases its own
+        let rhs = unwrap(inits[i + 1])
+        let rk = clang_getCursorKind(rhs)
+        if rk == ckCXXNewExpr or (rk == ckCallExpr and
+           (spelling(rhs) in allocators or spelling(rhs) in ctx.customAllocRes)):
+          found.add (spelling(inits[i]), startLine(inits[i]), false)
     ctx.walk(bodyOf(ctor), found)
     if found.len > 0:
+      ctx.ctorAllocSites.mgetOrPut(cls, @[]).add (usr(ctor), found)
       for f in found:
         var dup = false
         for g in ctx.ctorAllocs.getOrDefault(cls, @[]):
           if g.field == f.field: dup = true
         if not dup: ctx.ctorAllocs.mgetOrPut(cls, @[]).add f
+
+  # a DEFAULT MEMBER INITIALIZER (`char *data = new char[10];` in the class) allocates in every
+  # constructor that does not initialize the member itself, the compiler-generated one included
+  var classes: seq[CXCursor]
+  proc kv(c, p: CXCursor, client: CXClientData): CXChildVisitResult {.cdecl.} =
+    let k = clang_getCursorKind(c)
+    if k in [ckNamespace, ckLinkageSpec, ckUnexposedDecl]: return cvrRecurse
+    if k in [ckClassDecl, ckStructDecl, ckClassTemplate] and clang_isCursorDefinition(c) != 0:
+      cast[ptr seq[CXCursor]](client)[].add c
+    cvrContinue
+  discard clang_visitChildren(clang_getTranslationUnitCursor(ctx.tu), kv, addr classes)
+  for cls in classes:
+    let name = spelling(cls)
+    if name.len == 0: continue
+    var found: seq[tuple[field: string, line: int, freed: bool]]
+    for m in collectChildren(cls):
+      if clang_getCursorKind(m) != ckFieldDecl or not isPointerType(m): continue
+      let kids = collectChildren(m)
+      if kids.len == 0: continue
+      let rhs = unwrap(kids[^1])
+      let rk = clang_getCursorKind(rhs)
+      if rk == ckCXXNewExpr or (rk == ckCallExpr and
+         (spelling(rhs) in allocators or spelling(rhs) in ctx.customAllocRes)):
+        found.add (spelling(m), startLine(m), false)
+        let al = ctx.allocatedResource(rhs, spelling(m), startLine(m))
+        if al.res notin ctx.prog.resources and
+           clang_Location_isFromMainFile(clang_getCursorLocation(m)) != 0:
+          # it runs in every constructor, so it belongs to none: asked for in its own right
+          ctx.prog.funcs.add Func(name: name & "::" & spelling(m), line: startLine(m),
+            file: fileOf(clang_getCursorLocation(m)),
+            body: @[emit(ikFieldAlloc, startLine(m), a = "this->" & spelling(m), b = al.res,
+                         aKey = "this::" & spelling(m), cKey = "this")])
+    if found.len == 0: continue
+    for f in found:
+      if not ctx.ctorAllocs.getOrDefault(name, @[]).anyIt(it.field == f.field):
+        ctx.ctorAllocs.mgetOrPut(name, @[]).add f
+    ctx.ctorAllocSites.mgetOrPut(name, @[]).add ("", found)
 
 proc declaresDeleted(ctx: Ctx, c: CXCursor): bool =
   ## Is this member declared `= delete`? libclang before 16 has no `clang_CXXMethod_isDeleted`,
@@ -8457,6 +8684,61 @@ proc scanRaiiCopySafety(ctx: var Ctx) =
     if dtor.len == 0: continue          # no destructor: nothing here releases, nothing to double
     if not hasCopyCtor and not copyCtorBlocked: ctx.copyGapClasses.mgetOrPut(name, @[]).add "copy constructor"
     if not hasCopyAssign and not copyAssignBlocked: ctx.copyGapClasses.mgetOrPut(name, @[]).add "copy assignment operator"
+
+proc scanRaiiDestructors(ctx: var Ctx) =
+  ## An `@raii` class whose constructor allocates into a member but that declares no destructor,
+  ## or declares it `= default`: the destructor the compiler generates releases nothing, so every
+  ## instance leaks what its constructor allocated. Reported at the allocation: in the
+  ## constructor, or for a default member initializer in the generated destructor. A destructor
+  ## declared here and defined in another file is checked there.
+  if ctx.raiiTypes.len == 0: return
+  var classes: seq[CXCursor]
+  proc cv(c, p: CXCursor, client: CXClientData): CXChildVisitResult {.cdecl.} =
+    let k = clang_getCursorKind(c)
+    if k in [ckNamespace, ckLinkageSpec, ckUnexposedDecl]: return cvrRecurse
+    if k in [ckClassDecl, ckStructDecl, ckClassTemplate] and clang_isCursorDefinition(c) != 0:
+      cast[ptr seq[CXCursor]](client)[].add c
+    cvrContinue
+  discard clang_visitChildren(clang_getTranslationUnitCursor(ctx.tu), cv, addr classes)
+  for cls in classes:
+    let name = spelling(cls)
+    if name notin ctx.raiiTypes: continue
+    var written = false            # a destructor with a body of its own (`= default` has none)
+    var dtor: CXCursor
+    var elsewhere: seq[string]     # constructors this file declares but does not define
+    for m in collectChildren(cls):
+      case clang_getCursorKind(m)
+      of ckDestructor:                                # `A::~A() = default;` out of the class is
+        written = clang_CXXMethod_isDefaulted(m) == 0 # a definition, checked as a destructor
+        dtor = m
+      of ckConstructor:
+        if clang_CXXMethod_isDefaulted(m) == 0 and not ctx.declaresDeleted(m) and
+           clang_Cursor_isNull(clang_getCursorDefinition(m)) != 0:
+          elsewhere.add "'" & spelling(m) & "' declared at line " & $startLine(m)
+      else: discard
+    if written:
+      # the destructor is checked against what the constructors allocate: where one of them is
+      # defined in another file, what this destructor has to release is not known here
+      let def = clang_getCursorDefinition(dtor)
+      if elsewhere.len > 0 and clang_Cursor_isNull(def) == 0 and
+         clang_Location_isFromMainFile(clang_getCursorLocation(def)) != 0:
+        ctx.copyGaps.mgetOrPut(usr(dtor), @[]).add (name, "CTOR_ELSEWHERE " & elsewhere.join(", "),
+                                                    startLine(def))
+      continue
+    if name notin ctx.ctorAllocSites: continue
+    var implicit: seq[tuple[cls, what: string, line: int]]   # default member initializers
+    for (ctor, found) in ctx.ctorAllocSites[name]:
+      for f in found:
+        if f.freed: continue
+        if ctor.len > 0:
+          ctx.copyGaps.mgetOrPut(ctor, @[]).add (name, "NO_DESTRUCTOR " & f.field, f.line)
+        else:
+          implicit.add (name, "NO_DESTRUCTOR_INIT " & f.field, f.line)
+    if implicit.len > 0:
+      # no constructor of this file is where the member is allocated: the finding belongs to the
+      # destructor the compiler generates, which is what fails to release it
+      ctx.prog.funcs.add Func(name: name & "::~" & name, line: startLine(cls),
+                              file: fileOf(clang_getCursorLocation(cls)), copyGaps: implicit)
 
 proc scanOwnerCopySites(ctx: var Ctx) =
   ## Where an `@raii` class that is MISSING a copy operation is actually copied. The finding
@@ -8778,6 +9060,7 @@ proc fnVisitor(c, parent: CXCursor, client: CXClientData): CXChildVisitResult {.
       if member.ok and tag.ok:
         ctx.curVariants[member.key] = (member.disp, tag.key, tag.disp, v.value)
     ctx.uninitLocals = initHashSet[string]()   # INIT: per-function definite-assignment candidates
+    ctx.initAddrTaken = new Table[string, string]
     ctx[].scanStableScalars(c)                # CORRELATED BRANCHES: what cannot change here
     var seeded = initHashSet[string]()   # param keys given an ownership-contract seed
     ctx.ownsOutParams = initTable[string, string]()   # `@owns(p)` / `@owns(*p)` out-params
@@ -8856,6 +9139,19 @@ proc fnVisitor(c, parent: CXCursor, client: CXClientData): CXChildVisitResult {.
       # `this::field`, the identity ownerRef gives `this->p` and the implicit-this `p`. Owned
       # like a by-value struct parameter: movable, released by the destructor (never a leak).
       let cls = spelling(clang_getCursorSemanticParent(c))
+      if clang_getCursorKind(c) == ckConstructor:
+        # the member initializer list runs before the body: `A() : data(new char[n]) { … }` is
+        # `data = new char[n];` as the first statement
+        let inits = collectChildren(c)
+        for i in 0 ..< inits.len - 1:
+          if clang_getCursorKind(inits[i]) != ckMemberRef or
+             not isPointerType(clang_getCursorReferenced(inits[i])): continue
+          let m = spelling(inits[i])
+          let al = ctx[].allocatedResource(unwrap(inits[i + 1]), m, startLine(inits[i]))
+          if al.allocates:
+            ctx.tracked["this::" & m] = true
+            fn.body.add emit(ikFieldAlloc, startLine(inits[i]), a = "this->" & m, b = al.res,
+                             aKey = "this::" & m, cKey = "this")
       if clang_getCursorKind(c) == ckDestructor and cls in ctx.raiiTypes and cls in ctx.ctorAllocs:
         # the DESTRUCTOR of an `@raii` class enters owning every raw member a constructor
         # allocated (ctorAllocs): the class's declared promise is that it releases them here —
@@ -9253,6 +9549,7 @@ proc parseCFile*(path: string, extraArgs: seq[string] = @[], collectEffects = fa
   ctx.varTypes = initTable[string, string]()
   ctx.localVars = initHashSet[string]()
   ctx.uninitLocals = initHashSet[string]()
+  ctx.initAddrTaken = new Table[string, string]
   ctx.fieldUnsigned = initHashSet[string]()
   ctx.localArrayVars = initHashSet[string]()
   ctx.localAddrVars = initHashSet[string]()
@@ -9288,6 +9585,7 @@ proc parseCFile*(path: string, extraArgs: seq[string] = @[], collectEffects = fa
   ctx.scanRaiiCopySafety()                                      # the rule of three, per @raii class
   ctx.scanSelfAssignSafety()                                    # `x = x` must not read freed memory
   ctx.scanOwnerCopySites()                                      # ...and where either one is reached
+  ctx.scanRaiiDestructors()                                     # an @raii class with no destructor
   ctx.scanFoldableStatics()                                     # provably-constant statics / fns
   ctx.resolveKoichiroCoverage()                                    # bind `@koichiro` opt-in markers
   ctx.resolveSpatialCoverage()                                  # bind `@spatial` opt-in markers

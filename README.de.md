@@ -100,7 +100,7 @@ Die Schleife an [`demo/quickstart.c`](demo/quickstart.c), mit den tatsächlichen
 2. Er ruft `explain_finding` mit `LEAK` auf und erhält ausgearbeitete Beispiele; das erste endet mit der Korrektur:
 
    ~~~text
-   # Fixing `LEAK`  (CWE-403 · ownership axis · contracts: @mem)
+   # Fixing `LEAK`  (CWE-401 · ownership axis · contracts: @mem)
    Intent: free on every path, including early returns. Free obligation skipped on an early-return branch.
 
    ## A — what triggers it (RED)            …
@@ -486,6 +486,8 @@ sink(p);  // @move demo::buf   — obligation transferred out; p is now moved-fr
   ein neues, unabhängiges besessenes Objekt mit eigener Verpflichtung, kein bloßer
   Alias.
 - **move**: ein Aufruf in einer Zeile mit `// @move` überträgt die Verpflichtung.
+  Bei einer Zuweisung oder Initialisierung (`y = x;  // @move`) übernimmt das Ziel das Objekt und
+  der Name `x` ist aufgegeben: Ihn danach zu verwenden ist `USE_AFTER_MOVE`.
 - **unsafe**: `// @unsafe` an einer Zeile stellt sie unter Quarantäne — Befunde
   dort werden unterdrückt (Sie übernehmen die Verantwortung). Ein `@unsafe`, das
   nichts abdeckt, wird als `STALE_UNSAFE` gemeldet, wie ein ungenutztes
@@ -697,7 +699,11 @@ die Anteile, die diese Funktion hält:
 ### C++
 
 `// @raii` (oder `// @raii(Name)`) markiert eine Klasse, deren Destruktor freigibt, was sie
-besitzt, und koichiro prüft, dass der Destruktor das tut. Eine solche Klasse ohne eigene
+besitzt, und koichiro prüft, dass der Destruktor das tut: Ein Element, das ein Konstruktor, seine Initialisierungsliste
+oder ein Standard-Elementinitialisierer belegt und das kein eigener Destruktor der Klasse freigibt
+(keiner geschrieben oder `= default` ist der des Compilers, der nichts freigibt), ist ein `LEAK`. Ein
+Destruktor, dessen Klasse einen in einer anderen Datei definierten Konstruktor hat, ist
+`RAII_CONSTRUCTOR_ELSEWHERE`: Was freizugeben ist, ist nicht im Blick. Eine solche Klasse ohne eigene
 Kopieroperationen zu kopieren, ist `MISSING_COPY_CONTROL`, und ein `operator=`, der freigibt,
 bevor er seine Quelle liest, ist `SELF_ASSIGN_UNSAFE`. Ein abgeleitetes Objekt über eine Basisklasse ohne virtuellen
 Destruktor mit `delete` freizugeben, ist `DELETE_NONVIRTUAL_BASE`. `std::unique_ptr` / `std::shared_ptr`,
@@ -857,7 +863,7 @@ Argument erreicht oder den der Rumpf behält),
 `BORROW_MOVED` / `UNCONTRACTED_MOVE` (ein Move aus einem Borrow heraus oder in einen Callee, der
 keine Übernahme deklariert), `REALLOC_UNVERIFIED` / `REALLOC_SELF_REASSIGN` (ein `realloc`, dessen
 Ergebnis vor der Verwendung nicht geklärt ist oder dessen einziges Handle überschrieben wird),
-`MISSING_COPY_CONTROL` / `SELF_ASSIGN_UNSAFE` / `DELETE_NONVIRTUAL_BASE` (C++), `UNSUPPORTED_CONSTRUCT` (eine Allokation oder
+`MISSING_COPY_CONTROL` / `SELF_ASSIGN_UNSAFE` / `DELETE_NONVIRTUAL_BASE` / `RAII_CONSTRUCTOR_ELSEWHERE` (C++), `UNSUPPORTED_CONSTRUCT` (eine Allokation oder
 Freigabe in einem Konstrukt, das koichiro nicht modelliert, abgelehnt statt verworfen), sowie die
 Hygieneprüfungen `UNKNOWN_RESOURCE` / `STALE_UNSAFE`. Unter den Opt-in-Achsen:
 `UNVALIDATED_INDEX`, `UNVALIDATED_SIZE`, `INAPPROPRIATE_BOUND`, `INDEX_MAYBE_NEGATIVE`,
@@ -1166,7 +1172,7 @@ Beschreibung ab, die es nicht vollständig versteht, und das Frontend schreibt, 
 
 `tests/*.mc` treiben die Engine direkt an (17 Fälle), `tests/ir/*.koir.json` über das
 IR-Austauschformat (74 Fälle). `tests/c/*.c` und `tests/cpp/*.cpp` tragen
-diese Szenarien plus die annotationsspezifischen Prüfungen in echtem C und C++ (403 Fälle); der
+diese Szenarien plus die annotationsspezifischen Prüfungen in echtem C und C++ (409 Fälle); der
 Runner überführt jedes über libclang und prüft die erzeugten Diagnosen — **einschließlich ihrer
 Quellzeile** — gegen die `//EXPECT CODE`-Marker in jeder Datei (in der Zeile selbst oder
 `//EXPECT CODE@LINE`). Eine falsche Zeile oder eine fehlende / überzählige

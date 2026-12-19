@@ -52,6 +52,8 @@ Rules of thumb:
   only `free`); **`size:`** is the allocation size expression.
 - **`// @move <resource>`** on a call transfers the obligation out (into a
   channel, a sink, another owner). After a move the variable is moved-from.
+  On an assignment or initializer (`y = x;  // @move`) the target takes the object over and the
+  name `x` is given up: using, releasing or moving it afterwards is an error.
 - **`// @copy <resource>`** on an assignment marks a **deep copy** that produces
   a *new* independent owned object (a fresh free-once obligation), as opposed to
   a plain pointer alias `q = p` (same object, inferred automatically). Use it

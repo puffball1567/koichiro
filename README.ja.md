@@ -100,7 +100,7 @@ demo/quickstart.c:8: error: leak: 'app::buf' allocated here is never freed or mo
 2. `LEAK` を指定して `explain_finding` を呼ぶと例が返り、最初の例は修正版で終わります:
 
    ~~~text
-   # Fixing `LEAK`  (CWE-403 · ownership axis · contracts: @mem)
+   # Fixing `LEAK`  (CWE-401 · ownership axis · contracts: @mem)
    Intent: free on every path, including early returns. Free obligation skipped on an early-return branch.
 
    ## A — what triggers it (RED)            …
@@ -473,6 +473,8 @@ sink(p);  // @move demo::buf   — obligation transferred out; p is now moved-fr
 - **copy**: 代入上の `// @copy <resource>` は *ディープ* コピーを表す —— 単なる別名で
   はなく、独自の義務を持つ新たな独立した所有オブジェクト。
 - **move**: `// @move` を伴う行の呼び出しは義務を外へ移譲する。
+  代入や初期化（`y = x;  // @move`）では、代入先がオブジェクトを引き取り、`x` という名前は
+  手放される。その後 `x` を使うと `USE_AFTER_MOVE`。
 - **unsafe**: 行上の `// @unsafe` はその行を隔離する —— そこの findings は抑制される
   （あなたが責任を負う）。何もカバーしない `@unsafe` は、未使用の lint-disable のように
   `STALE_UNSAFE` として報告される。
@@ -648,7 +650,11 @@ void buf_release(Buf *b);       /* 1 つ返す。0 になれば解放 */
 ### C++
 
 `// @raii`（または `// @raii(Name)`）は、デストラクタが所有物を解放するクラスを示し、koichiro は
-デストラクタが実際に解放することを検査します。独自のコピー操作を持たないそのようなクラスをコピーすると
+デストラクタが実際に解放することを検査します。コンストラクタ本体、そのメンバ初期化子リスト、
+デフォルトメンバ初期化子のいずれかで確保したメンバを、クラス自身のデストラクタが解放しなければ
+`LEAK` です（デストラクタを書かない、または `= default` にすると、何も解放しないコンパイラ生成の
+ものになります）。別のファイルで定義されたコンストラクタを持つクラスのデストラクタは、解放すべき
+ものが見えないため `RAII_CONSTRUCTOR_ELSEWHERE` です。独自のコピー操作を持たないそのようなクラスをコピーすると
 `MISSING_COPY_CONTROL`、コピー元を読む前に解放する `operator=` は `SELF_ASSIGN_UNSAFE` です。
 派生クラスのオブジェクトを、仮想デストラクタを持たない基底クラス経由で `delete` すると `DELETE_NONVIRTUAL_BASE` です。
 `std::unique_ptr` / `std::shared_ptr`、`std::move`、`.get()` / `.release()` / `.reset()`、
@@ -795,7 +801,7 @@ use <var> | free <var> | move <var> | if / else / endif
 `FREE_NONHEAP`（スタックなどヒープ以外の記憶域を指すポインタの `free`）、`BORROW_MOVED` /
 `UNCONTRACTED_MOVE`（借用からの move、または受け取りを宣言しない callee への move）、
 `REALLOC_UNVERIFIED` / `REALLOC_SELF_REASSIGN`（結果が使用前に確定しない `realloc`、または唯一の
-ハンドルが上書きされる `realloc`）、`MISSING_COPY_CONTROL` / `SELF_ASSIGN_UNSAFE` / `DELETE_NONVIRTUAL_BASE`（C++）、
+ハンドルが上書きされる `realloc`）、`MISSING_COPY_CONTROL` / `SELF_ASSIGN_UNSAFE` / `DELETE_NONVIRTUAL_BASE` / `RAII_CONSTRUCTOR_ELSEWHERE`（C++）、
 `UNSUPPORTED_CONSTRUCT`（koichiro がモデル化しない構文内の確保や解放。捨てずに拒否する）、
 加えて `UNKNOWN_RESOURCE` / `STALE_UNSAFE` の衛生チェック。opt-in の軸の下では:
 `UNVALIDATED_INDEX`、`UNVALIDATED_SIZE`、`INAPPROPRIATE_BOUND`、`INDEX_MAYBE_NEGATIVE`、
@@ -1079,7 +1085,7 @@ koichiro build/parser.koir.json
 
 `tests/*.mc` はエンジンを直接駆動し（17 ケース）、`tests/ir/*.koir.json` は IR 交換形式を
 通して駆動します（74 ケース）。`tests/c/*.c` と `tests/cpp/*.cpp` は、
-それらのシナリオに加えて注釈固有のチェックを実際の C / C++ で書いたものです（403 ケース）。ランナーは
+それらのシナリオに加えて注釈固有のチェックを実際の C / C++ で書いたものです（409 ケース）。ランナーは
 各ファイルを libclang で lowering し、生成された診断を —— **その発生行も含めて** —— 各ファイルの
 `//EXPECT CODE` マーカー（その行自体に書くか、`//EXPECT CODE@LINE`）と突き合わせて検証します。
 行が違っても、診断の過不足があっても suite は失敗します。`tests/run_tests_project.nim` は

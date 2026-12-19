@@ -148,7 +148,7 @@ type
                     vo: Table[string, int], iv: Table[string, bool],
                     io: Table[string, int], uo, amb: HashSet[string],
                     tie: Table[string, tuple[other: string, srcDisp: string, resDisp: string, line: int, isResult: bool]],
-                    stale: HashSet[string]]
+                    stale: HashSet[string], mv: Table[string, int]]
     ## A path diverted by `break` / `continue`: its ownership state, its null state AND its
     ## variable -> origin bindings. The bindings travel with it because what is live on THAT
     ## path decides which origins still matter at the join (see dropOrphanedFreed). `uo` is
@@ -160,7 +160,7 @@ type
   LabelDeposit = tuple[st: StateMap, nst: NullState,
                        tie: Table[string, tuple[other: string, srcDisp: string,
                                                 resDisp: string, line: int, isResult: bool]],
-                       stale: HashSet[string]]
+                       stale: HashSet[string], mv: Table[string, int]]
     ## a state deposited on a forward-goto's target label. The realloc facts ride along: a
     ## `goto` that leaves while a realloc pair is unsettled must not have that fact laundered
     ## by whichever edge happens to reach the label last.
@@ -207,6 +207,9 @@ type
                                      ## origin stands for the whole intrusive COLLECTION, not
                                      ## one object, so a release through a cursor removes an
                                      ## ELEMENT and only a declared `@drains` loop discharges it
+    leftover: Table[int, int]        ## a merge (conflatedOrigins) of two objects that were both
+                                     ## alive at the join -> the line the one left behind was
+                                     ## allocated at: ONE release of the merge leaves the other one owned
     conflatedOrigins: HashSet[int]   ## origins that are a MERGE of two distinct allocations,
                                      ## made because one handle could name either at a join
                                      ## while ANOTHER live handle still told them apart. A
@@ -350,6 +353,7 @@ type
     reallocTie: Table[string, tuple[other: string, srcDisp: string, resDisp: string, line: int, isResult: bool]]
     staleAfterRealloc: HashSet[string]
     predFacts: PredFacts
+    leftover: Table[int, int]
     listOrigins, listReleased, conflatedOrigins: HashSet[int]
     originLink: Table[int, string]
     localAddrVars: HashSet[string]
@@ -428,7 +432,7 @@ proc captureWorld(a: Analyzer): OriginWorld =
     reallocTie: a.reallocTie, staleAfterRealloc: a.staleAfterRealloc,
     predFacts: a.predFacts,
     listOrigins: a.listOrigins, listReleased: a.listReleased, originLink: a.originLink,
-    conflatedOrigins: a.conflatedOrigins,
+    conflatedOrigins: a.conflatedOrigins, leftover: a.leftover,
     localAddrVars: a.localAddrVars,
     originRes: a.originRes, originDecl: a.originDecl, originDisp: a.originDisp,
     fieldBase: a.fieldBase, baseEscaped: a.baseEscaped,
@@ -451,6 +455,7 @@ proc restoreWorld(a: var Analyzer, w: OriginWorld) =
   a.predFacts = w.predFacts
   a.listOrigins = w.listOrigins; a.listReleased = w.listReleased
   a.originLink = w.originLink; a.conflatedOrigins = w.conflatedOrigins
+  a.leftover = w.leftover
   a.localAddrVars = w.localAddrVars
   a.originRes = w.originRes; a.originDecl = w.originDecl; a.originDisp = w.originDisp
   a.fieldBase = w.fieldBase; a.baseEscaped = w.baseEscaped
@@ -513,6 +518,20 @@ proc sameOriginKind(a: Analyzer, o1, o2: int): bool =
 proc handleMoved(a: Analyzer, key: string): bool =
   ## Is this owner HANDLE moved-from (ikRaiiMove) while still bound to the origin it gave away?
   key in a.movedHandles and key in a.varOrigin and a.movedHandles[key] == a.varOrigin[key]
+
+proc undeclaredResource(a: var Analyzer, s: Stmt) =
+  ## Mandatory discipline: in a covered (`@koichiro`) function every allocation must
+  ## declare its intent with `@mem` — an un-declared resource is RED (you can't
+  ## reach GREEN by skipping the "obvious" annotation). Outside covered scope it
+  ## is only an advisory invitation (and is dropped with the rest anyway).
+  if s.b in a.prog.resources: return
+  if a.curCovered:
+    a.addDiag(s.line, "UNKNOWN_RESOURCE",
+      "allocation of undeclared resource '" & s.b & "' — declare it with @mem " &
+      "(free / owner) so its intent is checkable")
+  else:
+    a.addDiag(s.line, "UNKNOWN_RESOURCE",
+      "resource '" & s.b & "' is not declared with @mem", sevWarning)
 
 proc untrackedRelease(a: var Analyzer, line: int, disp: string) =
   ## A deallocator called on a pointer koichiro cannot place: the default-red question, asked
@@ -663,7 +682,7 @@ proc scanLongjmp(a: var Analyzer, s: Stmt, st: StateMap, nst: NullState) =
       if f.len != 2: continue
       a.landingDeposits.mgetOrPut(parseInt(f[0]), @[]).add (st, nst, a.varOrigin,
         a.interiorVar, a.interiorOff, a.unknownOrigin, a.ambiguousHandles, a.reallocTie,
-        a.staleAfterRealloc)
+        a.staleAfterRealloc, a.movedHandles)
       a.reportSkippedDestructors(s, "'" & callee & "' may longjmp back to this function's setjmp",
                                  parseInt(f[1]))
     if (s.off and 32) == 0: return
@@ -1320,7 +1339,9 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
     if s.keyA in a.varOrigin:
       let o = a.varOrigin[s.keyA]
       let cur = st.getOrDefault(o)
-      if o in a.conflatedOrigins:
+      if a.handleMoved(s.keyA):
+        a.addDiag(s.line, "USE_AFTER_MOVE", "dereference of '" & s.a & "' after move")
+      elif o in a.conflatedOrigins:
         if asFreed in cur:
           a.addDiag(s.line, "POSSIBLE_USE_AFTER_FREE",
             "'" & s.a & "' may already have been freed: two allocations reach this point " &
@@ -1336,8 +1357,6 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
             "'" & s.a & "' may already have been freed: it is reassigned on one path and not " &
             "on another, so koichiro cannot tell which object this dereference touches. Give the " &
             "handle one identity (a separate variable per object)" & a.orUnsafe("use"))
-      elif a.handleMoved(s.keyA):
-        a.addDiag(s.line, "USE_AFTER_MOVE", "dereference of '" & s.a & "' after move")
       elif asFreed in cur:
         a.addDiag(s.line, "USE_AFTER_FREE", "dereference of '" & s.a & "' after free")
       elif asMoved in cur:
@@ -1371,18 +1390,7 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
     if s.cKey.len > 0:
       a.listOrigins.incl o
       a.originLink[o] = s.cKey
-    if s.b notin a.prog.resources:
-      # Mandatory discipline: in a covered (`@koichiro`) function every allocation must
-      # declare its intent with `@mem` — an un-declared resource is RED (you can't
-      # reach GREEN by skipping the "obvious" annotation). Outside covered scope it
-      # is only an advisory invitation (and is dropped with the rest anyway).
-      if a.curCovered:
-        a.addDiag(s.line, "UNKNOWN_RESOURCE",
-          "allocation of undeclared resource '" & s.b & "' — declare it with @mem " &
-          "(free / owner) so its intent is checkable")
-      else:
-        a.addDiag(s.line, "UNKNOWN_RESOURCE",
-          "resource '" & s.b & "' is not declared with @mem", sevWarning)
+    a.undeclaredResource(s)
   of ikFieldAlloc:
     # a pointer allocated directly into a one-level field path `b->buf`. Tracked
     # for double-free / UAF through the field; excluded from the leak scan (the
@@ -1398,7 +1406,10 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
     a.fieldOrigins.incl o
     if s.cKey.len > 0 and s.off == 1: a.fieldBase[o] = s.cKey  # only a function-LOCAL container
     st[o] = {asOwned}
+    a.undeclaredResource(s)       # where the result is stored changes nothing about declaring it
   of ikFieldStore:
+    if a.handleMoved(s.keyA) and s.line notin a.prog.declaredMoves:
+      a.addDiag(s.line, "USE_AFTER_MOVE", "use of '" & s.a & "' after move")
     a.baseEscaped.incl s.keyA        # stored into a field: the container carries its own fields
     # `b->buf = p`: the field takes ownership of the tracked pointer `p` (keyA). Re-key its origin
     # to the field path (bKey) so a double-free / use-after-free THROUGH `b->buf` is checked (like
@@ -1414,6 +1425,9 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
         a.varOrigin[s.bKey] = o
         a.interiorVar[s.bKey] = false
   of ikCopy:
+    # a name given up by a declared move names nothing to copy (the move itself is checked as one)
+    if a.handleMoved(s.keyB) and s.line notin a.prog.declaredMoves:
+      a.addDiag(s.line, "USE_AFTER_MOVE", "use of '" & s.b & "' after move")
     a.staleAfterRealloc.excl s.keyA   # re-bound: `p = tmp` is the reconciliation itself
     nst.del s.keyA                  # rebound: no longer the null constant
     if nst.getOrDefault(s.keyB, nkNonNull) == nkNull:
@@ -1512,6 +1526,9 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
     if s.keyA in a.removedHandles:
       a.addDiag(s.line, "USE_AFTER_FREE", "use of '" & s.a & "' after its element was freed")
       return
+    if a.handleMoved(s.keyA):
+      a.addDiag(s.line, "USE_AFTER_MOVE", "use of '" & s.a & "' after move")
+      return
     if o in a.conflatedOrigins:
       if asFreed in st.getOrDefault(o):
         a.addDiag(s.line, "POSSIBLE_USE_AFTER_FREE",
@@ -1527,9 +1544,6 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
           "'" & s.a & "' may already have been freed: it is reassigned on one path and not " &
           "on another, so koichiro cannot tell which object this use touches. Give the handle " &
           "one identity (a separate variable per object)" & a.orUnsafe("use"))
-      return
-    if a.handleMoved(s.keyA):
-      a.addDiag(s.line, "USE_AFTER_MOVE", "use of '" & s.a & "' after move")
       return
     let cur = st.getOrDefault(o)
     if asFreed in cur:
@@ -1655,6 +1669,9 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
         a.removedHandles.incl s.keyA
         a.listReleased.incl o
       return
+    if a.handleMoved(s.keyA):
+      a.addDiag(s.line, "FREE_AFTER_MOVE", "free of '" & s.a & "' after move")
+      return
     if o in a.conflatedOrigins:
       # this origin is koichiro's merge of two distinct allocations (see joinBindings): releasing
       # it discharges the merge, but which of the two objects this call frees is not something
@@ -1664,6 +1681,7 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
           "'" & s.a & "' may already have been freed: two allocations reach this point through " &
           "one variable, so koichiro cannot tell which object this release frees. Give each " &
           "allocation its own handle" & a.orUnsafe("release"))
+        a.leftover.del o       # the second of the two objects, as far as can be told
       st[o] = {asFreed}        # the merge is discharged: each object was released once
       return
     if s.keyA in a.ambiguousHandles:
@@ -1678,9 +1696,6 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
           "one identity (a separate variable per object, or release it before reassigning)" &
           a.orUnsafe("release"))
       st[o] = {asFreed}
-      return
-    if a.handleMoved(s.keyA):
-      a.addDiag(s.line, "FREE_AFTER_MOVE", "free of '" & s.a & "' after move")
       return
     if o in a.adoptedOrigins:
       a.addDiag(s.line, "DOUBLE_FREE",
@@ -1919,7 +1934,7 @@ proc fieldExitLeak(a: var Analyzer, o: int, st: StateMap) =
     # stack-value local container: no heap origin, it dies at scope exit. Derive its display
     # from the field path (`b->buf` -> `b`).
     let fd = a.originDisp.getOrDefault(o, "")
-    let arrow = fd.find("->")
+    let arrow = (if fd.find("->") > 0: fd.find("->") else: fd.find('['))   # `a[0]` -> `a`
     baseDisp = if arrow > 0: fd[0 ..< arrow] else: baseKey
   # At function EXIT every local handle dies — the base's field paths AND any out-of-struct
   # alias (`p` of `s.buf = p`) — so no alias could still free the field afterwards: every key
@@ -1930,6 +1945,22 @@ proc fieldExitLeak(a: var Analyzer, o: int, st: StateMap) =
     "when its container '" & baseDisp &
     "' goes out of scope still owning it — free the field before the container is lost")
 
+proc scanLeftover(a: var Analyzer, st: StateMap) =
+  ## `z` is one of two live objects (`if (c) z = x; else z = y;`) and the function ends after one
+  ## release, or one hand-over, of "whatever z is": the other object is still owned.
+  for o, line in a.leftover:
+    if o in a.leakedOrigins or o notin st or st[o] == {} or st[o] - {asFreed, asMoved} != {}:
+      continue
+    a.leakedOrigins.incl o
+    let resName = a.originRes.getOrDefault(o, "")
+    if o in a.contractOrigins:
+      a.addDiag(line, "CONTRACT_NOT_HONORED",
+        "one variable names either this object or '" & a.originDisp.getOrDefault(o, "?") &
+        "', and only one of the two is freed")
+    elif resName in a.prog.resources:
+      a.addDiag(line, "LEAK", "leak: '" & resName & "' allocated here is one of two objects that " &
+        "one variable may name, and only one of the two is released")
+
 proc scanLeaks(a: var Analyzer, st: StateMap) =
   ## Report every origin still Owned (neither freed nor transferred) at an exit
   ## point: a leak, or — for a `@frees` contract origin — CONTRACT_NOT_HONORED.
@@ -1937,6 +1968,7 @@ proc scanLeaks(a: var Analyzer, st: StateMap) =
   ## (each `return` and the fall-through end), so an early return that abandons an
   ## obligation is caught, not just one at function end. Deduped per origin
   ## (reported once, at its declaration line) so multiple exits don't double-report.
+  a.scanLeftover(st)
   for o in 0 ..< a.nextOrigin:
     if o in st and asOwned in st[o] and o notin a.leakedOrigins:
       if o in a.borrowedOrigins or
@@ -2080,7 +2112,8 @@ proc joinBindings(a: var Analyzer, st: var StateMap,
                   otherOff: Table[string, int],
                   otherUnknown, otherAmbiguous: HashSet[string],
                   otherTie: Table[string, tuple[other: string, srcDisp: string, resDisp: string, line: int, isResult: bool]] = initTable[string, tuple[other: string, srcDisp: string, resDisp: string, line: int, isResult: bool]](),
-                  otherStale: HashSet[string] = initHashSet[string]()) =
+                  otherStale: HashSet[string] = initHashSet[string](),
+                  otherMoved: Table[string, int] = initTable[string, int]()) =
   ## Reconcile the variable -> origin bindings of another path (`other`) into the current
   ## ones at a join. A variable bound to DIFFERENT origins on the two paths keeps the current
   ## binding, whose origin takes on the other origin's states too (a state possible on either
@@ -2091,6 +2124,10 @@ proc joinBindings(a: var Analyzer, st: var StateMap,
   ## vs an owner) stay separate (sound: a false leak at worst). A variable bound on the other
   ## path only keeps that binding.
   var unify = initTable[int, int]()
+  # A name given up by a move on either path is given up after the join, unless this path moved
+  # the object it holds here already (that record stands).
+  for k, o in otherMoved:
+    if not a.handleMoved(k) and other.getOrDefault(k, -1) == o: a.movedHandles[k] = o
   # INTERIOR-ness merges as a MAY-fact: a handle advanced off the start of its block on EITHER
   # incoming path is interior after the join, because the path that advanced it is one the
   # program can take. Letting the current path's value win instead lost the whole THEN branch —
@@ -2120,9 +2157,21 @@ proc joinBindings(a: var Analyzer, st: var StateMap,
         a.interiorVar[k] = otherInterior.getOrDefault(k, false)
     elif a.varOrigin[k] != o1 and o1 in st:
       let o2 = a.varOrigin[k]
+      let bothOwned = st.getOrDefault(o2) == {asOwned} and st[o1] == {asOwned}
       st[o2] = st.getOrDefault(o2) + st[o1]
       if a.sameOriginKind(o1, o2):
         unify[o1] = o2
+        # Where one of the paths still names BOTH objects, they exist side by side on it, and
+        # the variable is one of them: a single release leaves the other behind (scanLeftover).
+        if bothOwned and o2 notin a.borrowedOrigins and o2 notin a.arenaObjects and
+           o2 notin a.undeclaredParams and o2 notin a.raiiOrigins and o2 notin a.fieldOrigins and
+           o2 notin a.listOrigins and o1 notin a.listOrigins:
+          var behind = -1                    # the one another variable names beside `k`
+          for kk, oo in other:
+            if kk != k and oo == o2: behind = o2
+          for kk, oo in a.varOrigin:
+            if kk != k and oo == o1: behind = o1
+          if behind >= 0: a.leftover[o2] = a.originDecl.getOrDefault(behind, 0)
         # Folding two allocations into one is an APPROXIMATION, and it is only invisible while
         # `k` is the sole handle on them. When another live handle still tells them apart —
         # `scanline = x_vector;` then `if (…) scanline = malloc(…);`, with `x_vector` naming the
@@ -2136,6 +2185,8 @@ proc joinBindings(a: var Analyzer, st: var StateMap,
   if unify.len > 0:
     for kk, oo in a.varOrigin:
       if oo in unify: a.varOrigin[kk] = unify[oo]
+    for kk, oo in a.movedHandles.mpairs:
+      if oo in unify: oo = unify[oo]
     for o1 in unify.keys: st.del o1
   # A handle REBOUND on one path (`cur = cur->next`) and left alone on another is AMBIGUOUS
   # after the join: it may still be the origin the other path bound, and it may be an object
@@ -2189,7 +2240,7 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
       # already gone) plus every forward-goto state deposited for this label.
       if a.gotoMode:
         var incoming: seq[LabelDeposit]
-        if not gone: incoming.add (st, nst, a.reallocTie, a.staleAfterRealloc)
+        if not gone: incoming.add (st, nst, a.reallocTie, a.staleAfterRealloc, a.movedHandles)
         if s.labelName in a.pendingLabels:
           for p in a.pendingLabels[s.labelName]: incoming.add p
           a.pendingLabels.del s.labelName
@@ -2206,6 +2257,7 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
             for k, v in inc.tie:
               if k notin a.reallocTie: a.reallocTie[k] = v
             for k in inc.stale: a.staleAfterRealloc.incl k
+            for k, o in inc.mv: a.movedHandles[k] = o
         # incoming.len == 0: a label nothing reaches (dead) — stay gone.
       # not gotoMode: the label is inert; its body was lowered inline after it.
       continue
@@ -2227,10 +2279,10 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
         a.scanLongjmp(s, st, nst)
         if (s.off and 1) != 0: gone = true   # `longjmp` itself: nothing after it runs
       elif s.ik == ikBreak:
-        a.breakStates.add (st, nst, a.varOrigin, a.interiorVar, a.interiorOff, a.unknownOrigin, a.ambiguousHandles, a.reallocTie, a.staleAfterRealloc)  # routed to the loop/switch exit join
+        a.breakStates.add (st, nst, a.varOrigin, a.interiorVar, a.interiorOff, a.unknownOrigin, a.ambiguousHandles, a.reallocTie, a.staleAfterRealloc, a.movedHandles)  # routed to the loop/switch exit join
         gone = true
       elif s.ik == ikContinue:
-        a.continueStates.add (st, nst, a.varOrigin, a.interiorVar, a.interiorOff, a.unknownOrigin, a.ambiguousHandles, a.reallocTie, a.staleAfterRealloc) # routed to the loop back edge
+        a.continueStates.add (st, nst, a.varOrigin, a.interiorVar, a.interiorOff, a.unknownOrigin, a.ambiguousHandles, a.reallocTie, a.staleAfterRealloc, a.movedHandles) # routed to the loop back edge
         gone = true
       elif s.ik == ikGoto:
         if s.a in a.prog.noreturnLabels:
@@ -2239,8 +2291,8 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
         elif a.gotoMode and cast[int](s) in a.modelledGotos:
           # deposit the current state at the target's join bucket; this path leaves here.
           if s.a in a.pendingLabels:
-            a.pendingLabels[s.a].add (st, nst, a.reallocTie, a.staleAfterRealloc)
-          else: a.pendingLabels[s.a] = @[(st, nst, a.reallocTie, a.staleAfterRealloc)]
+            a.pendingLabels[s.a].add (st, nst, a.reallocTie, a.staleAfterRealloc, a.movedHandles)
+          else: a.pendingLabels[s.a] = @[(st, nst, a.reallocTie, a.staleAfterRealloc, a.movedHandles)]
           gone = true
         elif a.curCovered:
           a.addDiag(s.line, "UNSTRUCTURED_GOTO", unstructuredGotoMsg)
@@ -2301,7 +2353,9 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
       let o0 = a.interiorOff
       let u0 = a.unknownOrigin
       let m0 = a.ambiguousHandles
+      let mv0 = a.movedHandles
       let thenDiv = a.analyzeBody(s.thenBody, thenSt, thenN)
+      let mv1 = a.movedHandles
       let v1 = a.varOrigin
       let i1 = a.interiorVar
       let o1 = a.interiorOff
@@ -2319,6 +2373,7 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
       a.interiorOff = o0
       a.unknownOrigin = u0
       a.ambiguousHandles = m0
+      a.movedHandles = mv0
       a.reallocTie = t0
       a.staleAfterRealloc = sl0
       a.predFacts = pf0
@@ -2350,6 +2405,7 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
         st = thenSt; nst = thenN
         a.varOrigin = v1; a.interiorVar = i1; a.interiorOff = o1   # only the then path reaches
         a.unknownOrigin = u1; a.ambiguousHandles = m1
+        a.movedHandles = mv1
         a.reallocTie = t1; a.staleAfterRealloc = sl1; a.predFacts = pf1
         a.baseEscaped = be1
       else:
@@ -2371,7 +2427,7 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
         for key in a.baseEscaped:
           if key in be1: both.incl key
         a.baseEscaped = both
-        a.joinBindings(st, v1, i1, o1, u1, m1, t1, sl1)  # reconcile the then path's bindings into the else path's
+        a.joinBindings(st, v1, i1, o1, u1, m1, t1, sl1, mv1)  # reconcile the then path's bindings into the else path's
     of stTry:
       # `try { B } catch ...`: every unwinding exit inside B — a throw, a call that may throw —
       # is deposited on this frame instead of leaving the function; the handlers are
@@ -2541,7 +2597,7 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
           a.unknownOrigin = headUnknown
           a.ambiguousHandles = headAmbiguous
         for cs in a.continueStates:
-          a.joinBindings(newHead, cs.vo, cs.iv, cs.io, cs.uo, cs.amb, cs.tie, cs.stale)
+          a.joinBindings(newHead, cs.vo, cs.iv, cs.io, cs.uo, cs.amb, cs.tie, cs.stale, cs.mv)
         newUnknown = a.unknownOrigin
         newAmbiguous = a.ambiguousHandles
         let newBind = a.varOrigin
@@ -2592,7 +2648,7 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
         if not diagDiverged:
           atLeastOnce.add (ds, dn, a.varOrigin, a.interiorVar, a.interiorOff,
                            a.unknownOrigin, a.ambiguousHandles,
-                           a.reallocTie, a.staleAfterRealloc)
+                           a.reallocTie, a.staleAfterRealloc, a.movedHandles)
         for bs in a.breakStates: atLeastOnce.add bs
         # A `continue` in a BOTTOM-tested loop jumps to the test, which may be false: that is an
         # exit edge, not only a back edge, and dropping it lost the resource the continue path
@@ -2612,7 +2668,7 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
         # handle only one `break` path advanced off the start of its block would lose its
         # interior-ness and a later free of it would go unreported.
         for ps in atLeastOnce:
-          a.joinBindings(st, ps.vo, ps.iv, ps.io, ps.uo, ps.amb, ps.tie, ps.stale)
+          a.joinBindings(st, ps.vo, ps.iv, ps.io, ps.uo, ps.amb, ps.tie, ps.stale, ps.mv)
       else:
         # while/for (0+ trips, exit at the head; the 0-trip entry state is ⊆ head, a sound
         # over-approx) OR a break-less do-while (post-loop unreachable; head is a sound
@@ -2624,14 +2680,14 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
           dropOrphanedFreed(bst, bs.vo)
           mergeStateInto(st, bst)
           mergeNullInto(nst, bs.nst)
-          a.joinBindings(st, bs.vo, bs.iv, bs.io, bs.uo, bs.amb, bs.tie, bs.stale)
+          a.joinBindings(st, bs.vo, bs.iv, bs.io, bs.uo, bs.amb, bs.tie, bs.stale, bs.mv)
         # bindings: the loop exit is reached from the head, which joins the entry (0 trips —
         # a variable the body rebinds may still be what it was), the body's own end, and every
         # `continue`. Reconcile all of them, as at an if-join.
         a.joinBindings(st, base.varOrigin, base.interiorVar, base.interiorOff,
                      base.unknownOrigin, base.ambiguousHandles,
-                     base.reallocTie, base.staleAfterRealloc)
-        for cs in a.continueStates: a.joinBindings(st, cs.vo, cs.iv, cs.io, cs.uo, cs.amb, cs.tie, cs.stale)
+                     base.reallocTie, base.staleAfterRealloc, headMoved)
+        for cs in a.continueStates: a.joinBindings(st, cs.vo, cs.iv, cs.io, cs.uo, cs.amb, cs.tie, cs.stale, cs.mv)
       a.breakStates = savedBreak
       a.continueStates = savedCont
     of stSwitch:
@@ -2662,9 +2718,11 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
       let m0 = a.ambiguousHandles
       let t0 = a.reallocTie
       let sl0 = a.staleAfterRealloc
+      let mv0 = a.movedHandles
       var reached: seq[tuple[v: Table[string, int], i: Table[string, bool],
                             o: Table[string, int], u, m: HashSet[string],
-                            t: Table[string, tuple[other: string, srcDisp: string, resDisp: string, line: int, isResult: bool]], sl: HashSet[string]]]
+                            t: Table[string, tuple[other: string, srcDisp: string, resDisp: string, line: int, isResult: bool]], sl: HashSet[string],
+                            mv: Table[string, int]]]
       let mark = a.diags.len
       for caseBody in s.cases:
         let caseStart = a.diags.len
@@ -2675,6 +2733,7 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
         a.ambiguousHandles = m0
         a.reallocTie = t0
         a.staleAfterRealloc = sl0
+        a.movedHandles = mv0
         var cs = st
         var cn = nst
         let nBreaks = a.breakStates.len
@@ -2686,7 +2745,9 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
           for o, v in cs: merged[o] = merged.getOrDefault(o) + v
         if not d or a.breakStates.len > nBreaks:
           reached.add (a.varOrigin, a.interiorVar, a.interiorOff, a.unknownOrigin,
-                       a.ambiguousHandles, a.reallocTie, a.staleAfterRealloc)
+                       a.ambiguousHandles, a.reallocTie, a.staleAfterRealloc, a.movedHandles)
+          for b in nBreaks ..< a.breakStates.len:     # moved on the way to a `break`
+            for k, o in a.breakStates[b].mv: reached[^1].mv[k] = o
       for bs in a.breakStates:    # a `break` exits the switch to the post-switch join
         anyReach = true
         # liveness as it was on THAT path, like the fall-through exit above and like the loop's
@@ -2698,7 +2759,7 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
         dropOrphanedFreed(bst, bs.vo)
         for o, v in bst: merged[o] = merged.getOrDefault(o) + v
       a.breakStates = savedBreak
-      if not s.hasDefault: reached.add (v0, i0, o0, u0, m0, t0, sl0)  # no-match path: entry bindings
+      if not s.hasDefault: reached.add (v0, i0, o0, u0, m0, t0, sl0, mv0)  # no-match path: entry bindings
       if s.hasDefault and not anyReach:
         gone = true            # default present and every case diverges -> diverges
       else:
@@ -2710,9 +2771,10 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
           a.ambiguousHandles = reached[0].m
           a.reallocTie = reached[0].t
           a.staleAfterRealloc = reached[0].sl
+          a.movedHandles = reached[0].mv
           for r in 1 ..< reached.len:
             a.joinBindings(merged, reached[r].v, reached[r].i, reached[r].o,
-                           reached[r].u, reached[r].m, reached[r].t, reached[r].sl)
+                           reached[r].u, reached[r].m, reached[r].t, reached[r].sl, reached[r].mv)
         st = merged
   return gone
 
@@ -2775,7 +2837,7 @@ proc containsLanding(body: seq[Stmt], id: int): bool =
 
 proc currentPath(a: Analyzer, st: StateMap, nst: NullState): PathState =
   (st, nst, a.varOrigin, a.interiorVar, a.interiorOff, a.unknownOrigin, a.ambiguousHandles,
-   a.reallocTie, a.staleAfterRealloc)
+   a.reallocTie, a.staleAfterRealloc, a.movedHandles)
 
 proc enterJoin(a: var Analyzer, paths: seq[PathState], st: var StateMap, nst: var NullState) =
   ## Continue from the join of `paths` (at least one): states merged, bindings reconciled.
@@ -2784,11 +2846,12 @@ proc enterJoin(a: var Analyzer, paths: seq[PathState], st: var StateMap, nst: va
   a.varOrigin = paths[0].vo; a.interiorVar = paths[0].iv; a.interiorOff = paths[0].io
   a.unknownOrigin = paths[0].uo; a.ambiguousHandles = paths[0].amb
   a.reallocTie = paths[0].tie; a.staleAfterRealloc = paths[0].stale
+  a.movedHandles = paths[0].mv
   for k in 1 ..< paths.len:
     mergeStateInto(st, paths[k].st)
     mergeNullInto(nst, paths[k].nst)
     a.joinBindings(st, paths[k].vo, paths[k].iv, paths[k].io, paths[k].uo, paths[k].amb,
-                   paths[k].tie, paths[k].stale)
+                   paths[k].tie, paths[k].stale, paths[k].mv)
 
 proc settled(ps: PathState): PathState =
   ## A path at a join, with what it released and no longer names dropped (see dropOrphanedFreed).
@@ -3010,6 +3073,21 @@ proc analyzeFunc(a: var Analyzer, fn: Func, covered: bool) =
         "member before it reads its source — so this assignment reads memory it just freed. " &
         "Guard the operator (`if (&other != this)`), or build the new value before releasing " &
         "the old one.")
+    elif g.what.startsWith("NO_DESTRUCTOR"):
+      let field = g.what.split(' ', 1)[1]
+      a.addDiag(g.line, "LEAK",
+        "'" & g.cls & "' is declared @raii and " &
+        (if g.what.startsWith("NO_DESTRUCTOR_INIT "): "its default member initializer allocates into '"
+         else: "this constructor allocates into '") & field &
+        "', but the class declares no destructor of its own (none, or `= default`) — the one " &
+        "the compiler generates releases nothing, so every instance leaks it. Write a " &
+        "destructor that releases '" & field & "'.")
+    elif g.what.startsWith("CTOR_ELSEWHERE "):
+      a.addDiag(g.line, "RAII_CONSTRUCTOR_ELSEWHERE",
+        "this destructor of the @raii class '" & g.cls & "' cannot be checked here: its " &
+        "constructor " & g.what["CTOR_ELSEWHERE ".len .. ^1] & " is defined in another file, so " &
+        "what the destructor has to release is not known in this one. Define the constructors " &
+        "and the destructor in the same file.")
     else:
       a.addDiag(g.line, "MISSING_COPY_CONTROL",
         "this copies '" & g.cls & "', which owns a resource its destructor releases and declares " &
@@ -3052,6 +3130,7 @@ proc analyzeFunc(a: var Analyzer, fn: Func, covered: bool) =
   a.listOrigins = initHashSet[int]()
   a.listReleased = initHashSet[int]()
   a.conflatedOrigins = initHashSet[int]()
+  a.leftover = initTable[int, int]()
   a.originLink = initTable[int, string]()
   a.nextOrigin = 0
   var st: StateMap = initTable[int, set[AllocState]]()

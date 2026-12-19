@@ -26,6 +26,8 @@ the declared intent and reports where they disagree.
 ## Ownership transfer / duplication
 - \`// @move <resource>\` — the annotated call moves the value out (e.g. into a
   container/channel). Using it afterwards is \`USE_AFTER_MOVE\`.
+  On an assignment or initializer (\`y = x;  // @move\`) the target takes the object over and
+  the name \`x\` is given up: using, releasing or moving it afterwards is an error.
 - \`// @copy <resource>\` — the assignment is a deep copy: the target gets a NEW
   owned obligation (it does not alias the source).
 
@@ -124,7 +126,10 @@ the declared intent and reports where they disagree.
 - \`// @raii\` above a class / struct / class template, or \`// @raii(Name)\` by name (the
   class may be declared in a header) — its instances OWN a resource the destructor
   releases (declared, then VERIFIED: a raw member a constructor allocates into must be
-  released by the destructor — \`LEAK\` if it never is, \`DOUBLE_FREE\` if twice). A local or a by-value
+  released by the destructor — \`LEAK\` if it never is, \`DOUBLE_FREE\` if twice; a member allocated in a
+  member initializer list or by a default member initializer counts the same, and a class with no
+  destructor of its own (none, or \`= default\`) releases nothing. A destructor whose class has a
+  constructor defined in another file is \`RAII_CONSTRUCTOR_ELSEWHERE\`: define them in one file). A local or a by-value
   / \`&&\` parameter is an owner (never a \`LEAK\`); a \`&\` / \`const &\` parameter is a
   borrow. \`std::move(x)\` moves it out: using \`x\` afterwards is \`USE_AFTER_MOVE\`. A
   struct whose fields are owners holds them (one owner per field, also through \`this\`

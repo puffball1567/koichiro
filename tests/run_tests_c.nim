@@ -128,12 +128,19 @@ proc fmt(exp: seq[Expect]): seq[string] =
 
 let root = currentSourcePath().parentDir()
 var names: seq[string]
-for sub in ["c", "cpp"]:
-  let dir = root / sub
-  if dirExists(dir):
-    for _, path in walkDir(dir):
+if paramCount() > 0:
+  # directories under tests/ given on the command line, searched with their subdirectories
+  for i in 1 .. paramCount():
+    for path in walkDirRec(root / paramStr(i)):
       if path.endsWith(".c") or path.endsWith(".cpp") or path.endsWith(".cc"):
         names.add path
+else:
+  for sub in ["c", "cpp"]:
+    let dir = root / sub
+    if dirExists(dir):
+      for _, path in walkDir(dir):
+        if path.endsWith(".c") or path.endsWith(".cpp") or path.endsWith(".cc"):
+          names.add path
 names.sort()
 
 var ran, failed = 0
@@ -148,17 +155,17 @@ for path in names:
   except CFrontError as e:
     # a file the front end refuses is a failed test, and the rest still run
     inc failed
-    echo "FAIL  ", extractFilename(path)
+    echo "FAIL  ", (if paramCount() > 0: relativePath(path, root) else: extractFilename(path))
     echo "  not analysed: ", e.msg
     continue
   var got: seq[string]
   for d in full.diags: got.add d.code & "@" & $d.line
   let (covOk, covDetail) = covMatches(covExp, full.cov)
   if matches(exp, got) and covOk:
-    echo "PASS  ", extractFilename(path)
+    echo "PASS  ", (if paramCount() > 0: relativePath(path, root) else: extractFilename(path))
   else:
     inc failed
-    echo "FAIL  ", extractFilename(path)
+    echo "FAIL  ", (if paramCount() > 0: relativePath(path, root) else: extractFilename(path))
     if not matches(exp, got):
       echo "  expected: ", fmt(exp)
       echo "  got:      ", got.sorted()

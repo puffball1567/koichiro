@@ -99,7 +99,7 @@ demo/quickstart.c:8: error: leak: 'app::buf' allocated here is never freed or mo
 2. 它以 `LEAK` 调用 `explain_finding`，得到示例；第一个示例以修复结尾：
 
    ~~~text
-   # Fixing `LEAK`  (CWE-403 · ownership axis · contracts: @mem)
+   # Fixing `LEAK`  (CWE-401 · ownership axis · contracts: @mem)
    Intent: free on every path, including early returns. Free obligation skipped on an early-return branch.
 
    ## A — what triggers it (RED)            …
@@ -454,6 +454,8 @@ sink(p);  // @move demo::buf   — obligation transferred out; p is now moved-fr
 - **copy**：赋值上的 `// @copy <resource>` 标记一次*深*拷贝 —— 一个新的、独立的、
   拥有自身义务的被持有对象，而非单纯的别名。
 - **move**：带 `// @move` 的那一行上的调用会把义务转移出去。
+  在赋值或初始化上（`y = x;  // @move`），目标接管该对象，名字 `x` 被放弃：之后再使用它即为
+  `USE_AFTER_MOVE`。
 - **unsafe**：行上的 `// @unsafe` 将其隔离 —— 该处的结果被抑制（由你承担责任）。
   一个未覆盖任何内容的 `@unsafe` 会被报告为 `STALE_UNSAFE`，就像一个未使用的
   lint-disable。
@@ -606,7 +608,9 @@ void buf_release(Buf *b);       /* 归还一份；归零时释放 */
 ### C++
 
 `// @raii`（或 `// @raii(Name)`）标记一个其析构函数会释放其所拥有之物的类，koichiro 会检查
-析构函数确实这样做。在没有自己的拷贝操作的情况下拷贝这样的类，即为 `MISSING_COPY_CONTROL`；
+析构函数确实这样做：在构造函数体、其成员初始化列表或默认成员初始化器中分配的成员，若类自己的析构函数
+不释放它，即为 `LEAK`（不写析构函数或写成 `= default`，得到的是编译器生成的、什么也不释放的析构函数）。
+若类有在另一个文件中定义的构造函数，其析构函数即为 `RAII_CONSTRUCTOR_ELSEWHERE`：需要释放什么并不可见。在没有自己的拷贝操作的情况下拷贝这样的类，即为 `MISSING_COPY_CONTROL`；
 在读取其源对象之前就进行释放的 `operator=` 即为 `SELF_ASSIGN_UNSAFE`。通过没有虚析构函数的基类
 `delete` 派生类对象，即为 `DELETE_NONVIRTUAL_BASE`。`std::unique_ptr` /
 `std::shared_ptr`、`std::move`、`.get()` / `.release()` / `.reset()`、lambda，以及异常路径
@@ -734,7 +738,7 @@ use <var> | free <var> | move <var> | if / else / endif
 `FREE_NONHEAP`（对指向栈或其他非堆存储的指针执行 `free`）、`BORROW_MOVED` /
 `UNCONTRACTED_MOVE`（从借用中移出，或移入一个未声明接收的被调用者）、
 `REALLOC_UNVERIFIED` / `REALLOC_SELF_REASSIGN`（一个在使用前结果未被确定的 `realloc`，或其
-唯一句柄被覆盖的 `realloc`）、`MISSING_COPY_CONTROL` / `SELF_ASSIGN_UNSAFE` / `DELETE_NONVIRTUAL_BASE`（C++）、
+唯一句柄被覆盖的 `realloc`）、`MISSING_COPY_CONTROL` / `SELF_ASSIGN_UNSAFE` / `DELETE_NONVIRTUAL_BASE` / `RAII_CONSTRUCTOR_ELSEWHERE`（C++）、
 `UNSUPPORTED_CONSTRUCT`（位于 koichiro 不建模的构造中的分配或释放：拒绝，而不是丢弃），
 外加 `UNKNOWN_RESOURCE` / `STALE_UNSAFE` 卫生检查。在选择加入的轴下：`UNVALIDATED_INDEX`、
 `UNVALIDATED_SIZE`、`INAPPROPRIATE_BOUND`、`INDEX_MAYBE_NEGATIVE`、
@@ -1004,7 +1008,7 @@ koichiro build/parser.koir.json
 
 `tests/*.mc` 直接驱动引擎（17 个用例），`tests/ir/*.koir.json` 通过 IR 交换格式驱动引擎
 （74 个用例）。`tests/c/*.c` 与 `tests/cpp/*.cpp` 以真实
-C 和 C++ 承载这些场景外加注解专属的检查（403 个用例）；运行器通过 libclang 下降每个
+C 和 C++ 承载这些场景外加注解专属的检查（409 个用例）；运行器通过 libclang 下降每个
 文件，并将产生的诊断 —— **连同其源代码行号** —— 与各文件中的 `//EXPECT CODE` 标记进行
 核对（标记位于该行本身，或写作 `//EXPECT CODE@LINE`）。行号错误，或诊断缺失 / 多余，都会
 使测试集失败。`tests/run_tests_project.nim` 检查项目范围的覆盖率结果，`tests/run_tests_*.py`

@@ -215,6 +215,11 @@ type Ctx* = object  ## module-local state during a single parse (all fields publ
                                      ## an `@raii` class's destructor must release each (else LEAK).
                                      ## `freed`: the constructor itself already released it (then
                                      ## the destructor's release is a DOUBLE_FREE)
+  initAddrTaken*: ref Table[string, string] ## INIT: uninitialised locals whose address was taken,
+                                     ## not yet passed a call or a store through a pointer
+  ctorAllocSites*: Table[string, seq[tuple[ctor: string,
+                   found: seq[tuple[field: string, line: int, freed: bool]]]]] ## class -> each
+                                     ## constructor (USR) and the members it allocates into
   copyGapClasses*: Table[string, seq[string]] ## `@raii` class -> the copy operations it owes
                                      ## but does not have ("copy constructor" / "copy assignment
                                      ## operator"), from scanRaiiCopySafety
