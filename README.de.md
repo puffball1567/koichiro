@@ -1159,9 +1159,9 @@ JSON-Datei übergeben, die koichiro wie eine C-Datei analysiert:
 koichiro build/parser.koir.json
 ```
 
-Das Format ist experimentell (`schemaVersion` 0) und deckt Ownership ab: Allokation,
-Freigabe, Verwendung, Kopien, Moves, Rückgaben, Nullprüfungen, Verzweigungen, Schleifen und Sprünge sowie
-Aufrufe von Funktionen, über die nichts deklariert ist. Es trägt außerdem die
+Das Format ist experimentell (`schemaVersion` 0) und trägt, was jede Prüfung der Engine liest:
+Ownership und Kontrollfluss sowie die Fakten der Prüfungen von Grenzen, Sperren, Initialisierung,
+Tagged Unions und Referenzen, die eine Beschreibung nennt, wenn sie sie enthält. Es trägt außerdem die
 Aufrufe jeder Funktion, sodass eine beschriebene Einheit unter den `sources` eines
 `--safety`-Projekts stehen und zusammen mit dem C-Code geprüft werden kann, den sie aufruft. koichiro lehnt eine
 Beschreibung ab, die es nicht vollständig versteht, und das Frontend schreibt, was es nicht
@@ -1171,7 +1171,7 @@ Beschreibung ab, die es nicht vollständig versteht, und das Frontend schreibt, 
 ## Tests
 
 `tests/*.mc` treiben die Engine direkt an (17 Fälle), `tests/ir/*.koir.json` über das
-IR-Austauschformat (74 Fälle). `tests/c/*.c` und `tests/cpp/*.cpp` tragen
+IR-Austauschformat (96 Fälle). `tests/c/*.c` und `tests/cpp/*.cpp` tragen
 diese Szenarien plus die annotationsspezifischen Prüfungen in echtem C und C++ (409 Fälle); der
 Runner überführt jedes über libclang und prüft die erzeugten Diagnosen — **einschließlich ihrer
 Quellzeile** — gegen die `//EXPECT CODE`-Marker in jeder Datei (in der Zeile selbst oder

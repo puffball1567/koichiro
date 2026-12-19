@@ -1120,9 +1120,9 @@ koichiro analisa como um arquivo C:
 koichiro build/parser.koir.json
 ```
 
-O formato é experimental (`schemaVersion` 0) e cobre a posse: alocação, liberação, uso,
-cópias, movimentos, retornos, testes de nulo, ramos, laços e saltos, e chamadas a
-funções sobre as quais nada é declarado. Leva também as chamadas que cada função faz, pelo que
+O formato é experimental (`schemaVersion` 0) e leva o que cada verificação do motor lê: a posse e o
+fluxo de controle, e os fatos das verificações de limites, travas, inicialização, uniões
+etiquetadas e referências, que a descrição nomeia quando os contém. Leva também as chamadas que cada função faz, pelo que
 uma unidade descrita pode figurar entre os `sources` de um projeto `--safety` e ser verificada
 junto com o código C que chama. O koichiro recusa uma descrição que não entende por
 completo, e o front end escreve o que não conseguiu traduzir como uma operação `unsupported`,
@@ -1131,7 +1131,7 @@ que é reportada. Veja [docs/ir_interchange.md](docs/ir_interchange.md) (em ingl
 ## Testes
 
 `tests/*.mc` acionam o motor diretamente (17 casos), e `tests/ir/*.koir.json` o fazem pelo
-formato de intercâmbio de IR (74 casos). `tests/c/*.c` e `tests/cpp/*.cpp` carregam
+formato de intercâmbio de IR (96 casos). `tests/c/*.c` e `tests/cpp/*.cpp` carregam
 esses cenários mais as verificações específicas de anotações em C e C++ reais (409 casos); o
 runner rebaixa cada um via libclang e verifica os diagnósticos produzidos — **incluindo a sua
 linha de origem** — contra os marcadores `//EXPECT CODE` em cada arquivo (na própria linha, ou

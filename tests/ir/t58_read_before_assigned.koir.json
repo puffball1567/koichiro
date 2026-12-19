@@ -1,0 +1,40 @@
+{
+ "schemaVersion": 0,
+ "checks": {
+  "initialisation": true
+ },
+ "functions": [
+  {
+   "name": "f",
+   "line": 1,
+   "body": [
+    {
+     "op": "if",
+     "line": 2,
+     "then": [
+      {
+       "op": "assigned",
+       "line": 2,
+       "var": "x"
+      }
+     ]
+    },
+    {
+     "op": "read",
+     "line": 3,
+     "var": "x"
+    },
+    {
+     "op": "assigned",
+     "line": 4,
+     "var": "x"
+    },
+    {
+     "op": "read",
+     "line": 5,
+     "var": "x"
+    }
+   ]
+  }
+ ]
+}

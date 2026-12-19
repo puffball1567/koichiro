@@ -6124,7 +6124,7 @@ proc lowerSlotAlloc(ctx: var Ctx, lhs, rhs: CXCursor, line: int, outp: var seq[S
       if clang_getCursorKind(lhs) == ckArraySubscriptExpr: break
   let al = ctx.allocatedResource(rhs, owner, line)
   if not al.allocates: return
-  result = ("\x01slot:" & $startOffset(rhs), toks.join(""))
+  result = ("slot:" & $startOffset(rhs), toks.join(""))
   outp.add emit(ikAlloc, line, a = result.disp, b = al.res, aKey = result.key)
 
 proc lowerInitList(ctx: var Ctx, d, init: CXCursor, outp: var seq[Stmt]) =

@@ -1139,9 +1139,10 @@ fonctions sous forme de fichier JSON, que koichiro analyse comme un fichier C :
 koichiro build/parser.koir.json
 ```
 
-Le format est expérimental (`schemaVersion` 0) et couvre la possession : allocation,
-libération, utilisation, copies, déplacements, retours, tests de nullité, branches, boucles et sauts,
-ainsi que les appels à des fonctions dont rien n'est déclaré. Il porte aussi les
+Le format est expérimental (`schemaVersion` 0) et porte ce que lit chaque vérification du moteur :
+la possession et le flot de contrôle, ainsi que les faits des vérifications de bornes, de verrous,
+d'initialisation, d'unions étiquetées et de références, que la description nomme quand elle les
+contient. Il porte aussi les
 appels de chaque fonction : une unité décrite peut figurer parmi les `sources` d'un projet
 `--safety` et être vérifiée avec le code C qu'elle appelle. koichiro refuse une
 description qu'il ne comprend pas entièrement, et le front-end écrit ce qu'il n'a pas pu traduire
@@ -1151,7 +1152,7 @@ comme une opération `unsupported`, qui est signalée. Voir
 ## Tests
 
 `tests/*.mc` pilotent directement le moteur (17 cas), et `tests/ir/*.koir.json` le font via le
-format d'échange d'IR (74 cas). `tests/c/*.c` et `tests/cpp/*.cpp` portent
+format d'échange d'IR (96 cas). `tests/c/*.c` et `tests/cpp/*.cpp` portent
 ces scénarios plus les contrôles spécifiques aux annotations en C et C++ réels (409 cas) ; le
 lanceur abaisse chacun via libclang et vérifie les diagnostics produits — **y compris leur ligne
 source** — par rapport aux marqueurs `//EXPECT CODE` de chaque fichier (sur la ligne elle-même,

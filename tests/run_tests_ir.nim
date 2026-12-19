@@ -47,6 +47,20 @@ for path in names:
     echo "  expected: ", expected
     echo "  got:      ", got
 
+# every operation of the table is in the document, with every member it has
+let doc = readFile(dir.parentDir().parentDir() / "docs" / "ir_interchange.md").splitLines()
+for (op, members) in tableOperations():
+  inc ran
+  var row = ""
+  for line in doc:
+    if line.startsWith("| `" & op & "` |"): row = line
+  var missing: seq[string]
+  for m in members:
+    if "`" & m & "`" notin row: missing.add m
+  if row.len == 0 or missing.len > 0:
+    inc failed
+    echo "FAIL  docs/ir_interchange.md: the row of '", op, "' is missing, or lacks ", missing
+
 echo "---"
 echo ran - failed, "/", ran, " passed"
 if failed > 0: quit(1)

@@ -3245,11 +3245,11 @@ proc holdsSubject(fn: Func, ax: Axis): bool =
 proc countAxes(fn: Func, ran: set[Axis], described: bool,
                axes: var array[Axis, AxisCount], settled: var int) =
   ## Enter `fn` into the per-check counts, given the checks that ran on it. An interchange
-  ## description carries what the ownership check looks at and nothing of the other checks, so
-  ## a described function cannot be shown to hold nothing for them: it counts as not checked.
+  ## description says which checks it carries the facts of. For the others a described function
+  ## cannot be shown to hold nothing: it counts as not checked.
   var left = false
   for ax in Axis:
-    if described and ax != axOwnership:
+    if described and ax != axOwnership and ax notin ran:
       inc axes[ax].unchecked
       left = true
     elif not holdsSubject(fn, ax): inc axes[ax].nothing
@@ -4595,6 +4595,9 @@ proc analyzeFull*(prog: Program): tuple[diags: seq[Diag], cov: CoverageStats, un
   for adv in prog.advisories:
     a.diags.add Diag(line: adv.line, code: adv.code, msg: adv.msg, sev: sevAdvisory)
 
+  if prog.described:
+    # the contracts go by their names: the source described has no C comments to write them in
+    for d in a.diags.mitems: d.msg = d.msg.replace("@", "")
   a.diags.sort(proc (x, y: Diag): int =
     result = cmp(x.line, y.line)
     if result == 0: result = cmp(x.code, y.code))

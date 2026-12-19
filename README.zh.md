@@ -999,15 +999,15 @@ koichiro 像分析 C 文件一样分析它：
 koichiro build/parser.koir.json
 ```
 
-该格式是实验性的（`schemaVersion` 0），覆盖所有权：分配、释放、使用、复制、移动、返回、
-空值检查、分支、循环和跳转，以及对没有任何声明的函数的调用。它还携带每个函数所做的调用，因此被描述的单元可以列入 `--safety` 项目的
+该格式是实验性的（`schemaVersion` 0），承载引擎每项检查所读取的内容：所有权与控制流，以及边界、锁、
+初始化、带标签联合体和引用检查所需的事实（描述中会注明它包含哪些检查的事实）。它还携带每个函数所做的调用，因此被描述的单元可以列入 `--safety` 项目的
 `sources`，与它所调用的 C 代码一起检查。koichiro 会拒绝它不能完全理解的描述；前端把无法翻译的结构写成 `unsupported`
 操作，该操作会被报告。详见 [docs/ir_interchange.md](docs/ir_interchange.md)（英文）。
 
 ## 测试
 
 `tests/*.mc` 直接驱动引擎（17 个用例），`tests/ir/*.koir.json` 通过 IR 交换格式驱动引擎
-（74 个用例）。`tests/c/*.c` 与 `tests/cpp/*.cpp` 以真实
+（96 个用例）。`tests/c/*.c` 与 `tests/cpp/*.cpp` 以真实
 C 和 C++ 承载这些场景外加注解专属的检查（409 个用例）；运行器通过 libclang 下降每个
 文件，并将产生的诊断 —— **连同其源代码行号** —— 与各文件中的 `//EXPECT CODE` 标记进行
 核对（标记位于该行本身，或写作 `//EXPECT CODE@LINE`）。行号错误，或诊断缺失 / 多余，都会

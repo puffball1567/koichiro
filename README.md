@@ -1116,9 +1116,9 @@ file, which koichiro analyses like a C file:
 koichiro build/parser.koir.json
 ```
 
-The format is experimental (`schemaVersion` 0) and covers ownership: allocation, release,
-use, copies, moves, returns, null tests, branches, loops and jumps, and calls to functions about
-which nothing is declared. It also carries the calls each function makes,
+The format is experimental (`schemaVersion` 0) and carries what every check of the engine reads:
+ownership and control flow, and the facts of the bounds, lock, initialisation, tagged-union and
+reference checks, which a description names when it has them. It also carries the calls each function makes,
 so a described unit can stand among the `sources` of a `--safety` project and be checked
 together with the C code it calls into. koichiro refuses a description it does not
 fully understand, and the front end writes what it could not translate as an `unsupported`
@@ -1127,7 +1127,7 @@ operation, which is reported. See [docs/ir_interchange.md](docs/ir_interchange.m
 ## Tests
 
 `tests/*.mc` drive the engine directly (17 cases), and `tests/ir/*.koir.json` do so through
-the IR interchange format (74 cases). `tests/c/*.c` and `tests/cpp/*.cpp` carry
+the IR interchange format (96 cases). `tests/c/*.c` and `tests/cpp/*.cpp` carry
 those scenarios plus the annotation-specific checks in real C and C++ (409 cases); the runner
 lowers each through libclang and asserts the produced diagnostics — **including their source
 line** — against the `//EXPECT CODE` markers in each file (on the line itself, or

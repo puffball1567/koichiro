@@ -1,0 +1,25 @@
+{
+ "schemaVersion": 0,
+ "functions": [
+  {
+   "name": "f",
+   "line": 1,
+   "body": [
+    {
+     "op": "switch",
+     "line": 2,
+     "cases": [
+      []
+     ],
+     "facts": {
+      "switchKey": "t",
+      "caseValues": [
+       1,
+       2
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

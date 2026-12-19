@@ -1128,9 +1128,9 @@ koichiro analiza como un archivo C:
 koichiro build/parser.koir.json
 ```
 
-El formato es experimental (`schemaVersion` 0) y cubre la propiedad: asignación,
-liberación, uso, copias, movimientos, retornos, comprobaciones de nulo, ramas, bucles y saltos, y
-llamadas a funciones de las que nada se declara. También lleva las llamadas que
+El formato es experimental (`schemaVersion` 0) y lleva lo que lee cada comprobación del motor:
+la propiedad y el flujo de control, y los datos de las comprobaciones de límites, bloqueos,
+inicialización, uniones etiquetadas y referencias, que la descripción nombra cuando los contiene. También lleva las llamadas que
 hace cada función, de modo que una unidad descrita puede figurar entre los `sources` de un
 proyecto `--safety` y comprobarse junto con el código C al que llama. koichiro rechaza una descripción
 que no entiende por completo, y el front end escribe lo que no pudo traducir como una operación
@@ -1140,7 +1140,7 @@ inglés).
 ## Pruebas
 
 `tests/*.mc` accionan el motor directamente (17 casos), y `tests/ir/*.koir.json` lo hacen a
-través del formato de intercambio de IR (74 casos). `tests/c/*.c` y `tests/cpp/*.cpp` llevan
+través del formato de intercambio de IR (96 casos). `tests/c/*.c` y `tests/cpp/*.cpp` llevan
 esos escenarios más las comprobaciones específicas de anotaciones en C y C++ reales (409 casos); el
 runner baja cada uno vía libclang y verifica los diagnósticos producidos — **incluida su línea de
 origen** — frente a los marcadores `//EXPECT CODE` de cada archivo (en la propia línea, o

@@ -1,0 +1,18 @@
+{
+ "schemaVersion": 0,
+ "functions": [
+  {
+   "name": "f",
+   "line": 1,
+   "body": [
+    {
+     "op": "assigned",
+     "line": 2,
+     "var": {
+      "name": "x"
+     }
+    }
+   ]
+  }
+ ]
+}

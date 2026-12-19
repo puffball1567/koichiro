@@ -1,0 +1,33 @@
+{
+ "schemaVersion": 0,
+ "functions": [
+  {
+   "name": "f",
+   "line": 1,
+   "body": [
+    {
+     "op": "construct",
+     "line": 2,
+     "var": "a",
+     "class": "Owner"
+    },
+    {
+     "op": "moveInto",
+     "line": 3,
+     "src": "a",
+     "dst": "b"
+    },
+    {
+     "op": "use",
+     "line": 4,
+     "var": "b"
+    },
+    {
+     "op": "use",
+     "line": 5,
+     "var": "a"
+    }
+   ]
+  }
+ ]
+}

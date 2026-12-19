@@ -144,7 +144,9 @@ else:
 names.sort()
 
 var ran, failed = 0
-for path in names:
+let shard = getEnv("KOICHIRO_SHARD", "1/1").split('/')   # k/n: run the k-th of n parts
+for at, path in names:
+  if at mod parseInt(shard[1]) != parseInt(shard[0]) - 1: continue
   inc ran
   let src = readFile(path)
   let exp = expectations(src)

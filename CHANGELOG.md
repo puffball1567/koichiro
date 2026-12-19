@@ -10,11 +10,13 @@ and the JSON output may change in any minor version.
 
 ### Added
 
-- **More of ownership in the IR interchange format.** A description can now hold `switch`,
-  `break`, `continue`, `goto` and labels, a loop's own step, calls to functions about which
-  nothing is declared, stores, adoption, interior and stack pointers, null values and null tests
-  of several variables, calls that may throw, and results that must be used. 220 of the C/C++
-  tests draw the same findings when they go through the format; before, 53 did.
+- **The IR interchange format carries every check.** A description can now hold all the engine
+  reads: the rest of ownership (`switch`, jumps and labels, exceptions and their handlers,
+  non-local jumps, stores, members, arenas, reallocation, owners that release in a destructor,
+  reference counts) and the facts of the bounds, lock, initialisation, tagged-union and reference
+  checks, which run on a described function when the description names them under `checks`.
+  Every C/C++ test and demo goes through the format with the same findings and nothing lost;
+  before, 53 tests did.
 - `@set_once` on a struct member: written before the object is shared and only read afterwards.
   A write elsewhere in a `@threadsafe` scope is `SET_ONCE_WRITTEN`.
 - `@unshared(<parameter>)` on a function: no other thread can reach the object during the call.

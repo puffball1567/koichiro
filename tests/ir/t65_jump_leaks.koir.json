@@ -1,0 +1,32 @@
+{
+ "schemaVersion": 0,
+ "resources": [
+  {
+   "name": "t::r",
+   "free": [
+    "drop"
+   ]
+  }
+ ],
+ "functions": [
+  {
+   "name": "f",
+   "line": 1,
+   "body": [
+    {
+     "op": "alloc",
+     "line": 2,
+     "var": "p",
+     "resource": "t::r"
+    },
+    {
+     "op": "mayJump",
+     "line": 3,
+     "callee": "fatal",
+     "always": true,
+     "declared": true
+    }
+   ]
+  }
+ ]
+}
