@@ -552,6 +552,7 @@ required. Paths in `effects` are relative to the description.
 | `addressTaken` | optional | symbols of the functions it names other than by calling them |
 | `pointerStores` | optional | what it assigns to its own function-pointer parameters: `{ "target", "kind", "symbol"? }` |
 | `unsupported` | optional | `[{ "line", "reason" }]` — what in this function could not be turned into facts |
+| `order` | optional | what it does, step by step. See order of operations below |
 | `blockOf` | optional | for a block checked on its own: the symbol of the function it is part of |
 
 | member of a call | | |
@@ -567,10 +568,84 @@ A `kind` says what a function-pointer value is: `"function"` (a function named d
 `symbol` is that function), `"parameter"` (a function-pointer parameter of the enclosing
 function, passed on), `"null"`, or `"other"`.
 
-What a description cannot say yet: the order of operations inside a function. The checks that
-depend on it — protocols, states, borrows over a resource — report a described function as
-`unverified`. A project that pins the compilation of its sources (`compilation` in a contracts
-document) refuses a described unit, whose build koichiro cannot compare.
+**Order of operations.** The checks of protocols, states, borrows and memory follow what a
+function does step by step. `order` gives them that:
+
+```json
+"order": {
+  "parameters": [ { "symbol": "dev", "kind": "pointer", "permission": "writable", "alignment": 8, "bytes": 8 } ],
+  "body": { "kind": "scope", "line": 4, "children": [
+    { "kind": "call", "line": 5, "symbol": "c:@F@dev_start", "site": 1,
+      "void": true, "returnsInt": false, "returnsPointer": false,
+      "arguments": [ { "kind": "pointer", "symbol": "dev" } ],
+      "argumentValues": [ { "kind": "unknown" } ] } ] } }
+```
+
+A parameter's `kind` is `"int"`, `"scalar"` (another number), `"pointer"` or `"other"`, and its
+`permission` `"writable"`, `"readonly"` or `"unknown"`. `returnsInt` and `returnsPointer` on
+`order` say what the function returns. A `symbol` inside `order` names a variable of the function;
+on a `call` it is the symbol of the callee. Every node has a `kind`, and a statement a `line`.
+Members in brackets may be left out, and any other shape is refused. Without `order`, the checks
+that need it report the function as `unverified`.
+
+A statement is one of:
+
+| `kind` | members | meaning |
+|---|---|---|
+| `sequence` | `children` | statements one after the other |
+| `scope` | `children` | ... whose variables end with it |
+| `declare` | `symbol`, `pointer`, `storagePermission`, `storageAlignment`, `storageBytes`, `value` | a local variable. For a `pointer`, `value` is what it points to |
+| `call` | `symbol`, `site`, `void`, `returnsInt`, `returnsPointer`, `arguments`, `argumentValues`, [`pointerResultUsed`] | `site` tells the calls of the function apart; `void`, `returnsInt`, `returnsPointer` say what it returns; `argumentValues` are the arguments as values |
+| `memory` | `value`, `mode`, `optional`, `accessBytes`, `accessAlignment` | storage is read or written through `value`; `optional`: it may be storage no check follows |
+| `mmio` | `mode`, `address`, `width`, `operation`, `value` | a volatile access to a constant `address` |
+| `pointerStore` | `symbol`, `value` | the pointer variable `symbol` becomes `value` |
+| `pointerValue` | `value` | the value of a pointer is read |
+| `pointerFormation` | `value` | a pointer is computed, not used to access anything |
+| `pointerResult` | `value` | the pointer an expression yields, for `lastPointer` |
+| `pointerDifference` | `left`, `right` | two pointers are subtracted |
+| `pointerComparison` | `operator`, `left`, `right` | two pointers are compared |
+| `scalarStore` | `symbol`, `value`, [`initialization`] | the variable `symbol` becomes `value` |
+| `scalarResult` | `value` | the value an expression yields, for `lastCall` |
+| `if` | `condition`, `then`, `else`, [`conditionValue`] | `condition` is `"true"`, `"false"` or `"unknown"`; `conditionValue` says what it tests |
+| `while` | `condition`, `conditionReads`, `body`, [`conditionValue`], [`increment`] | `conditionReads` run before each test, `increment` after each iteration |
+| `doWhile` | `condition`, `conditionReads`, `body`, [`conditionValue`] | the test comes after `body` |
+| `return` | [`value`], [`pointerReturn`] | `value` is what is returned, `pointerReturn` where a returned pointer points |
+| `break` |  | leaves the innermost loop |
+| `continue` |  | goes on to its next iteration |
+| `unknown` | [`reason`] | what the front end could not translate. The check is `unverified` |
+
+A pointer (`arguments`, and `value`, `left`, `right` of the nodes about pointers) is one of:
+
+| `kind` | members | meaning |
+|---|---|---|
+| `address` | `symbol`, [`offsets`] | the address of a variable |
+| `pointer` | `symbol`, [`offsets`] | what a pointer variable points to |
+| `lastPointer` | [`offsets`] | what the last call or `pointerResult` yielded |
+| `null` |  | the null pointer |
+| `value` | [`constant`] | a value that is no pointer, with its `constant` if known |
+| `unknown` |  | what the front end could not translate. The check is `unverified` |
+
+A value (`conditionValue`, `argumentValues`, and what is stored or returned) is one of:
+
+| `kind` | members | meaning |
+|---|---|---|
+| `constant` | `value` | `"zero"` or `"nonzero"` |
+| `variable` | `symbol` | the value of a variable |
+| `pointerTruth` | `value` | whether the pointer is not null |
+| `lastCall` |  | what the last call or `scalarResult` yielded |
+| `choice` | `condition`, `then`, `else` | `condition ? then : else` |
+| `not` | `value` | negation |
+| `==` | `left`, `right` | comparison or logic on two values |
+| `!=` | `left`, `right` | comparison or logic on two values |
+| `&&` | `left`, `right` | comparison or logic on two values |
+| `\|\|` | `left`, `right` | comparison or logic on two values |
+| `unknown` |  | what the front end could not translate. The check is `unverified` |
+
+`offsets` are the steps, in bytes, taken from there one after the other; `null` is a step of
+unknown size.
+
+A project that pins the compilation of its sources (`compilation` in a contracts document)
+refuses a described unit, whose build koichiro cannot compare.
 
 ## Checking the format against the engine
 
@@ -583,7 +658,3 @@ C/C++ test and demo has to be expressible.
 parsed with them, they are written as `effects`, read back and compared. All of them come back
 as they went out. `tests/run_tests_safety_descriptions.py` runs `--safety` on a project with a
 C source and a described unit that calls into it.
-
-## What version 0 does not have
-
-The order of operations the protocol checks of `--safety` read.

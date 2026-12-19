@@ -1,7 +1,7 @@
 ## Ordered, deliberately explicit C subset for configured protocol checks.
 ## No third-party implementation or device specification is embedded here.
 import std/[json, os, strutils]
-import clang, cfront_core
+import clang, cfront_core, protocol_tree
 
 proc protocolSymbol*(c: CXCursor): string =
   result = usr(c)
@@ -1113,7 +1113,10 @@ proc collectProtocolFacts*(tu: CXTranslationUnit, decl: CXCursor): JsonNode =
       result["parameterPermissions"].add %storagePermission(clang_getCursorType(child))
       result["parameterAlignments"].add %max(0.clonglong, clang_Type_getAlignOf(clang_getCursorType(child)))
       result["parameterBytes"].add %max(0.clonglong, clang_Type_getSizeOf(clang_getCursorType(child)))
-      result["parameterKinds"].add %clang_getCanonicalType(clang_getCursorType(child)).kind
+      let kind = clang_getCanonicalType(clang_getCursorType(child)).kind
+      result["parameterKinds"].add %(if kind == 17: "int"
+                                     elif kind in 3.cint..20.cint or kind == tyEnum: "scalar"
+                                     elif kind == tyPointer: "pointer" else: "other")
       # Parameter bounds/attributes can execute before the compound body.
       for part in collectChildren(child):
         if clang_getCursorKind(part) != ckTypeRef: unsupportedEntry = true
@@ -1123,3 +1126,4 @@ proc collectProtocolFacts*(tu: CXTranslationUnit, decl: CXCursor): JsonNode =
   if unsupportedEntry:
     result["body"] = %*{"kind": "unknown", "line": startLine(decl),
       "reason": "parameter bounds or attributes require protocol entry modeling"}
+  result = reducedTree(result)

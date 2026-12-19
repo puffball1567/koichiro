@@ -14,7 +14,7 @@
 ## reports.
 
 import std/[json, os, tables, sets, strutils, algorithm, sequtils]
-import ir
+import ir, protocol_tree
 
 type IrFormatError* = object of CatchableError
 
@@ -395,13 +395,16 @@ proc parseEffects(n: JsonNode, where, baseDir: string): EffectUnit =
     var w = where & ": functions[" & $i & "]"
     members(f, w, ["symbol", "name", "file", "first", "last"],
             ["nameLine", "external", "blockOf", "params", "calls", "unsupported",
-             "addressTaken", "pointerStores"])
+             "addressTaken", "pointerStores", "order"])
     var fn = EffectFunction(symbol: str(f, "symbol", w), name: str(f, "name", w),
                             file: located(str(f, "file", w)), first: count(f, "first", w),
                             last: count(f, "last", w), external: flag(f, "external", w),
                             protocolOwner: text(f, "blockOf", w))
     w = where & ": function '" & fn.name & "'"
     if fn.last < fn.first: fail(w, "'last' is before 'first'")
+    if "order" in f:
+      try: fn.protocol = readTree(f["order"], w & ": order")
+      except TreeError as e: raise newException(IrFormatError, e.msg)
     if "nameLine" in f: fn.nameLine = count(f, "nameLine", w)
     fn.addressTaken = names(f, "addressTaken", w)
     for j, e in list(f, "params", w):
@@ -434,8 +437,7 @@ proc parseEffects(n: JsonNode, where, baseDir: string): EffectUnit =
     result.functions.add fn
 
 proc effectsNode*(u: EffectUnit): JsonNode =
-  ## The effect facts of a unit as the `effects` member of a description. The ordered protocol
-  ## tree of a function is not part of schemaVersion 0 and is not written.
+  ## The effect facts of a unit as the `effects` member of a description.
   proc kindWord(c: char): string =
     for (k, w) in fnValueKinds:
       if k == c: return w
@@ -462,6 +464,7 @@ proc effectsNode*(u: EffectUnit): JsonNode =
     let f = %*{"symbol": fn.symbol, "name": fn.name, "file": fn.file, "first": fn.first,
                "last": fn.last, "nameLine": fn.nameLine}
     if fn.external: f["external"] = %true
+    if not fn.protocol.isNil: f["order"] = treeNode(fn.protocol)
     f.put("blockOf", fn.protocolOwner)
     if fn.addressTaken.len > 0: f["addressTaken"] = %fn.addressTaken
     if fn.params.len > 0:

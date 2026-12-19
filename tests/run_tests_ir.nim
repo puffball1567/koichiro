@@ -9,7 +9,7 @@
 ## …): the reader of the finding wrote no such comment.
 
 import std/[os, strutils, algorithm]
-import "../src/ir_json", "../src/analyze"
+import "../src/ir_json", "../src/analyze", "../src/protocol_tree"
 
 let dir = currentSourcePath().parentDir() / "ir"
 var names: seq[string]
@@ -60,6 +60,19 @@ for (op, members) in tableOperations():
   if row.len == 0 or missing.len > 0:
     inc failed
     echo "FAIL  docs/ir_interchange.md: the row of '", op, "' is missing, or lacks ", missing
+
+for (table, kind, members) in treeShapes():        # the nodes of `order` likewise
+  inc ran
+  var documented = false
+  for line in doc:
+    if line.startsWith("| `" & kind.replace("|", "\\|") & "` |"):
+      var all = true
+      for m in members:
+        if "`" & m & "`" notin line: all = false
+      if all: documented = true
+  if not documented:
+    inc failed
+    echo "FAIL  docs/ir_interchange.md: the ", table, " '", kind, "' is missing, or lacks a member"
 
 echo "---"
 echo ran - failed, "/", ran, " passed"

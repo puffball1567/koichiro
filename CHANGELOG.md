@@ -17,6 +17,9 @@ and the JSON output may change in any minor version.
   checks, which run on a described function when the description names them under `checks`.
   Every C/C++ test and demo goes through the format with the same findings and nothing lost;
   before, 53 tests did.
+- **The order of operations in described units.** A function of a description can carry what it does
+  step by step (`order`), so the protocol, state, borrow and memory checks of `--safety` follow it
+  into the C functions it calls and back. A tree of any other shape is refused.
 - `@set_once` on a struct member: written before the object is shared and only read afterwards.
   A write elsewhere in a `@threadsafe` scope is `SET_ONCE_WRITTEN`.
 - `@unshared(<parameter>)` on a function: no other thread can reach the object during the call.
