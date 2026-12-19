@@ -9,7 +9,7 @@
 import std/[os, strutils, algorithm, json]
 import "../src/frontend_c", "../src/analyze", "../src/cfront_core", "../src/ir_json"
 
-const minimum = 40   # 53 with libclang 14; the count may differ a little between versions
+const minimum = 200  # 220 with libclang 14; the count may differ a little between versions
 
 proc extraArgs(src: string): seq[string] =
   for line in src.splitLines():

@@ -316,6 +316,63 @@ export const FINDINGS: Record<string, FindingEntry[]> =
         "code": "// @threadsafe\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\ntypedef struct { pthread_mutex_t lock; int data; } counter;\n\n// @guarded_by(c->data: c->lock)\nint CWE362_Race_Condition__guarded_field_01_fixed(counter *c)\n{\n    pthread_mutex_lock(&c->lock);\n    int v = c->data;                     /* FIXED: read while holding the lock */\n    pthread_mutex_unlock(&c->lock);\n    return v;\n}\n",
         "why": "the guarded field is read while the lock is provably HELD, so there is no data race. GREEN."
       }
+    },
+    {
+      "id": "CWE362_Undeclared_Shared_Field__beside_lock_03",
+      "cwe": "CWE-362",
+      "class": [
+        "UNDECLARED_SHARED_FIELD",
+        "UNGUARDED_ACCESS"
+      ],
+      "axis": "concurrency",
+      "intent": "declare which lock protects a shared field",
+      "title": "A field beside a lock with nothing declared about it",
+      "contracts": [
+        "@threadsafe",
+        "@guarded_by"
+      ],
+      "provenance": null,
+      "A": {
+        "code": "// @threadsafe file\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\ntypedef struct { pthread_mutex_t lock; int data; } counter;\nvoid CWE362_Undeclared_Shared_Field__beside_lock_03_bad(counter *c)\n{\n    /* POTENTIAL FLAW: read-modify-write with no lock held */\n    c->data++;\n}\n",
+        "why": "`data` sits beside a lock and nothing says whether the lock protects it. koichiro does not guess: UNDECLARED_SHARED_FIELD. Progression: undeclared -> declared, still racing -> locked."
+      },
+      "B": {
+        "code": "// @threadsafe file\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\ntypedef struct {\n    pthread_mutex_t lock;\n    // @guarded_by(lock)\n    int data;\n} counter;\nvoid CWE362_Undeclared_Shared_Field__beside_lock_03_bad(counter *c)\n{\n    /* POTENTIAL FLAW: read-modify-write with no lock held */\n    c->data++;\n}\n",
+        "why": "the field is declared honestly, and the access still holds no lock: the finding becomes the race itself, UNGUARDED_ACCESS."
+      },
+      "C": {
+        "code": "// @threadsafe file\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\ntypedef struct {\n    pthread_mutex_t lock;\n    // @guarded_by(lock)\n    int data;\n} counter;\nvoid CWE362_Undeclared_Shared_Field__beside_lock_03_good(counter *c)\n{\n    pthread_mutex_lock(&c->lock);\n    c->data++;\n    pthread_mutex_unlock(&c->lock);\n}\n",
+        "why": "declared, and the lock is held across the access. GREEN."
+      }
+    },
+    {
+      "id": "CWE362_Undeclared_Shared_Data__lock_elsewhere_05",
+      "cwe": "CWE-362",
+      "class": [
+        "UNDECLARED_SHARED_DATA",
+        "UNGUARDED_ACCESS"
+      ],
+      "axis": "concurrency",
+      "intent": "declare which lock protects data whose struct holds none",
+      "title": "Data protected by a lock kept elsewhere, used once without it",
+      "contracts": [
+        "@threadsafe",
+        "@lock_start",
+        "@lock_end"
+      ],
+      "provenance": null,
+      "A": {
+        "code": "// @threadsafe file\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\npthread_mutex_t table_lock;\nstruct entry { int refs; };\nvoid entry_get(struct entry *e)\n{\n    pthread_mutex_lock(&table_lock);\n    e->refs++;\n    pthread_mutex_unlock(&table_lock);\n}\nvoid CWE362_Undeclared_Shared_Data__lock_elsewhere_05_bad(struct entry *e)\n{\n    /* POTENTIAL FLAW: the same counter, with no lock held */\n    e->refs--;\n}\n",
+        "why": "struct entry holds no lock and nothing says how it is protected. koichiro asks: UNDECLARED_SHARED_DATA. Progression: undeclared -> declared by a lock section, one access left outside the lock -> every access under it."
+      },
+      "B": {
+        "code": "// @threadsafe file\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\npthread_mutex_t table_lock;\nstruct entry { int refs; };\nvoid entry_get(struct entry *e)\n{\n    // @lock_start(table_lock)\n    pthread_mutex_lock(&table_lock);\n    e->refs++;\n    pthread_mutex_unlock(&table_lock);\n    // @lock_end(table_lock)\n}\nvoid CWE362_Undeclared_Shared_Data__lock_elsewhere_05_bad(struct entry *e)\n{\n    /* POTENTIAL FLAW: the same counter, with no lock held */\n    e->refs--;\n}\n",
+        "why": "the section declares that table_lock protects what it uses. The access that does not take the lock is now the race itself: UNGUARDED_ACCESS."
+      },
+      "C": {
+        "code": "// @threadsafe file\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\npthread_mutex_t table_lock;\nstruct entry { int refs; };\nvoid entry_get(struct entry *e)\n{\n    // @lock_start(table_lock)\n    pthread_mutex_lock(&table_lock);\n    e->refs++;\n    pthread_mutex_unlock(&table_lock);\n    // @lock_end(table_lock)\n}\nvoid CWE362_Undeclared_Shared_Data__lock_elsewhere_05_good(struct entry *e)\n{\n    pthread_mutex_lock(&table_lock);\n    e->refs--;\n    pthread_mutex_unlock(&table_lock);\n}\n",
+        "why": "every access holds the lock the section declares. GREEN."
+      }
     }
   ],
   "LEAK": [
@@ -1294,15 +1351,15 @@ export const FINDINGS: Record<string, FindingEntry[]> =
       ],
       "provenance": null,
       "A": {
-        "code": "// @threadsafe\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\ntypedef struct { pthread_mutex_t lock; int data; } counter;\nint CWE667_Lock_Leaked__error_path_02_bad(counter *c) {\n    pthread_mutex_lock(&c->lock);\n    return c->data;   /* POTENTIAL FLAW: returns holding the lock */\n}\n",
+        "code": "// @threadsafe\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\ntypedef struct {\n    pthread_mutex_t lock;\n    // @guarded_by(lock)\n    int data;\n} counter;\nint CWE667_Lock_Leaked__error_path_02_bad(counter *c) {\n    pthread_mutex_lock(&c->lock);\n    return c->data;   /* POTENTIAL FLAW: returns holding the lock */\n}\n",
         "why": "adopted; a lock is acquired but the function returns still HOLDING it (the canonical error-path deadlock-on-next-acquire). koichiro flags LOCK_LEAKED. Progression: never-released -> released-on-one-path -> released-on-all. This header is kept long enough for file-level binding."
       },
       "B": {
-        "code": "// @threadsafe\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\ntypedef struct { pthread_mutex_t lock; int data; } counter;\nint CWE667_Lock_Leaked__error_path_02_bad(counter *c, int err) {\n    pthread_mutex_lock(&c->lock);\n    if (err) return -1;   /* POTENTIAL FLAW: early return still holds the lock */\n    int v = c->data;\n    pthread_mutex_unlock(&c->lock);\n    return v;\n}\n",
+        "code": "// @threadsafe\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\ntypedef struct {\n    pthread_mutex_t lock;\n    // @guarded_by(lock)\n    int data;\n} counter;\nint CWE667_Lock_Leaked__error_path_02_bad(counter *c, int err) {\n    pthread_mutex_lock(&c->lock);\n    if (err) return -1;   /* POTENTIAL FLAW: early return still holds the lock */\n    int v = c->data;\n    pthread_mutex_unlock(&c->lock);\n    return v;\n}\n",
         "why": "a half-fix: the lock is released on the normal path, but an early error return still leaves it HELD. A lock leaks if held on SOME path, so it is STILL LOCK_LEAKED. Header kept long enough for file-level @threadsafe binding. padding line seven."
       },
       "C": {
-        "code": "// @threadsafe\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\ntypedef struct { pthread_mutex_t lock; int data; } counter;\nint CWE667_Lock_Leaked__error_path_02_fixed(counter *c, int err) {\n    pthread_mutex_lock(&c->lock);\n    if (err) { pthread_mutex_unlock(&c->lock); return -1; }\n    int v = c->data;\n    pthread_mutex_unlock(&c->lock);\n    return v;\n}\n",
+        "code": "// @threadsafe\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\ntypedef struct {\n    pthread_mutex_t lock;\n    // @guarded_by(lock)\n    int data;\n} counter;\nint CWE667_Lock_Leaked__error_path_02_fixed(counter *c, int err) {\n    pthread_mutex_lock(&c->lock);\n    if (err) { pthread_mutex_unlock(&c->lock); return -1; }\n    int v = c->data;\n    pthread_mutex_unlock(&c->lock);\n    return v;\n}\n",
         "why": "the lock is released on EVERY exit, including the early error path. GREEN. Header kept long enough for file-level @threadsafe binding. padding six. padding seven."
       }
     }
@@ -1322,15 +1379,15 @@ export const FINDINGS: Record<string, FindingEntry[]> =
       ],
       "provenance": null,
       "A": {
-        "code": "// @threadsafe\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\ntypedef struct { pthread_mutex_t lock; int data; } counter;\nvoid CWE667_Unlock_Without_Lock__double_unlock_03_bad(counter *c) {\n    pthread_mutex_unlock(&c->lock);   /* POTENTIAL FLAW: nothing is held */\n}\n",
+        "code": "// @threadsafe\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\ntypedef struct {\n    pthread_mutex_t lock;\n    // @guarded_by(lock)\n    int data;\n} counter;\nvoid CWE667_Unlock_Without_Lock__double_unlock_03_bad(counter *c) {\n    pthread_mutex_unlock(&c->lock);   /* POTENTIAL FLAW: nothing is held */\n}\n",
         "why": "adopted; a lock is released with nothing held on the path — a double-unlock / UB. koichiro flags UNLOCK_WITHOUT_LOCK. Progression: unlock-unheld -> double-unlock -> balanced. Header kept long enough for file-level binding. padding seven."
       },
       "B": {
-        "code": "// @threadsafe\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\ntypedef struct { pthread_mutex_t lock; int data; } counter;\nvoid CWE667_Unlock_Without_Lock__double_unlock_03_bad(counter *c) {\n    pthread_mutex_lock(&c->lock);\n    pthread_mutex_unlock(&c->lock);\n    pthread_mutex_unlock(&c->lock);   /* POTENTIAL FLAW: second unlock, nothing held */\n}\n",
+        "code": "// @threadsafe\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\ntypedef struct {\n    pthread_mutex_t lock;\n    // @guarded_by(lock)\n    int data;\n} counter;\nvoid CWE667_Unlock_Without_Lock__double_unlock_03_bad(counter *c) {\n    pthread_mutex_lock(&c->lock);\n    pthread_mutex_unlock(&c->lock);\n    pthread_mutex_unlock(&c->lock);   /* POTENTIAL FLAW: second unlock, nothing held */\n}\n",
         "why": "a half-fix: the lock IS taken and released, but then released AGAIN — the second unlock has nothing held. STILL UNLOCK_WITHOUT_LOCK. Header kept long enough for file-level binding. padding line seven."
       },
       "C": {
-        "code": "// @threadsafe\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\ntypedef struct { pthread_mutex_t lock; int data; } counter;\nvoid CWE667_Unlock_Without_Lock__double_unlock_03_fixed(counter *c) {\n    pthread_mutex_lock(&c->lock);\n    c->data++;\n    pthread_mutex_unlock(&c->lock);\n}\n",
+        "code": "// @threadsafe\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\ntypedef struct {\n    pthread_mutex_t lock;\n    // @guarded_by(lock)\n    int data;\n} counter;\nvoid CWE667_Unlock_Without_Lock__double_unlock_03_fixed(counter *c) {\n    pthread_mutex_lock(&c->lock);\n    c->data++;\n    pthread_mutex_unlock(&c->lock);\n}\n",
         "why": "a single balanced acquire / release; every unlock matches a held lock. GREEN. Header kept long enough for file-level binding. padding six. padding seven."
       }
     }
@@ -1380,15 +1437,15 @@ export const FINDINGS: Record<string, FindingEntry[]> =
       ],
       "provenance": null,
       "A": {
-        "code": "// @threadsafe\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\ntypedef struct account { pthread_mutex_t lock;   // @lock_class(account_lock)\n                         int balance; } account;\nvoid CWE833_Same_Class_No_Order__two_accounts_03_bad(account *a, account *b, int amt) {\n    pthread_mutex_lock(&a->lock);\n    pthread_mutex_lock(&b->lock);   /* POTENTIAL FLAW: two same-class instances, no order */\n    a->balance -= amt; b->balance += amt;\n    pthread_mutex_unlock(&b->lock);\n    pthread_mutex_unlock(&a->lock);\n}\n",
+        "code": "// @threadsafe\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\ntypedef struct account { pthread_mutex_t lock;   // @lock_class(account_lock)\n                         // @guarded_by(lock)\n                         int balance; } account;\nvoid CWE833_Same_Class_No_Order__two_accounts_03_bad(account *a, account *b, int amt) {\n    pthread_mutex_lock(&a->lock);\n    pthread_mutex_lock(&b->lock);   /* POTENTIAL FLAW: two same-class instances, no order */\n    a->balance -= amt; b->balance += amt;\n    pthread_mutex_unlock(&b->lock);\n    pthread_mutex_unlock(&a->lock);\n}\n",
         "why": "two DISTINCT instances of one @lock_class are held at once with NO canonical order — the classic AB-BA deadlock (thread 1 transfer(x,y), thread 2 transfer(y,x)). koichiro flags SAME_CLASS_NO_ORDER. Progression: no-order -> wrong-order -> canonical address order. Long header for file-level binding."
       },
       "B": {
-        "code": "// @threadsafe\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\ntypedef struct account { pthread_mutex_t lock;   // @lock_class(account_lock)\n                         int balance; } account;\nvoid CWE833_Same_Class_No_Order__two_accounts_03_bad(account *a, account *b, int amt) {\n    if (a < b) { pthread_mutex_lock(&b->lock); pthread_mutex_lock(&a->lock); }\n    else       { pthread_mutex_lock(&a->lock); pthread_mutex_lock(&b->lock); }\n    pthread_mutex_unlock(&a->lock);\n    pthread_mutex_unlock(&b->lock);\n}\n",
+        "code": "// @threadsafe\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\ntypedef struct account { pthread_mutex_t lock;   // @lock_class(account_lock)\n                         // @guarded_by(lock)\n                         int balance; } account;\nvoid CWE833_Same_Class_No_Order__two_accounts_03_bad(account *a, account *b, int amt) {\n    if (a < b) { pthread_mutex_lock(&b->lock); pthread_mutex_lock(&a->lock); }\n    else       { pthread_mutex_lock(&a->lock); pthread_mutex_lock(&b->lock); }\n    pthread_mutex_unlock(&a->lock);\n    pthread_mutex_unlock(&b->lock);\n}\n",
         "why": "a half-fix: an ordering guard is present but BACKWARDS (in the a<b branch it locks the HIGHER-addressed b first), defeating the discipline. koichiro checks the DIRECTION, so it is STILL SAME_CLASS_NO_ORDER. Long header for file-level binding. padding line seven."
       },
       "C": {
-        "code": "// @threadsafe\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\ntypedef struct account { pthread_mutex_t lock;   // @lock_class(account_lock)\n                         int balance; } account;\nvoid CWE833_Same_Class_No_Order__two_accounts_03_fixed(account *a, account *b, int amt) {\n    if (a < b) { pthread_mutex_lock(&a->lock); pthread_mutex_lock(&b->lock); }\n    else       { pthread_mutex_lock(&b->lock); pthread_mutex_lock(&a->lock); }\n    a->balance -= amt; b->balance += amt;\n    pthread_mutex_unlock(&a->lock);\n    pthread_mutex_unlock(&b->lock);\n}\n",
+        "code": "// @threadsafe\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\ntypedef struct account { pthread_mutex_t lock;   // @lock_class(account_lock)\n                         // @guarded_by(lock)\n                         int balance; } account;\nvoid CWE833_Same_Class_No_Order__two_accounts_03_fixed(account *a, account *b, int amt) {\n    if (a < b) { pthread_mutex_lock(&a->lock); pthread_mutex_lock(&b->lock); }\n    else       { pthread_mutex_lock(&b->lock); pthread_mutex_lock(&a->lock); }\n    a->balance -= amt; b->balance += amt;\n    pthread_mutex_unlock(&a->lock);\n    pthread_mutex_unlock(&b->lock);\n}\n",
         "why": "a canonical ADDRESS order: the lower-addressed instance is locked first on BOTH branches, so no thread pair can acquire them in opposite orders. GREEN. Long header for file-level binding. padding seven."
       }
     }
@@ -1446,7 +1503,7 @@ export const FINDINGS: Record<string, FindingEntry[]> =
         "why": "a half-fix: the indirect call is now conditional, but the c-path still calls an undeclared-target pointer under the lock. STILL UNDECLARED_INDIRECT_CALL. Long header for file-level binding. padding line seven."
       },
       "C": {
-        "code": "// @threadsafe\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\nstatic pthread_mutex_t g;\nvoid safe_cb(void) { }\n// @calls(safe_cb)\nstatic void (*hook)(void);\nvoid CWE667_Undeclared_Indirect_Call__under_lock_01_fixed(void) {\n    pthread_mutex_lock(&g);\n    hook();   /* declared target safe_cb takes no lock -> no deadlock */\n    pthread_mutex_unlock(&g);\n}\n",
+        "code": "// @threadsafe\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\nstatic pthread_mutex_t g;\nvoid safe_cb(void) { }\n// @calls(safe_cb)\nstatic void (*hook)(void);   // @confined\nvoid CWE667_Undeclared_Indirect_Call__under_lock_01_fixed(void) {\n    pthread_mutex_lock(&g);\n    hook();   /* declared target safe_cb takes no lock -> no deadlock */\n    pthread_mutex_unlock(&g);\n}\n",
         "why": "the callable target is DECLARED with @calls; koichiro resolves it and verifies its lock behaviour (safe_cb takes no lock), so the indirect call under the lock is safe. GREEN. Long header for file-level binding. padding seven."
       }
     }
@@ -1467,15 +1524,15 @@ export const FINDINGS: Record<string, FindingEntry[]> =
       ],
       "provenance": null,
       "A": {
-        "code": "// @threadsafe\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\nstatic pthread_mutex_t g;\nvoid safe_cb(void) { }\nvoid other_fn(void) { }\n// @calls(safe_cb)\nstatic void (*hook)(void);\nvoid CWE667_Undeclared_Fn_Target__wrong_assignment_01_bad(void) {\n    hook = other_fn;   /* POTENTIAL FLAW: other_fn is not in @calls(safe_cb) */\n}\n",
+        "code": "// @threadsafe\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\nstatic pthread_mutex_t g;\nvoid safe_cb(void) { }\nvoid other_fn(void) { }\n// @calls(safe_cb)\nstatic void (*hook)(void);   // @confined\nvoid CWE667_Undeclared_Fn_Target__wrong_assignment_01_bad(void) {\n    hook = other_fn;   /* POTENTIAL FLAW: other_fn is not in @calls(safe_cb) */\n}\n",
         "why": "a function-pointer slot declared @calls(safe_cb) is ASSIGNED a function NOT in its declared target set (other_fn) — an annotation-vs-implementation mismatch koichiro refuses: UNDECLARED_FN_TARGET. Progression: wrong-target -> branch-wrong -> only-declared. Long header for file-level binding."
       },
       "B": {
-        "code": "// @threadsafe\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\nstatic pthread_mutex_t g;\nvoid safe_cb(void) { }\nvoid other_fn(void) { }\n// @calls(safe_cb)\nstatic void (*hook)(void);\nvoid CWE667_Undeclared_Fn_Target__wrong_assignment_01_bad(int c) {\n    if (c) hook = safe_cb;\n    else   hook = other_fn;   /* POTENTIAL FLAW: undeclared target on the else path */\n}\n",
+        "code": "// @threadsafe\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\nstatic pthread_mutex_t g;\nvoid safe_cb(void) { }\nvoid other_fn(void) { }\n// @calls(safe_cb)\nstatic void (*hook)(void);   // @confined\nvoid CWE667_Undeclared_Fn_Target__wrong_assignment_01_bad(int c) {\n    if (c) hook = safe_cb;\n    else   hook = other_fn;   /* POTENTIAL FLAW: undeclared target on the else path */\n}\n",
         "why": "a half-fix: the slot is assigned the declared target on one branch but the UNDECLARED other_fn on the other. STILL UNDECLARED_FN_TARGET on that path. Long header for file-level binding. padding line seven."
       },
       "C": {
-        "code": "// @threadsafe\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\nstatic pthread_mutex_t g;\nvoid safe_cb(void) { }\nvoid other_fn(void) { }\n// @calls(safe_cb)\nstatic void (*hook)(void);\nvoid CWE667_Undeclared_Fn_Target__wrong_assignment_01_fixed(void) {\n    hook = safe_cb;   /* declared target */\n}\n",
+        "code": "// @threadsafe\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\nstatic pthread_mutex_t g;\nvoid safe_cb(void) { }\nvoid other_fn(void) { }\n// @calls(safe_cb)\nstatic void (*hook)(void);   // @confined\nvoid CWE667_Undeclared_Fn_Target__wrong_assignment_01_fixed(void) {\n    hook = safe_cb;   /* declared target */\n}\n",
         "why": "the slot is only ever assigned a DECLARED target (safe_cb), matching @calls. GREEN. Long header for file-level binding. padding six. padding seven."
       }
     }
@@ -2267,6 +2324,155 @@ export const FINDINGS: Record<string, FindingEntry[]> =
       "C": {
         "code": "// @refcounted Buf { count: refs, retain: buf_retain, release: buf_release }\nstruct Buf { int refs; int len; };\n\n// @owns\nstruct Buf *buf_new(int len);\n// @borrows(b)\nvoid buf_retain(struct Buf *b);\n// @frees(b)\nvoid buf_release(struct Buf *b);\n\n// @borrows(b)\nvoid log_buf(struct Buf *b);\n// @borrows(b)\nvoid audit_buf(struct Buf *b);\n\nvoid CWE911_Improper_Update_of_Reference_Count__undeclared_callee_04_fixed(struct Buf *b)\n{\n    log_buf(b);       /* FIXED: declared, so the call is checked against the declaration */\n    audit_buf(b);\n}\n",
         "why": "both callees declare that they only use the object during the call. GREEN."
+      }
+    }
+  ],
+  "UNDECLARED_SHARED_FIELD": [
+    {
+      "id": "CWE362_Undeclared_Shared_Field__beside_lock_03",
+      "cwe": "CWE-362",
+      "class": [
+        "UNDECLARED_SHARED_FIELD",
+        "UNGUARDED_ACCESS"
+      ],
+      "axis": "concurrency",
+      "intent": "declare which lock protects a shared field",
+      "title": "A field beside a lock with nothing declared about it",
+      "contracts": [
+        "@threadsafe",
+        "@guarded_by"
+      ],
+      "provenance": null,
+      "A": {
+        "code": "// @threadsafe file\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\ntypedef struct { pthread_mutex_t lock; int data; } counter;\nvoid CWE362_Undeclared_Shared_Field__beside_lock_03_bad(counter *c)\n{\n    /* POTENTIAL FLAW: read-modify-write with no lock held */\n    c->data++;\n}\n",
+        "why": "`data` sits beside a lock and nothing says whether the lock protects it. koichiro does not guess: UNDECLARED_SHARED_FIELD. Progression: undeclared -> declared, still racing -> locked."
+      },
+      "B": {
+        "code": "// @threadsafe file\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\ntypedef struct {\n    pthread_mutex_t lock;\n    // @guarded_by(lock)\n    int data;\n} counter;\nvoid CWE362_Undeclared_Shared_Field__beside_lock_03_bad(counter *c)\n{\n    /* POTENTIAL FLAW: read-modify-write with no lock held */\n    c->data++;\n}\n",
+        "why": "the field is declared honestly, and the access still holds no lock: the finding becomes the race itself, UNGUARDED_ACCESS."
+      },
+      "C": {
+        "code": "// @threadsafe file\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\ntypedef struct {\n    pthread_mutex_t lock;\n    // @guarded_by(lock)\n    int data;\n} counter;\nvoid CWE362_Undeclared_Shared_Field__beside_lock_03_good(counter *c)\n{\n    pthread_mutex_lock(&c->lock);\n    c->data++;\n    pthread_mutex_unlock(&c->lock);\n}\n",
+        "why": "declared, and the lock is held across the access. GREEN."
+      }
+    }
+  ],
+  "SET_ONCE_WRITTEN": [
+    {
+      "id": "CWE362_Set_Once_Written__after_sharing_04",
+      "cwe": "CWE-362",
+      "class": [
+        "SET_ONCE_WRITTEN"
+      ],
+      "axis": "concurrency",
+      "intent": "write a field once before sharing the object, then read it without a lock",
+      "title": "A @set_once field written where the object may be shared",
+      "contracts": [
+        "@threadsafe",
+        "@set_once",
+        "@unshared"
+      ],
+      "provenance": null,
+      "A": {
+        "code": "// @threadsafe file\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\ntypedef struct { pthread_mutex_t lock; int id; } conn;\nvoid CWE362_Set_Once_Written__after_sharing_04_bad(conn *c, int id)\n{\n    /* POTENTIAL FLAW: other threads may already be reading id */\n    c->id = id;\n}\n",
+        "why": "`id` sits beside a lock with nothing declared: UNDECLARED_SHARED_FIELD. Progression: undeclared -> declared `@set_once` but written late -> written before the object is shared."
+      },
+      "B": {
+        "code": "// @threadsafe file\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\ntypedef struct {\n    pthread_mutex_t lock;\n    // @set_once\n    int id;\n} conn;\nvoid CWE362_Set_Once_Written__after_sharing_04_bad(conn *c, int id)\n{\n    /* POTENTIAL FLAW: other threads may already be reading id */\n    c->id = id;\n}\n",
+        "why": "`id` is declared written once, before sharing, but this function does not run before sharing: SET_ONCE_WRITTEN. The declaration is checked, not trusted."
+      },
+      "C": {
+        "code": "// @threadsafe file\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\ntypedef struct {\n    pthread_mutex_t lock;\n    // @set_once\n    int id;\n} conn;\n// @unshared(c)\nvoid conn_init(conn *c, int id)\n{\n    c->id = id;\n}\nint CWE362_Set_Once_Written__after_sharing_04_good(conn *c)\n{\n    return c->id;\n}\n",
+        "why": "the write moves to the function that sets the object up, which declares that no other thread can reach it yet; later reads need no lock. GREEN."
+      }
+    }
+  ],
+  "UNDECLARED_SHARED_DATA": [
+    {
+      "id": "CWE362_Undeclared_Shared_Data__lock_elsewhere_05",
+      "cwe": "CWE-362",
+      "class": [
+        "UNDECLARED_SHARED_DATA",
+        "UNGUARDED_ACCESS"
+      ],
+      "axis": "concurrency",
+      "intent": "declare which lock protects data whose struct holds none",
+      "title": "Data protected by a lock kept elsewhere, used once without it",
+      "contracts": [
+        "@threadsafe",
+        "@lock_start",
+        "@lock_end"
+      ],
+      "provenance": null,
+      "A": {
+        "code": "// @threadsafe file\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\npthread_mutex_t table_lock;\nstruct entry { int refs; };\nvoid entry_get(struct entry *e)\n{\n    pthread_mutex_lock(&table_lock);\n    e->refs++;\n    pthread_mutex_unlock(&table_lock);\n}\nvoid CWE362_Undeclared_Shared_Data__lock_elsewhere_05_bad(struct entry *e)\n{\n    /* POTENTIAL FLAW: the same counter, with no lock held */\n    e->refs--;\n}\n",
+        "why": "struct entry holds no lock and nothing says how it is protected. koichiro asks: UNDECLARED_SHARED_DATA. Progression: undeclared -> declared by a lock section, one access left outside the lock -> every access under it."
+      },
+      "B": {
+        "code": "// @threadsafe file\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\npthread_mutex_t table_lock;\nstruct entry { int refs; };\nvoid entry_get(struct entry *e)\n{\n    // @lock_start(table_lock)\n    pthread_mutex_lock(&table_lock);\n    e->refs++;\n    pthread_mutex_unlock(&table_lock);\n    // @lock_end(table_lock)\n}\nvoid CWE362_Undeclared_Shared_Data__lock_elsewhere_05_bad(struct entry *e)\n{\n    /* POTENTIAL FLAW: the same counter, with no lock held */\n    e->refs--;\n}\n",
+        "why": "the section declares that table_lock protects what it uses. The access that does not take the lock is now the race itself: UNGUARDED_ACCESS."
+      },
+      "C": {
+        "code": "// @threadsafe file\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\npthread_mutex_t table_lock;\nstruct entry { int refs; };\nvoid entry_get(struct entry *e)\n{\n    // @lock_start(table_lock)\n    pthread_mutex_lock(&table_lock);\n    e->refs++;\n    pthread_mutex_unlock(&table_lock);\n    // @lock_end(table_lock)\n}\nvoid CWE362_Undeclared_Shared_Data__lock_elsewhere_05_good(struct entry *e)\n{\n    pthread_mutex_lock(&table_lock);\n    e->refs--;\n    pthread_mutex_unlock(&table_lock);\n}\n",
+        "why": "every access holds the lock the section declares. GREEN."
+      }
+    }
+  ],
+  "NOT_UNSHARED": [
+    {
+      "id": "CWE362_Not_Unshared__destroy_before_join_06",
+      "cwe": "CWE-362",
+      "class": [
+        "NOT_UNSHARED"
+      ],
+      "axis": "concurrency",
+      "intent": "tear an object down only once no other thread can reach it",
+      "title": "An object destroyed while a thread still uses it",
+      "contracts": [
+        "@threadsafe",
+        "@unshared",
+        "@guarded_by"
+      ],
+      "provenance": null,
+      "A": {
+        "code": "// @threadsafe file\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\ntypedef unsigned long pthread_t;\nextern int pthread_create(pthread_t *t, void *attr, void *(*fn)(void *), void *arg);\nextern int pthread_join(pthread_t t, void **ret);\nextern void *worker(void *arg);\nstruct conn { pthread_mutex_t lock; int state; };\nvoid conn_init(struct conn *c) { c->state = 0; }\nvoid conn_destroy(struct conn *c) { c->state = -1; }\nvoid CWE362_Not_Unshared__destroy_before_join_06_bad(void)\n{\n    struct conn c;\n    pthread_t t;\n    conn_init(&c);\n    pthread_create(&t, 0, worker, &c);\n    /* POTENTIAL FLAW: the worker has not been joined */\n    conn_destroy(&c);\n    pthread_join(t, 0);\n}\n",
+        "why": "conn_destroy writes the object without a lock while the worker may still use it, and nothing is declared: UNDECLARED_SHARED_FIELD. Progression: undeclared -> destroy declares that it needs the object to itself -> destroyed after the join."
+      },
+      "B": {
+        "code": "// @threadsafe file\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\ntypedef unsigned long pthread_t;\nextern int pthread_create(pthread_t *t, void *attr, void *(*fn)(void *), void *arg);\nextern int pthread_join(pthread_t t, void **ret);\nextern void *worker(void *arg);\nstruct conn {\n    pthread_mutex_t lock;\n    // @guarded_by(lock)\n    int state;\n};\n// @unshared(c)\nvoid conn_init(struct conn *c) { c->state = 0; }\n// @unshared(c)\nvoid conn_destroy(struct conn *c) { c->state = -1; }\nvoid CWE362_Not_Unshared__destroy_before_join_06_bad(void)\n{\n    struct conn c;\n    pthread_t t;\n    conn_init(&c);\n    pthread_create(&t, 0, worker, &c);\n    /* POTENTIAL FLAW: the worker has not been joined */\n    conn_destroy(&c);\n    pthread_join(t, 0);\n}\n",
+        "why": "conn_destroy declares that no other thread may reach the object. The call is checked against that, and the worker still has it: NOT_UNSHARED."
+      },
+      "C": {
+        "code": "// @threadsafe file\ntypedef struct { int dummy; } pthread_mutex_t;\nextern int pthread_mutex_lock(pthread_mutex_t *m);\nextern int pthread_mutex_unlock(pthread_mutex_t *m);\ntypedef unsigned long pthread_t;\nextern int pthread_create(pthread_t *t, void *attr, void *(*fn)(void *), void *arg);\nextern int pthread_join(pthread_t t, void **ret);\nextern void *worker(void *arg);\nstruct conn {\n    pthread_mutex_t lock;\n    // @guarded_by(lock)\n    int state;\n};\n// @unshared(c)\nvoid conn_init(struct conn *c) { c->state = 0; }\n// @unshared(c)\nvoid conn_destroy(struct conn *c) { c->state = -1; }\nvoid CWE362_Not_Unshared__destroy_before_join_06_good(void)\n{\n    struct conn c;\n    pthread_t t;\n    conn_init(&c);\n    pthread_create(&t, 0, worker, &c);\n    pthread_join(t, 0);\n    conn_destroy(&c);\n}\n",
+        "why": "the object is torn down after the join, which is where it stops being shared. GREEN."
+      }
+    }
+  ],
+  "LENT_TO_THREAD": [
+    {
+      "id": "CWE362_Lent_To_Thread__loop_variable_07",
+      "cwe": "CWE-362",
+      "class": [
+        "LENT_TO_THREAD"
+      ],
+      "axis": "concurrency",
+      "intent": "give each thread its own argument and join before using it again",
+      "title": "The address of a loop variable given to every thread the loop starts",
+      "contracts": [
+        "@threadsafe"
+      ],
+      "provenance": null,
+      "A": {
+        "code": "// @threadsafe file\ntypedef struct { int dummy; } pthread_mutex_t;\ntypedef unsigned long pthread_t;\nextern int pthread_create(pthread_t *t, void *attr, void *(*fn)(void *), void *arg);\nextern int pthread_join(pthread_t t, void **ret);\nextern void *worker(void *arg);\nvoid CWE362_Lent_To_Thread__loop_variable_07_bad(void)\n{\n    pthread_t t[4];\n    int i;\n    for (i = 0; i < 4; i++)\n        /* POTENTIAL FLAW: every thread reads i while the loop goes on changing it */\n        pthread_create(&t[i], 0, worker, &i);\n    for (i = 0; i < 4; i++)\n        pthread_join(t[i], 0);\n}\n",
+        "why": "each thread is given the address of the loop variable. Nothing needs declaring: koichiro follows who has it and reports LENT_TO_THREAD."
+      },
+      "B": {
+        "code": "// @threadsafe file\ntypedef struct { int dummy; } pthread_mutex_t;\ntypedef unsigned long pthread_t;\nextern int pthread_create(pthread_t *t, void *attr, void *(*fn)(void *), void *arg);\nextern int pthread_join(pthread_t t, void **ret);\nextern void *worker(void *arg);\nvoid CWE362_Lent_To_Thread__loop_variable_07_bad(void)\n{\n    pthread_t t[4];\n    int i;  // @confined\n    for (i = 0; i < 4; i++)\n        /* POTENTIAL FLAW: every thread reads i while the loop goes on changing it */\n        pthread_create(&t[i], 0, worker, &i);\n    for (i = 0; i < 4; i++)\n        pthread_join(t[i], 0);\n}\n",
+        "why": "declaring the variable `@confined` does not help: the threads still have its address. LENT_TO_THREAD stays."
+      },
+      "C": {
+        "code": "// @threadsafe file\ntypedef struct { int dummy; } pthread_mutex_t;\ntypedef unsigned long pthread_t;\nextern int pthread_create(pthread_t *t, void *attr, void *(*fn)(void *), void *arg);\nextern int pthread_join(pthread_t t, void **ret);\nextern void *worker(void *arg);\nint CWE362_Lent_To_Thread__loop_variable_07_good(void)\n{\n    pthread_t t[4];\n    int arg[4];\n    for (int i = 0; i < 4; i++) {\n        arg[i] = i;\n        pthread_create(&t[i], 0, worker, &arg[i]);\n    }\n    for (int i = 0; i < 4; i++)\n        pthread_join(t[i], 0);\n    return arg[0];\n}\n",
+        "why": "each thread gets an element of its own, and the array is used again only after every thread has been joined. GREEN."
       }
     }
   ]

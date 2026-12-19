@@ -496,9 +496,36 @@ along every path. No marker is needed: the check runs wherever ownership is chec
   needs \`lock\` held: \`UNGUARDED_ACCESS\`. Or \`// @guarded_by(<lock-field>)\` on a struct
   member — per type: \`base->data\` needs \`base->lock\`. Taking the ADDRESS of a guarded
   field (\`&c->data\`) is \`GUARDED_ESCAPE\` (the alias escapes the lock's reach).
+- A field of a struct that also holds a lock, with nothing declared about it, is
+  \`UNDECLARED_SHARED_FIELD\`: declare \`@guarded_by(<lock>)\`, or \`// @set_once\` if it is
+  written before the object is shared and only read afterwards (a later write is
+  \`SET_ONCE_WRITTEN\`). Locks, condition variables, atomics and \`const\` fields need nothing.
+  Ask the author when the code does not show which it is; never pick one to silence the finding.
+- \`// @unshared(<parameter>)\` above a function — no other thread can reach that object during
+  the call (init / destroy), so its fields need no lock. Callers are checked (\`NOT_UNSHARED\`),
+  under \`@threadsafe\` or not: an object made in the caller qualifies until it is stored or given
+  to a thread, and again after every such thread is joined. There is no annotation for a statement;
+  reorder the code (join, then destroy) or declare it on the calling function for its callers.
+- A local whose address a thread has, used or returned from before the join: \`LENT_TO_THREAD\`.
+- A struct without a lock, or a global / static variable, with nothing declared is
+  \`UNDECLARED_SHARED_DATA\` (once per type and function). Either wrap the code that uses it
+  under a lock in \`// @lock_start(<name>: <lock>)\` … \`// @lock_end(<name>)\` (the name is
+  required at the end; without one at the start it is the lock) — the data used there is then
+  protected by that lock everywhere in the file, and compared across files by name
+  (\`LOCK_SECTION_MISMATCH\`) — or declare \`// @confined\` on the struct or variable: one
+  thread at a time uses it (\`CONFINED_SHARED\` while a thread has it, after it was stored for
+  others, or when the calls show several threads reaching the variable).
+- A plain pointer taken from a \`@guarded_by\` field needs the same lock when it is used; from a
+  \`@set_once\` field it may only be read. Copy the data under the lock, or take it out of the
+  field, to use it afterwards.
+- The lock may be a global (\`@guarded_by(g_lock)\`) or a \`@lock_class\`. A lock reached
+  through a path (\`o->s->lock\`, \`v[i].lock\`) is followed while the path cannot change:
+  after a call, a pointer field that is not \`@set_once\` may have. Take \`S *s = o->s;\`
+  first then.
 - Balance: a lock still held at an exit is \`LOCK_LEAKED\`; re-acquiring a held lock is
   \`DOUBLE_LOCK\` (self-deadlock; a recursive mutex takes \`@unsafe\`); releasing a lock not
-  provably held is \`UNLOCK_WITHOUT_LOCK\`.
+  provably held is \`UNLOCK_WITHOUT_LOCK\`; a lock named by an expression koichiro does not
+  follow (\`&get()->lock\`) is \`LOCK_NOT_FOLLOWED\` — take a pointer first.
 - \`// @acquires(<lock>)\` / \`// @releases(<lock>)\` above a function — it hands the lock
   to the caller held / requires it held at entry and drops it. VERIFIED in the body
   (\`LOCK_NOT_ACQUIRED\` if not held on every exit) and consumed at call sites (the caller's

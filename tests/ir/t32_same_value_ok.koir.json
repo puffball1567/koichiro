@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 0,
+  "language": "example",
+  "file": "example/src.ex",
+  "resources": [
+    {
+      "name": "demo::heap",
+      "alloc": [
+        "alloc"
+      ],
+      "free": [
+        "dealloc"
+      ]
+    }
+  ],
+  "functions": [
+    {
+      "name": "f",
+      "line": 1,
+      "adopted": true,
+      "body": [
+        {
+          "op": "if",
+          "line": 2,
+          "sameValue": {
+            "var": "keep",
+            "nonZeroIn": "then"
+          },
+          "then": [
+            {
+              "op": "alloc",
+              "line": 3,
+              "var": "p",
+              "resource": "demo::heap"
+            },
+            {
+              "op": "if",
+              "line": 4,
+              "sameValue": {
+                "var": "keep",
+                "nonZeroIn": "then"
+              },
+              "then": [
+                {
+                  "op": "free",
+                  "line": 5,
+                  "var": "p",
+                  "by": "dealloc"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

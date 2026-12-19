@@ -6,7 +6,11 @@
 typedef struct { int dummy; } pthread_mutex_t;
 extern int pthread_mutex_lock(pthread_mutex_t *m);
 extern int pthread_mutex_unlock(pthread_mutex_t *m);
-typedef struct { pthread_mutex_t lock; int data; } counter;
+typedef struct {
+    pthread_mutex_t lock;
+    // @guarded_by(lock)
+    int data;
+} counter;
 void CWE667_Unlock_Without_Lock__double_unlock_03_bad(counter *c) {
     pthread_mutex_lock(&c->lock);
     pthread_mutex_unlock(&c->lock);

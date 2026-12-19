@@ -10,7 +10,11 @@ typedef struct { int dummy; } pthread_mutex_t;
 extern int pthread_mutex_trylock(pthread_mutex_t *m);
 extern int pthread_mutex_unlock(pthread_mutex_t *m);
 
-typedef struct { pthread_mutex_t lock; int data; } counter;
+typedef struct {
+  pthread_mutex_t lock;
+  // @guarded_by(lock)
+  int data;
+} counter;
 
 // (1) GREEN: a `@guarded_by` field read inside the trylock SUCCESS branch — the lock is held there.
 // @guarded_by(c->data: c->lock)

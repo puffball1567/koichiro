@@ -15,7 +15,8 @@ A file is read as an interchange file when its name ends in `.koir.json`. `--for
 2 a description koichiro refuses to read.
 
 > **Experimental.** This is `schemaVersion` 0. It covers ownership — allocation, release,
-> use, copies, moves, returns, branches and loops — and the [effect facts](#effect-facts) the
+> use, copies, moves, returns, null tests, calls, and every way control moves within a
+> function but exceptions — and the [effect facts](#effect-facts) the
 > configured `--safety` checks read, and it will change. A file written for one version is
 > refused by a koichiro that reads another.
 
@@ -30,8 +31,8 @@ honest:
   written as an [`unsupported`](#unsupported) operation, not left out. The engine reports it
   (`UNSUPPORTED_CONSTRUCT`), so the function is not clean.
 - **koichiro refuses what it does not understand.** An unknown `schemaVersion`, an unknown
-  member or operation, a missing member or a value of the wrong type is an error (exit status
-  2), and nothing is analysed.
+  member or operation, a missing member, a value of the wrong type, or a `break` or `continue`
+  with nothing to leave is an error (exit status 2), and nothing is analysed.
 
 ## The file
 
@@ -135,8 +136,26 @@ Each statement is an object with an `op` and a `line`.
 | `free` | `var`, optional `by` | what `var` names is released; `by` is the releasing operation |
 | `move` | `var` | what `var` names is handed over, and `var` is dead afterwards |
 | `return` | optional `var` | the function returns here, handing back what `var` names if given |
-| `if` | optional `then`, `else`, `nullTest` | a branch; `then` and `else` are statement lists |
-| `loop` | `body`, optional `atLeastOnce` | `body` runs any number of times; with `"atLeastOnce": true`, at least once |
+| `pass` | `var`, `callee`, `argument`, optional `parameter`, `visiblyReleases` | `var` is passed to a function about which nothing is declared. See [calls](#calls) |
+| `store` | `var`, optional `declared` | what `var` names is stored where the description does not follow it. See [stores](#stores) |
+| `adopt` | `var` | another owner takes over the release of what `var` names; `var` can still be used |
+| `interior` | `dst`, `src`, optional `offset` | `dst` points into what `src` names, `offset` bytes from its start; without `offset`, at an unknown place |
+| `stackAddress` | `var` | `var` now points to a local variable of the function |
+| `setNull` | `var` | `var` is now null |
+| `rebind` | `var` | `var` now holds a value the description does not follow |
+| `releaseUnaccounted` | `var` | `var` is released, and the front end cannot tell where its value comes from. Always reported |
+| `nullable` | `var` | `var` may be null from here on: a `deref` needs a null test first |
+| `nonNull` | `var` | `var` is not null here, as the source asserts |
+| `mayThrow` | `callee` | a call that can leave the function by an exception. What is owned here leaks on that path |
+| `discarded` | `callee` | a call whose result has to be used, and is not |
+| `if` | optional `then`, `else`, `nullTest`, `nonNull`, `sameValue` | a branch; `then` and `else` are statement lists. See [conditions](#conditions) |
+| `loop` | `body`, optional `step`, `atLeastOnce`, `continueExits`, `once` | `body` runs any number of times. See [loops](#loops) |
+| `switch` | `cases`, optional `hasDefault` | one of several statement lists runs. See [switch](#switch) |
+| `break` | | leaves the innermost `loop` or `switch` |
+| `continue` | | goes on to the next iteration of the innermost `loop` |
+| `goto` | `label` | jumps to the `label` of that name in the same function |
+| `label` | `name` | where a `goto` arrives; unique in the function |
+| `unsupportedGoto` | | a jump whose target is not known. The function is refused: `UNSTRUCTURED_GOTO` |
 | `unsupported` | `what` | a construct the front end could not translate; `what` names it |
 
 ### Calls
@@ -147,8 +166,54 @@ that only reads it is a `use`.
 
 `calls` additionally lists those calls for the coverage figures, with `kind` `"contracted"` for
 a function of the project that declares what it does with the argument, and `"known"` for an
-operation of the language or its standard library. A call to a function about which nothing is
-declared cannot be written as one of the operations above: write it as `unsupported`.
+operation of the language or its standard library, and `"uncontracted"` for a function about
+which nothing is declared.
+
+A resource handed to a function about which nothing is declared is a `pass`:
+
+```json
+{ "op": "pass", "line": 7, "var": "p", "callee": "keep", "argument": 0, "parameter": "item" }
+```
+
+`argument` is the position of the argument, counted from 0, and `parameter` the name the function
+gives it. koichiro cannot tell who releases the resource afterwards, so it reports
+`UNCONTRACTED_ESCAPE`. With `"visiblyReleases": true` — the front end has seen the function
+release that parameter — a later use or release is reported as well.
+
+### Stores
+
+A `store` puts the resource where the rest of the function does not follow it: a field, an
+element, a global. From there its release is unchecked, which is reported (`ESCAPE_UNCHECKED`).
+`"declared": true` says that the source declares the place to own it. The declaration covers a
+line: two stores on one line are both `declared` or neither is.
+
+### Conditions
+
+`nullTest` says that the condition tests a variable for null, see below. Two more members say
+what else a condition establishes:
+
+- `nonNull` — the variables that are not null on a branch, for a condition that tests several:
+  `if (p && q)` is `"nonNull": { "then": ["p", "q"] }`.
+- `sameValue` — the condition tests a variable that does not change in the function, so a later
+  test of it takes the same side: `"sameValue": { "var": "keep", "nonZeroIn": "then" }`. Write it
+  only for a variable that nothing in the function assigns and whose address is not taken.
+
+### Loops
+
+| member | meaning |
+|---|---|
+| `body` | the statements of the body |
+| `step` | the loop's own statements after the body, such as the increment of a `for`. A `continue` runs them |
+| `atLeastOnce` | the body runs at least once. Without `continueExits`, the loop is left only by a jump: `while (true)` |
+| `continueExits` | a `continue` can leave the loop, because the test comes after the body: `do … while (c)`. Needs `atLeastOnce` |
+| `once` | there is no second iteration |
+
+### Switch
+
+`cases` holds one statement list for each label: everything that runs when control enters there,
+so a case that falls through into the next repeats the statements of that one. A `break` ends it.
+`"hasDefault": true` says that one of `cases` is the default, so one of them always runs;
+without it, none may.
 
 ### Null tests
 
@@ -326,8 +391,8 @@ document) refuses a described unit, whose build koichiro cannot compare.
 `tests/run_tests_ir_roundtrip.nim` lowers each C/C++ test with the built-in front end, writes
 the result out as an interchange description, reads it back and analyses both. A test that
 version 0 can express has to draw the same findings both ways; a test it cannot express is
-refused by the writer with the reason, and counted. 53 of the C/C++ tests are expressible and
-round-trip; the others use something version 0 does not have.
+refused by the writer with the reason, and counted. 220 of the C/C++ tests are expressible
+and round-trip; the others use something version 0 does not have.
 
 `tests/run_tests_ir_effects.nim` does the same for the effect facts: every C/C++ test is
 parsed with them, they are written as `effects`, read back and compared. All of them come back
@@ -337,6 +402,7 @@ C source and a described unit that calls into it.
 ## What version 0 does not have
 
 Everything koichiro checks beyond the list above: bounds, locks, initialisation, tagged
-unions, references into managed storage, reference counting, arenas, `switch`, `goto`,
-exceptions, and the order of operations the protocol checks of `--safety` read. A front end
+unions, references into managed storage, reference counting, arenas, reallocation, resources
+held in fields, owners that release in a destructor, exceptions that are caught or thrown in the
+function, non-local jumps, and the order of operations the protocol checks of `--safety` read. A front end
 that needs one of them has to write the construct as `unsupported` for now.

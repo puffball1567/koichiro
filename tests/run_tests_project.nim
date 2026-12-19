@@ -77,6 +77,26 @@ for fl in red.flows:
     echo "FAIL  red entry: flow ", fl.entry, " verified=", fl.verified, " blockers=", fl.blockers
     inc failed
 
+# LOCK SECTIONS across files: the same data under one name and one lock is one protection; another
+# name for the data, or another lock for the name, is a mismatch
+proc sectionCodes(files: varargs[string]): seq[string] =
+  var units: seq[ProjectUnit]
+  for f in files: units.add unitOf(dir / "sections" / f).unit
+  for (ui, d) in sectionFindings(units): result.add files[ui] & ":" & $d.line & " " & d.code
+proc checkSections(name: string, got, want: seq[string], failed: var int) =
+  if got != want:
+    echo "FAIL  ", name, ": expected ", want, ", got ", got
+    inc failed
+checkSections("sections: agree", sectionCodes("a.c", "same.c"), @[], failed)
+checkSections("sections: another name", sectionCodes("a.c", "other_name.c"),
+              @["other_name.c:6 LOCK_SECTION_MISMATCH"], failed)
+checkSections("sections: another lock", sectionCodes("a.c", "other_lock.c"),
+              @["other_lock.c:6 LOCK_SECTION_MISMATCH"], failed)
+# a file that uses the data in no section is asked about it by itself
+var lone: seq[string]
+for d in analyze(parseCFile(dir / "sections" / "no_section.c")): lone.add d.code
+checkSections("sections: none", lone, @["UNDECLARED_SHARED_DATA"], failed)
+
 # --- the CLI path: `koichiro --project=<compile_commands.json>` analyses every unit the database
 # lists, so one command reports the project-wide closure. The database is written here with
 # this checkout's absolute directory (a committed one would name someone else's machine).

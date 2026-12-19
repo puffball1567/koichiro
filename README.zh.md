@@ -99,7 +99,7 @@ demo/quickstart.c:8: error: leak: 'app::buf' allocated here is never freed or mo
 2. 它以 `LEAK` 调用 `explain_finding`，得到示例；第一个示例以修复结尾：
 
    ~~~text
-   # Fixing `LEAK`  (CWE-401 · ownership axis · contracts: @mem)
+   # Fixing `LEAK`  (CWE-403 · ownership axis · contracts: @mem)
    Intent: free on every path, including early returns. Free obligation skipped on an early-return branch.
 
    ## A — what triggers it (RED)            …
@@ -283,6 +283,10 @@ koichiro --version
 - `*.mc` → 迷你格式。
 - 对 C/C++，解析标志来自 `compile_commands.json`：用 `--compile-commands=PATH`
   传入，或从源文件向上逐级目录自动查找。`--` 之后的所有内容都会追加到 clang 命令行。
+- 生成 `compile_commands.json` 时可能会运行项目自身的代码：CMake 的配置步骤会执行其
+  `CMakeLists.txt`，记录构建过程的工具会运行该构建。对于不受信任的代码，请在隔离环境中生成它，
+  或直接传入源文件，并在 `--` 之后给出所需的标志。直接传入的文件仍会使用在其上级目录中找到的
+  数据库；加上 `--compile-commands=/dev/null` 则不使用任何数据库。参见 [SECURITY.md](SECURITY.md)。
 - `--project[=compile_commands.json]` 分析数据库列出的每一个翻译单元。每个文件的结果
   仍只属于它自己（注解以文件为作用域，分析也是如此）—— 它所增加的是**闭包**：对一个定义在
   另一个被分析单元中的函数的契约化调用，会解析为该单元的判定结果，因此一个其整个依赖闭包
@@ -656,7 +660,25 @@ case 是跳转的落点）。它可以位于函数的任意深度。每个可能
 - `// @guarded_by(<field>: <lock>)`（用于函数）或 `// @guarded_by(<lock>)`（用于结构体
   成员）：在无法证明持有该锁的情况下进行访问即为 `UNGUARDED_ACCESS`；获取受保护字段的地址
   即为 `GUARDED_ESCAPE`。
-- 锁平衡：`LOCK_LEAKED` / `DOUBLE_LOCK` / `UNLOCK_WITHOUT_LOCK`。
+- 若结构体同时持有锁，而其某个字段没有任何声明，则为 `UNDECLARED_SHARED_FIELD`。请声明
+  `@guarded_by`；若该字段在对象共享之前写入、之后只读，则声明 `// @set_once`（之后的写入为
+  `SET_ONCE_WRITTEN`）。锁、条件变量、原子类型和 `const` 字段无需声明。
+- 函数上的 `// @unshared(<参数>)`：调用期间其他线程无法访问该对象（正在初始化或销毁），因此其字段在
+  此处不需要锁。每个调用方都会被检查：传入可能已共享的对象为 `NOT_UNSHARED`。不凭信任：调用方自己创建的
+  对象在存储到别处或交给线程之前归它所有，拿到它的线程全部 join 之后又归它所有（`pthread_create` /
+  `pthread_join`，线程数组同样适用）。
+- 在拿到其地址的线程可能仍在运行时使用局部变量，或通过 `return` 离开，为 `LENT_TO_THREAD`。
+- 不持有锁的结构体，以及所有线程都能访问的变量，若没有声明则为 `UNDECLARED_SHARED_DATA`（每个类型和
+  函数一次）。把在锁下使用它的代码放在 `// @lock_start(<名称>: <锁>)` 与 `// @lock_end(<名称>)` 之间：
+  其中使用的数据即被声明为受该锁保护，在文件的其他位置同样检查。一起分析的文件会相互比对：同一数据用了
+  不同名称，或同一名称对应不同的锁，为 `LOCK_SECTION_MISMATCH`。省略名称时写
+  `// @lock_start(<锁>)` … `// @lock_end(<锁>)`。
+- 在这样的结构体或变量上声明 `// @confined`：同一时刻只有一个线程使用它。若对象在线程持有期间或存储到
+  他处之后被使用，或调用关系表明有多个线程会访问该变量，则为 `CONFINED_SHARED`。无法添加注解的结构体用
+  `// @confined(<名称>)` 指定。
+- 普通指针（`int *p`）受到与其来源相同的保护：取自 `@guarded_by` 字段时需要同一把锁，取自 `@set_once`
+  字段时只能读取。`@guarded_by` 中的锁也可以是全局变量或 `@lock_class`。
+- 锁平衡：`LOCK_LEAKED` / `DOUBLE_LOCK` / `UNLOCK_WITHOUT_LOCK` / `LOCK_NOT_FOLLOWED`。
 - `// @acquires(<lock>)` / `// @releases(<lock>)`：在函数体中验证（`LOCK_NOT_ACQUIRED`），
   并在调用点被使用；被调用者上的 `// @requires_lock(<lock>)`：`REQUIRED_LOCK_NOT_HELD`。
 - `// @lock_order(<a> < <b>)`：`LOCK_ORDER_VIOLATION`（AB-BA 死锁 —— 这是 Rust 不提供的
@@ -718,6 +740,7 @@ use <var> | free <var> | move <var> | if / else / endif
 `UNVALIDATED_SIZE`、`INAPPROPRIATE_BOUND`、`INDEX_MAYBE_NEGATIVE`、
 `UNGUARDED_INVARIANT_WRITE`、`INVARIANT_NOT_MAINTAINED`（`@spatial`）、`USE_OF_UNINITIALIZED`
 （`@initcheck`）、`REF_INVALIDATED`、`REF_UNPROVEN`、`REF_RETURN_UNDECLARED`、`REF_NOT_PRESERVED`（`@refcheck`）、`TYPE_CONFUSION`（`@typecheck`），以及 `UNGUARDED_ACCESS`、`GUARDED_ESCAPE`、
+`UNDECLARED_SHARED_FIELD`、`SET_ONCE_WRITTEN`、`UNDECLARED_SHARED_DATA`、`CONFINED_SHARED`、`NOT_UNSHARED`、`LENT_TO_THREAD`、`LOCK_SECTION_MISMATCH`、`LOCK_NOT_FOLLOWED`、
 `LOCK_LEAKED`、`DOUBLE_LOCK`、`UNLOCK_WITHOUT_LOCK`、`LOCK_NOT_ACQUIRED`、
 `REQUIRED_LOCK_NOT_HELD`、`LOCK_ORDER_VIOLATION`、`SAME_CLASS_NO_ORDER`、
 `UNDECLARED_INDIRECT_CALL`、`UNDECLARED_FN_TARGET`（`@threadsafe`）。循环
@@ -973,15 +996,15 @@ koichiro build/parser.koir.json
 ```
 
 该格式是实验性的（`schemaVersion` 0），覆盖所有权：分配、释放、使用、复制、移动、返回、
-分支和循环。它还携带每个函数所做的调用，因此被描述的单元可以列入 `--safety` 项目的
+空值检查、分支、循环和跳转，以及对没有任何声明的函数的调用。它还携带每个函数所做的调用，因此被描述的单元可以列入 `--safety` 项目的
 `sources`，与它所调用的 C 代码一起检查。koichiro 会拒绝它不能完全理解的描述；前端把无法翻译的结构写成 `unsupported`
 操作，该操作会被报告。详见 [docs/ir_interchange.md](docs/ir_interchange.md)（英文）。
 
 ## 测试
 
 `tests/*.mc` 直接驱动引擎（17 个用例），`tests/ir/*.koir.json` 通过 IR 交换格式驱动引擎
-（32 个用例）。`tests/c/*.c` 与 `tests/cpp/*.cpp` 以真实
-C 和 C++ 承载这些场景外加注解专属的检查（395 个用例）；运行器通过 libclang 下降每个
+（74 个用例）。`tests/c/*.c` 与 `tests/cpp/*.cpp` 以真实
+C 和 C++ 承载这些场景外加注解专属的检查（403 个用例）；运行器通过 libclang 下降每个
 文件，并将产生的诊断 —— **连同其源代码行号** —— 与各文件中的 `//EXPECT CODE` 标记进行
 核对（标记位于该行本身，或写作 `//EXPECT CODE@LINE`）。行号错误，或诊断缺失 / 多余，都会
 使测试集失败。`tests/run_tests_project.nim` 检查项目范围的覆盖率结果，`tests/run_tests_*.py`

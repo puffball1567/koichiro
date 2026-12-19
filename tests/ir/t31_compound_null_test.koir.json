@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 0,
+  "language": "example",
+  "file": "example/src.ex",
+  "resources": [
+    {
+      "name": "demo::heap",
+      "alloc": [
+        "alloc"
+      ],
+      "free": [
+        "dealloc"
+      ]
+    }
+  ],
+  "functions": [
+    {
+      "name": "f",
+      "line": 1,
+      "adopted": true,
+      "body": [
+        {
+          "op": "nullable",
+          "line": 2,
+          "var": "p"
+        },
+        {
+          "op": "nullable",
+          "line": 2,
+          "var": "q"
+        },
+        {
+          "op": "if",
+          "line": 3,
+          "nonNull": {
+            "then": [
+              "p",
+              "q"
+            ]
+          },
+          "then": [
+            {
+              "op": "deref",
+              "line": 4,
+              "var": "p"
+            },
+            {
+              "op": "deref",
+              "line": 5,
+              "var": "q"
+            }
+          ]
+        }
+      ],
+      "params": [
+        {
+          "var": "p",
+          "contract": "borrows"
+        },
+        {
+          "var": "q",
+          "contract": "borrows"
+        }
+      ]
+    }
+  ]
+}

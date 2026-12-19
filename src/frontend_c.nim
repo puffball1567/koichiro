@@ -7,7 +7,7 @@
 ## and escape via `@move`-annotated calls. The goal is to run the t01–t17 cases
 ## on real C and reproduce the engine's verdicts.
 
-import std/[tables, strutils, sets, os]
+import std/[tables, strutils, sets, os, sequtils]
 import ir, clang, cfront_core, cfront_annotations
 import annotations/registry   # generic contract lookups for the resolver
 import effect_facts
@@ -3247,6 +3247,56 @@ const readWidthFn = {
   "put_i8": 1, "put_i16": 2, "put_i32": 4, "put_i64": 8,
 }.toTable
 
+proc lockPath(ctx: Ctx, c: CXCursor): tuple[key, disp, owner: string] =
+  ## The object an expression designates, as a key that is the same wherever the same object is
+  ## meant: a variable, and from there through fields and elements (`o->s`, `v[i]`). `owner` is the
+  ## variable whose own object it is part of ("" once a pointer field has been followed). "" for
+  ## anything else. A step through a pointer field that may be assigned later is marked `~`: what
+  ## it leads to can change (see ikLockCall, and the assignments scanLockUse reports).
+  let e = unwrap(c)
+  case clang_getCursorKind(e)
+  of ckCXXThisExpr: return ("this", "this", "this")
+  of ckDeclRefExpr:
+    let u = referencedUsr(e)
+    if u in ctx.addressKept: return
+    return (u, spelling(e), u)
+  of ckUnaryOperator:
+    let kids = collectChildren(e)
+    if kids.len != 1: return
+    if ctx.firstTokenSpelling(e) == "&": return ctx.lockPath(kids[0])    # `&o->in`
+    # `(*s)` is the object `s` points to; a pointer read through a pointer is not followed
+    if ctx.firstTokenSpelling(e) == "*" and clang_getCursorType(e).kind != tyPointer and
+       clang_getCursorType(kids[0]).kind == tyPointer: return ctx.lockPath(kids[0])
+  of ckArraySubscriptExpr:
+    let kids = collectChildren(e)
+    if kids.len != 2 or clang_getCanonicalType(clang_getCursorType(e)).kind == tyPointer: return
+    let b = ctx.lockPath(kids[0])
+    if b.key.len == 0: return
+    let i = unwrap(kids[1])
+    let v = constIntValue(i)
+    var ik, id: string
+    if v.known: (ik, id) = ($v.value, $v.value)
+    elif clang_getCursorKind(i) == ckDeclRefExpr and referencedUsr(i) notin ctx.addressKept:
+      (ik, id) = (referencedUsr(i), spelling(i))
+    else: return
+    return (b.key & "[" & ik & "]", b.disp & "[" & id & "]", b.owner)
+  of ckMemberRefExpr:
+    let field = clang_getCursorReferenced(e)
+    if clang_getCursorKind(field) != ckFieldDecl: return
+    let kids = collectChildren(e)
+    let b = (if kids.len == 0: ("this", "this", "this") else: ctx.lockPath(kids[0]))
+    if b[0].len == 0: return
+    if spelling(e).len == 0: return b                    # an anonymous struct or union
+    let t = clang_getCanonicalType(clang_getCursorType(field))
+    let dot = (if kids.len > 0 and
+                  clang_getCanonicalType(clang_getCursorType(unwrap(kids[0]))).kind != tyPointer:
+                 "." else: "->")
+    let pointer = t.kind == tyPointer
+    let fixed = not pointer or usr(field) in ctx.setOnceMember or clang_isConstQualifiedType(t) != 0
+    return (b[0] & "::" & (if fixed: "" else: "~") & spelling(e), b[1] & dot & spelling(e),
+            (if pointer: "" else: b[2]))
+  else: discard
+
 proc lockKeyOf(ctx: Ctx, arg: CXCursor): tuple[key, disp, cls, base: string] =
   ## The identity of a lock named by an acquire/release argument: `&s->lock` -> the `s->lock`
   ## field-path key, `&g` / `g` -> the variable key. Returns ("","","","") if not a simple lock ref.
@@ -3267,6 +3317,11 @@ proc lockKeyOf(ctx: Ctx, arg: CXCursor): tuple[key, disp, cls, base: string] =
         if kids.len >= 1 and clang_getCursorKind(unwrap(kids[0])) == ckDeclRefExpr:
           base = referencedUsr(unwrap(kids[0]))
       return (fk, fd, cls, base)
+    let p = ctx.lockPath(e)                              # `&o->s->lock`, `&v[i].lock`
+    if p.key.len > 0:
+      let kids = collectChildren(e)
+      return (p.key, p.disp.replace(".", "->"), ctx.fieldClass.getOrDefault(referencedUsr(e), ""),
+              (if kids.len > 0: ctx.lockPath(kids[0]).key else: ""))
   elif clang_getCursorKind(e) == ckDeclRefExpr:
     let u = referencedUsr(e)
     if u in ctx.varClass: return (ctx.varClass[u], ctx.varClass[u], "", "")  # classed global: key by class
@@ -3275,7 +3330,7 @@ proc lockKeyOf(ctx: Ctx, arg: CXCursor): tuple[key, disp, cls, base: string] =
     return (u, spelling(e), "", "")
   ("", "", "", "")
 
-proc requiredLockSink(call: CXCursor, reqExpr: string): tuple[disp, key: string] =
+proc requiredLockSink(ctx: Ctx, call: CXCursor, reqExpr: string): tuple[disp, key: string] =
   ## Resolve a `@requires_lock` operand at a CALL SITE. A bare name (`g_lock`) is a global /
   ## file-scope lock -> (name, "") matched by display. A `param->field` form is mapped through
   ## the callee's parameter to THIS call's argument and keyed in the CALLER's space:
@@ -3299,6 +3354,8 @@ proc requiredLockSink(call: CXCursor, reqExpr: string): tuple[disp, key: string]
   let arg = unwrap(kids[idx + 1])
   if clang_getCursorKind(arg) == ckDeclRefExpr:
     return (spelling(arg) & "->" & field, referencedUsr(arg) & "::" & field)
+  let p = ctx.lockPath(arg)                      # `grow(o->s)`, `grow(&v[i])`
+  if p.key.len > 0: return (p.disp & "->" & field, p.key & "::" & field)
   (reqExpr, "")
 
 proc splitBufOff(ctx: Ctx, c: CXCursor, accOff: int):
@@ -3450,11 +3507,12 @@ proc lowerCallCore(ctx: var Ctx, call: CXCursor, line: int, outp: var seq[Stmt])
         # canonical-order inputs; empty for class-keyed globals / aliases.
         outp.add emit((if callee in lockAcquirers: ikLockAcquire else: ikLockRelease),
                       line, a = ld, aKey = lk, b = lc, bKey = lb)
+      else: outp.add emit(ikLockUnknown, line, b = callee)
   # CONCURRENCY precondition: a call to a callee declared `@requires_lock(m)` — the lock-balance
   # pass verifies `m` is held here. Global locks match by display; `param->field` locks resolve
   # through this call's argument to a key in the caller's held-set (struct-based locking).
   for reqLock in ctx.requiresLockByCallee.getOrDefault(callee, @[]):
-    let (disp, key) = requiredLockSink(call, reqLock)
+    let (disp, key) = ctx.requiredLockSink(call, reqLock)
     outp.add emit(ikRequiredLockCall, line, a = callee, b = disp, bKey = key)
   # CONCURRENCY cross-function lock flow: a callee declared `@acquires(C)` leaves C held in the
   # CALLER after the call; `@releases(C)` requires C held at entry and drops it. Modelling that in
@@ -3464,11 +3522,11 @@ proc lowerCallCore(ctx: var Ctx, call: CXCursor, line: int, outp: var seq[Stmt])
   # locking); a global (empty key) is skipped here — its direct acquire keys by USR, so emitting a
   # display-keyed sink would mismatch (the global key-unification is a separate follow-up).
   for acq in ctx.acquiresExprs.getOrDefault(callee, @[]):
-    var (disp, key) = requiredLockSink(call, acq)
+    var (disp, key) = ctx.requiredLockSink(call, acq)
     if key.len == 0 and acq in ctx.lockClasses: (disp, key) = (acq, acq)  # `@acquires(X)` class
     if key.len > 0: outp.add emit(ikLockAcquire, line, a = disp, aKey = key)
   for rel in ctx.releasesExprs.getOrDefault(callee, @[]):
-    var (disp, key) = requiredLockSink(call, rel)
+    var (disp, key) = ctx.requiredLockSink(call, rel)
     if key.len == 0 and rel in ctx.lockClasses: (disp, key) = (rel, rel)
     if key.len > 0: outp.add emit(ikLockRelease, line, a = disp, aKey = key)
   ctx.emitUniqueChecks(call, callee, line, outp)
@@ -4452,43 +4510,783 @@ proc scanInvariantWrites(ctx: Ctx, c: CXCursor, outp: var seq[Stmt]) =
         outp.add emit(ikInvariantWrite, startLine(c), a = pd, aKey = pk)
   for ch in kids: ctx.scanInvariantWrites(ch, outp)
 
-proc guardedFieldOf(ctx: Ctx, c: CXCursor): tuple[has: bool, fk, fd, lockDisp, lockKey: string] =
-  ## If the MemberRefExpr `c` is a `@guarded_by` field (either form), its access key/display and
-  ## the lock that must be held; else has=false. Shared by the access check and the escape check.
-  if clang_getCursorKind(c) != ckMemberRefExpr: return
-  let (fk, fd) = fieldPath(c)
-  if fk.len == 0: return
-  if fk in ctx.curGuarded:                            # two-arg `@guarded_by(field: lock)`
-    let g = ctx.curGuarded[fk]
-    return (true, fk, fd, g.lockDisp, g.lockKey)
-  if ctx.guardedMember.len > 0:                       # single-arg `@guarded_by(lock)` on the member
-    let declUsr = referencedUsr(c)
-    if declUsr in ctx.guardedMember:
-      let kids = collectChildren(c)
-      if kids.len >= 1 and clang_getCursorKind(unwrap(kids[0])) == ckDeclRefExpr:
-        let base = unwrap(kids[0])
-        let lockName = ctx.guardedMember[declUsr]
-        return (true, fk, fd, spelling(base) & "->" & lockName, referencedUsr(base) & "::" & lockName)
+const
+  lockTypes = ["pthread_mutex_t", "pthread_rwlock_t", "pthread_spinlock_t", "mtx_t",
+               "std::mutex", "std::recursive_mutex", "std::timed_mutex",
+               "std::recursive_timed_mutex", "std::shared_mutex", "std::shared_timed_mutex"]
+  syncTypes = ["pthread_cond_t", "cnd_t", "pthread_once_t", "once_flag", "pthread_barrier_t",
+               "sem_t", "std::condition_variable", "std::condition_variable_any",
+               "std::once_flag"]          ## made to be used by several threads without a lock
+  threadStarters = ["pthread_create", "thrd_create", "thread", "jthread", "async"]
 
-proc scanGuardedAccess(ctx: Ctx, c: CXCursor, outp: var seq[Stmt], seen: var HashSet[string]) =
-  ## CONCURRENCY: emit ikGuardedAccess for each read/write of a `@guarded_by(field: lock)` field,
-  ## and ikGuardedEscape where its ADDRESS is taken (`&c->data`) — a pointer to the guarded data
-  ## escapes the lock's reach, so accesses through it can't be verified (an alias can race after
-  ## the lock is dropped; default-red). Deduped per top-level statement (`seen`).
-  if clang_getCursorKind(c) == ckUnaryOperator and ctx.firstTokenSpelling(c) == "&":
+type
+  AccessMode = enum amRead, amWrite, amAddress
+  FieldUse = enum fuNone, fuGuarded, fuUndeclared, fuVariable, fuSetOnce, fuConfined, fuConfinedVar
+
+proc bareType(t: CXType): string =
+  ## The name a type is written with, without qualifiers, array bounds or pointer stars.
+  result = $clang_getTypeSpelling(t)
+  let b = result.find('[')
+  if b >= 0: result = result[0 ..< b]
+  result = result.replace("const ", "").replace("volatile ", "").replace("struct ", "")
+  result = result.strip(chars = {' ', '*', '&'})
+
+proc namesType(t: CXType, names: openArray[string]): bool =
+  let n = bareType(t)
+  for x in names:
+    if n == x or (x.startsWith("std::") and n == x[5 .. ^1]): return true
+
+proc isAnonymousRecord(c: CXCursor): bool =
+  let n = spelling(c)
+  n.len == 0 or "(anonymous" in n or "(unnamed" in n
+
+proc heldLockName(ctx: Ctx, rec: CXCursor): string =
+  ## The name of the first lock among the fields of `rec` ("" = it holds none).
+  let key = usr(rec)
+  if key in ctx.lockRecords[]: return ctx.lockRecords[][key]
+  for f in collectChildren(rec):
+    let k = clang_getCursorKind(f)
+    if k == ckFieldDecl and namesType(clang_getCursorType(f), lockTypes):
+      result = spelling(f)
+      break
+    if k in [ckStructDecl, ckUnionDecl, ckClassDecl] and isAnonymousRecord(f):
+      result = ctx.heldLockName(f)
+      if result.len > 0: break
+  ctx.lockRecords[][key] = result
+
+proc ownerRecord(field: CXCursor): CXCursor =
+  ## The named record a field is a member of, through anonymous structs and unions.
+  result = clang_getCursorSemanticParent(field)
+  for _ in 0 ..< 8:
+    if not isAnonymousRecord(result): return
+    let up = clang_getCursorSemanticParent(result)
+    if clang_getCursorKind(up) notin [ckStructDecl, ckUnionDecl, ckClassDecl]: return
+    result = up
+
+proc needsNoLock(field: CXCursor): bool =
+  ## A field whose TYPE says it may be used without one: a lock or another synchronisation
+  ## object, an atomic, or a const.
+  let t = clang_getCursorType(field)
+  if namesType(t, lockTypes) or namesType(t, syncTypes): return true
+  if clang_isConstQualifiedType(t) != 0: return true
+  for n in [$clang_getTypeSpelling(t), $clang_getTypeSpelling(clang_getCanonicalType(t))]:
+    if n.startsWith("_Atomic") or n.startsWith("std::atomic") or n.startsWith("atomic_") or
+       " _Atomic" in n: return true
+
+proc resolveInvLValue(byName: Table[string, string], expr: string):
+    tuple[ok: bool, key, disp: string]
+
+proc isSharedStorage(ctx: Ctx, v: CXCursor): bool =
+  ## Is `v` a variable every thread sees: file-scope or `static`, and not thread-local?
+  if clang_getCursorKind(v) != ckVarDecl: return false
+  let parent = clang_getCursorKind(clang_getCursorSemanticParent(v))
+  let fileScope = ctx.globalVars.getOrDefault(spelling(v)) == usr(v) or
+                  parent in [ckStructDecl, ckClassDecl, ckNamespace]
+  if not fileScope and hasAutomaticStorage(v): return false
+  for t in ctx.cursorTokens(v):
+    if t in ["thread_local", "_Thread_local", "__thread"]: return false
+    if t == "=": break
+  true
+
+proc sectionAt(ctx: Ctx, c: CXCursor): tuple[found: int, name, lock: string] =
+  ## The `@lock_start` section the expression is in. Where several overlap, which of their locks
+  ## protects the data is not said: `found` counts them.
+  if ctx.sections.len == 0: return
+  let line = startLine(c)
+  let file = fileOf(clang_getCursorLocation(c))
+  for s in ctx.sections:
+    if s.file == file and line > s.first and line <= s.last:
+      inc result.found
+      if result.found == 1: (result.name, result.lock) = (s.name, s.lock)
+      else: result.lock.add "' or '" & s.lock
+
+proc lockOperand(ctx: Ctx, lock: string): string =
+  ## The key of a lock named in an annotation, as far as the names in scope give one.
+  if lock in ctx.lockClasses: return lock
+  let l = resolveInvLValue(ctx.curLockNames, lock)
+  if l.ok: ctx.varClass.getOrDefault(l.key, l.key) else: ""
+
+proc declaredUse(ctx: Ctx, decl: CXCursor, at: CXCursor):
+    tuple[use: FieldUse, lockDisp, lockKey: string] =
+  ## What the sections say about a field or variable that has no declaration of its own.
+  let data = usr(decl)
+  let here = ctx.sectionAt(at)
+  if here.found > 1: return (fuGuarded, here.lock, "")
+  if here.found == 1:
+    for o in ctx.sectionData.getOrDefault(data, @[]):    # two locks for one field protect nothing
+      if o.lock != here.name: return (fuGuarded, o.lock, o.key)
+    let k = ctx.lockOperand(here.lock)
+    return (fuGuarded, here.lock, (if k.len > 0: k else: "=" & here.lock))
+  if data in ctx.sectionData:
+    let o = ctx.sectionData[data][0]
+    return (fuGuarded, o.lock, o.key)
+  (fuNone, "", "")
+
+proc fieldUse(ctx: Ctx, c: CXCursor):
+    tuple[use: FieldUse, key, disp, lockDisp, lockKey, base, typeKey: string] =
+  ## What the lock check has to know about the access `c` to a field or to a shared variable.
+  let decl = clang_getCursorReferenced(c)
+  if clang_getCursorKind(c) == ckDeclRefExpr:
+    if not ctx.threadScope and ctx.sections.len == 0 and usr(decl) notin ctx.guardedMember: return
+    if not ctx.isSharedStorage(decl) or needsNoLock(decl): return
+    result.key = usr(decl)
+    result.disp = spelling(c)
+    result.base = result.key
+    if result.key in ctx.guardedMember:
+      result.use = fuGuarded
+      result.lockDisp = ctx.guardedMember[result.key]
+      result.lockKey = ctx.lockOperand(result.lockDisp)
+      return
+    if result.key in ctx.setOnceMember:
+      result.use = fuSetOnce
+      return
+    if result.key in ctx.confined:
+      if result.key in ctx.confinedBad:
+        result.use = fuConfinedVar
+        result.typeKey = ctx.confinedBad[result.key]
+      return
+    if clang_Location_isInSystemHeader(clang_getCursorLocation(decl)) != 0: return
+    let d = ctx.declaredUse(decl, c)
+    if d.use != fuNone: (result.use, result.lockDisp, result.lockKey) = d
+    elif ctx.threadScope:
+      result.use = fuVariable
+      result.typeKey = result.key
+    return
+  if clang_getCursorKind(c) != ckMemberRefExpr: return
+  let field = decl
+  if clang_getCursorKind(field) != ckFieldDecl or spelling(field).len == 0: return
+  let kids = collectChildren(c)
+  let path = (if kids.len == 0: ("this", "this", "this") else: ctx.lockPath(kids[0]))
+  let (base, baseDisp, owner) = path
+  let name = spelling(c)
+  result.base = owner
+  result.key = (if base.len > 0: base & "::" & name else: "?::" & name)
+  result.disp = (if baseDisp.len > 0: baseDisp & "->" & name else: name)
+  if base.len > 0 and result.key in ctx.curGuarded:       # `@guarded_by(field: lock)`
+    let g = ctx.curGuarded[result.key]
+    result.use = fuGuarded
+    result.lockDisp = g.lockDisp
+    result.lockKey = g.lockKey
+    return
+  let declUsr = usr(field)
+  let rec = ownerRecord(field)
+  if declUsr in ctx.guardedMember:                        # `@guarded_by(lock)` on the member
+    result.use = fuGuarded
+    let lock = ctx.guardedMember[declUsr]
+    var sibling = false
+    proc look(r: CXCursor) =
+      for f in collectChildren(r):
+        if clang_getCursorKind(f) == ckFieldDecl and spelling(f) == lock: sibling = true
+        elif clang_getCursorKind(f) in [ckStructDecl, ckUnionDecl] and isAnonymousRecord(f): look(f)
+    look(rec)
+    if sibling:
+      result.lockDisp = (if baseDisp.len > 0: baseDisp & "->" & lock else: lock)
+      if base.len > 0: result.lockKey = base & "::" & lock
+    else:                                                 # a global lock, or a lock class
+      result.lockDisp = lock
+      if lock in ctx.lockClasses: result.lockKey = lock
+      elif lock in ctx.globalVars:
+        let g = ctx.globalVars[lock]
+        result.lockKey = ctx.varClass.getOrDefault(g, g)
+    return
+  if declUsr in ctx.setOnceMember:
+    result.use = fuSetOnce
+    return
+  if needsNoLock(field): return
+  let recName = spelling(rec)
+  if usr(rec) in ctx.confined or recName in ctx.confinedNames:
+    result.use = fuConfined
+    result.typeKey = recName
+    return
+  # a member of a struct that is itself a member (`o->in.n`) is part of `in`, which is asked
+  # about instead — unless the inner struct brings its own lock
+  result.lockDisp = ctx.heldLockName(rec)
+  if result.lockDisp.len == 0 and kids.len > 0:
+    var b = unwrap(kids[0])
+    while clang_getCursorKind(b) == ckArraySubscriptExpr and
+          isArrayType(unwrap(collectChildren(b)[0])): b = unwrap(collectChildren(b)[0])
+    if clang_getCursorKind(b) == ckMemberRefExpr and
+       clang_getCanonicalType(clang_getCursorType(b)).kind != tyPointer: return
+  if result.lockDisp.len > 0:
+    result.use = fuUndeclared
+    return
+  let d = ctx.declaredUse(field, c)
+  if d.use != fuNone: (result.use, result.lockDisp, result.lockKey) = d
+  elif ctx.threadScope:
+    result.use = fuUndeclared
+    result.typeKey = (if recName.len > 0: recName else: "<unnamed>")
+
+proc seenKey(c: CXCursor): string = $startOffset(c) & ":" & $endOffset(c) & ":" & spelling(c)
+
+proc recordOf(v: CXCursor): tuple[rec: CXCursor, pointer, found: bool] =
+  ## The struct a variable or expression is, or points to.
+  var t = clang_getCanonicalType(clang_getCursorType(v))
+  if isArrayType(v): t = clang_getCanonicalType(clang_getArrayElementType(t))
+  elif t.kind == tyPointer:
+    result.pointer = true
+    t = clang_getCanonicalType(clang_getPointeeType(t))
+  result.rec = clang_getTypeDeclaration(t)
+  result.found = clang_getCursorKind(result.rec) in [ckStructDecl, ckUnionDecl, ckClassDecl]
+
+proc isLocalVar(ctx: Ctx, d: CXCursor): bool =
+  clang_getCursorKind(d) == ckVarDecl and hasAutomaticStorage(d) and
+    ctx.globalVars.getOrDefault(spelling(d)) != usr(d)
+
+proc followed(ctx: Ctx, e: CXCursor): string =
+  ## The variable `e` names, or whose address it takes, when the lock check follows whether its
+  ## object is shared: one declared `@unshared`, or a local that holds or points to a struct.
+  var u = unwrap(e)
+  if clang_getCursorKind(u) == ckUnaryOperator and ctx.firstTokenSpelling(u) == "&":
+    let kids = collectChildren(u)
+    if kids.len == 1: u = unwrap(kids[0])
+    if clang_getCursorKind(u) == ckDeclRefExpr and recordOf(u).pointer: return ""
+  if clang_getCursorKind(u) != ckDeclRefExpr: return ""
+  let key = referencedUsr(u)
+  if key in ctx.curUnshared: return key
+  let d = clang_getCursorReferenced(u)
+  if ctx.threadScope and clang_getCursorKind(d) in [ckVarDecl, ckParmDecl] and
+     (clang_getCursorKind(d) == ckParmDecl or ctx.isLocalVar(d)) and recordOf(d).found: key else: ""
+
+proc rebindOf(ctx: Ctx, v, value: CXCursor, hasValue, certain: bool, line: int,
+              outp: var seq[Stmt]) =
+  ## `v = value`: the lock check follows what the pointer `v` designates.
+  let declares = clang_getCursorKind(v) == ckVarDecl
+  let key = (if declares: usr(v) else: referencedUsr(v))
+  if key.len == 0: return
+  let mine = key in ctx.curUnshared
+  if not mine and not ctx.threadScope: return
+  # only a pointer or an index can come to designate something else: `&s` of a struct or a lock
+  # leaves it the object it is
+  let t = clang_getCanonicalType(clang_getCursorType(v))
+  if t.kind != tyPointer and (not isIntegerType(v) or namesType(clang_getCursorType(v), lockTypes)):
+    return
+  var source = ""
+  if hasValue and certain:
+    let u = unwrap(value)
+    if clang_getCursorKind(u) == ckCXXNewExpr or
+       (clang_getCursorKind(u) == ckCallExpr and
+        (spelling(u) in allocators or spelling(u) in ctx.customAllocRes)):
+      let d = (if declares: v else: clang_getCursorReferenced(v))
+      if spelling(u) != "realloc" and (mine or (ctx.threadScope and ctx.isLocalVar(d))):
+        outp.add emit(ikLockRebind, line, aKey = key)
+        outp.add emit(ikUnsharedStart, line, aKey = key)  # a new object, which nobody else has
+        return
+    else: source = ctx.lockPath(u).key
+  outp.add emit(ikLockRebind, line, a = spelling(v), aKey = key, bKey = source)
+
+const deallocatorNames = ["free", "realloc"]
+const keepsNothing = ["memset", "memcpy", "memmove", "memcmp", "free", "realloc",
+                      "pthread_mutex_init", "pthread_mutex_destroy", "pthread_cond_init",
+                      "pthread_cond_destroy", "pthread_rwlock_init", "pthread_rwlock_destroy",
+                      "pthread_spin_init", "pthread_spin_destroy", "mtx_init", "mtx_destroy",
+                      "cnd_init", "cnd_destroy", "pthread_cond_wait", "pthread_cond_signal",
+                      "pthread_cond_broadcast", "pthread_cond_timedwait", "cnd_wait",
+                      "cnd_signal", "cnd_broadcast", "pthread_join", "thrd_join", "printf",
+                      "fprintf", "snprintf", "puts", "strlen", "strcmp", "strcpy", "strncpy"]
+  ## Functions that keep no pointer they are given, start no thread, and assign no pointer field.
+
+proc keepsParam(ctx: Ctx, callee: CXCursor, idx: int, depth = 0): bool =
+  ## May the function store its parameter where it outlives the call, or give it to a thread? A
+  ## body in view answers; so does `@borrows`, which the function is checked against. A library
+  ## function of the system headers is taken not to. Anything else may.
+  if clang_Cursor_isNull(callee) != 0: return true
+  if spelling(callee) in keepsNothing: return false
+  if spelling(callee) in threadStarters: return true
+  for (i, instr, accessor) in ctx.bodyContracts.getOrDefault(spelling(callee), @[]):
+    if i == idx and instr == ikBorrow and accessor.len == 0: return false
+  for n in ctx.unshared.getOrDefault(spelling(callee), @[]):
+    let ps = collectChildren(callee).filterIt(clang_getCursorKind(it) == ckParmDecl)
+    if idx < ps.len and spelling(ps[idx]) == n: return false      # checked at its exits
+  let def = clang_getCursorDefinition(callee)
+  if clang_Cursor_isNull(def) != 0:
+    return clang_Location_isInSystemHeader(clang_getCursorLocation(callee)) == 0
+  if depth > 6: return true
+  let ps = collectChildren(def).filterIt(clang_getCursorKind(it) == ckParmDecl)
+  if idx >= ps.len: return true
+  let p = usr(ps[idx])
+  proc names(e: CXCursor): bool =
+    let u = unwrap(e)
+    clang_getCursorKind(u) == ckDeclRefExpr and referencedUsr(u) == p
+  proc kept(c: CXCursor): bool =
     let kids = collectChildren(c)
-    if kids.len >= 1:
-      let g = ctx.guardedFieldOf(unwrap(kids[0]))
-      if g.has and g.fk notin seen:                   # &<guarded field>: the address escapes
-        seen.incl g.fk
-        outp.add emit(ikGuardedEscape, startLine(c), a = g.fd, aKey = g.fk)
-        return                                        # not also a plain access of the operand
-  let g = ctx.guardedFieldOf(c)
-  if g.has and g.fk notin seen:
-    seen.incl g.fk
-    outp.add emit(ikGuardedAccess, startLine(c), a = g.fd, aKey = g.fk,
-                  b = g.lockDisp, bKey = g.lockKey)
-  for ch in collectChildren(c): ctx.scanGuardedAccess(ch, outp, seen)
+    case clang_getCursorKind(c)
+    of ckCallExpr:
+      for i in 1 ..< kids.len:
+        if names(kids[i]) and ctx.keepsParam(clang_getCursorReferenced(c), i - 1, depth + 1):
+          return true
+    of ckBinaryOperator:
+      if kids.len == 2 and ctx.binOperator(c) == "=" and names(kids[1]): return true
+    of ckVarDecl:
+      if kids.len > 0 and names(kids[^1]): return true            # a copy is not followed here
+    of ckReturnStmt, ckInitListExpr, ckLambdaExpr:
+      for k in kids:
+        if names(k): return true
+      if clang_getCursorKind(c) == ckLambdaExpr:
+        proc inside(x: CXCursor): bool =
+          if names(x): return true
+          for y in collectChildren(x):
+            if inside(y): return true
+        if inside(c): return true
+    else: discard
+    for k in kids:
+      if kept(k): return true
+  kept(def)
+
+proc threadObjects(ctx: Ctx, call: CXCursor):
+    seq[tuple[key, disp: string, frame, single: bool, loop: string]] =
+  ## What a call that starts a thread gives it: the objects its arguments lead to. `frame`: the
+  ## object is a local of this function; `single`: it brings no protection of its own, so only
+  ## one thread may have it.
+  let kids = collectChildren(call)
+  let first = (case spelling(call)
+               of "pthread_create": 4
+               of "thrd_create": 3
+               else: 1)
+  var found: seq[tuple[key, disp: string, frame, single: bool, loop: string]]
+  proc add(u: CXCursor, byAddress: bool, loop = "") =
+    let d = clang_getCursorReferenced(u)
+    if clang_getCursorKind(d) notin [ckVarDecl, ckParmDecl]: return
+    if ctx.isSharedStorage(d): return                      # asked about where it is declared
+    let r = recordOf(u)
+    let pointer = clang_getCanonicalType(clang_getCursorType(u)).kind == tyPointer
+    if not byAddress and not pointer and not isArrayType(d): return      # a copy
+    let auto = (byAddress or isArrayType(d)) and hasAutomaticStorage(d)
+    found.add (referencedUsr(u), spelling(u), auto,
+               loop.len == 0 and (not r.found or usr(r.rec) in ctx.confined or
+                                  spelling(r.rec) in ctx.confinedNames), loop)
+  proc visit(e: CXCursor, captured: bool) =
+    let u = unwrap(e)
+    let k = clang_getCursorKind(u)
+    if k == ckDeclRefExpr: add(u, captured)
+    elif k == ckUnaryOperator and ctx.firstTokenSpelling(u) == "&":
+      let uk = collectChildren(u)
+      if uk.len == 1:
+        var root = unwrap(uk[0])
+        var each = ""                                     # `&args[i]`: one element per thread
+        while clang_getCursorKind(root) in [ckMemberRefExpr, ckArraySubscriptExpr]:
+          let rk = collectChildren(root)
+          if rk.len == 0: break
+          if clang_getCursorKind(root) == ckArraySubscriptExpr and rk.len == 2:
+            for h in ctx.loopHeads:
+              if h.index == referencedUsr(unwrap(rk[1])): each = h.id
+          let up = unwrap(rk[0])
+          if clang_getCanonicalType(clang_getCursorType(up)).kind == tyPointer and
+             not isArrayType(up):
+            add(up, false, each)
+            return
+          root = up
+        if clang_getCursorKind(root) == ckDeclRefExpr: add(root, true, each)
+    elif k == ckLambdaExpr:
+      for ch in collectChildren(u): visit(ch, true)
+    elif captured:
+      for ch in collectChildren(u): visit(ch, true)
+    elif k == ckCallExpr:                                  # `std::ref(x)`
+      for ch in collectChildren(u): visit(ch, spelling(u) in ["ref", "cref"])
+  for i in first ..< kids.len: visit(kids[i], false)
+  found
+
+proc threadHandle(ctx: Ctx, e: CXCursor): string =
+  ## The variable a thread handle is kept in. One kept in an array by a loop over the whole array
+  ## stands for all of them: the key then names the loop's header, and a loop with the same
+  ## header joins them all.
+  let u = unwrap(e)
+  var x = u
+  if clang_getCursorKind(u) == ckUnaryOperator and ctx.firstTokenSpelling(u) == "&":
+    let k = collectChildren(u)
+    if k.len == 1: x = unwrap(k[0])
+  if clang_getCursorKind(x) == ckArraySubscriptExpr:
+    let k = collectChildren(x)
+    if k.len == 2:
+      let i = unwrap(k[1])
+      if clang_getCursorKind(i) == ckDeclRefExpr:
+        let b = ctx.lockPath(k[0])
+        for h in ctx.loopHeads:
+          if h.index == referencedUsr(i) and b.key.len > 0: return b.key & "[" & h.text & "]"
+        return ""
+  ctx.lockPath(x).key
+
+proc unsharedParams(ctx: Ctx, call: CXCursor): seq[tuple[idx: int, name: string]] =
+  ## What the callee declares `@unshared`: parameters by position, globals by name (idx -1).
+  let callee = clang_getCursorReferenced(call)
+  if clang_Cursor_isNull(callee) != 0: return
+  var names = ctx.unshared.getOrDefault(spelling(callee), @[])
+  if names.len == 0: names = ctx.unshared.getOrDefault(qualName(callee), @[])
+  if names.len == 0: return
+  let params = collectChildren(callee).filterIt(clang_getCursorKind(it) == ckParmDecl)
+  for n in names:
+    var at = -1
+    for i, p in params:
+      if spelling(p) == n: at = i
+    if at >= 0: result.add (at, n)
+    elif n in ctx.globalVars: result.add (-1, n)
+
+type PtrSource = tuple[kind: int, v, lock, disp, field: string]
+  ## Where a pointer value comes from: `kind` -1 = the variable `v`, else as ikPtrLoad's `off`
+
+proc pointsToData(e: CXCursor): bool =
+  ## A pointer (or array) whose target is no struct: a struct answers for itself, by its type.
+  let t = clang_getCanonicalType(clang_getCursorType(e))
+  if t.kind != tyPointer and not isArrayType(e): return false
+  let p = (if t.kind == tyPointer: clang_getCanonicalType(clang_getPointeeType(t))
+           else: clang_getCanonicalType(clang_getArrayElementType(t)))
+  clang_getCursorKind(clang_getTypeDeclaration(p)) notin [ckStructDecl, ckUnionDecl, ckClassDecl] and
+    clang_getResultType(p).kind == 0                      # nor a function
+
+proc nameOf(ctx: Ctx, e: CXCursor, key: string): string =
+  ## The spelling of the variable `key` inside `e`.
+  if clang_getCursorKind(e) == ckDeclRefExpr and referencedUsr(e) == key: return spelling(e)
+  for ch in collectChildren(e):
+    let n = ctx.nameOf(ch, key)
+    if n.len > 0: return n
+
+proc pointerSources(ctx: Ctx, e: CXCursor): seq[PtrSource] =
+  ## The protected data the value of the pointer expression `e` leads to.
+  var c = e
+  for _ in 0 ..< 8:                                        # a cast from a number, before unwrapping
+    let k = clang_getCursorKind(c)
+    if k notin [ckUnexposedExpr, ckParenExpr, ckCStyleCastExpr]: break
+    let kids = collectChildren(c)
+    if kids.len == 0: break
+    if k == ckCStyleCastExpr and clang_getCanonicalType(clang_getCursorType(c)).kind == tyPointer and
+       isIntegerType(unwrap(kids[^1])):
+      let v = constIntValue(unwrap(kids[^1]))
+      if not (v.known and v.value == 0): return @[(2, "", "", "", "")]
+      return
+    c = kids[^1]
+  let u = unwrap(e)
+  let kids = collectChildren(u)
+  case clang_getCursorKind(u)
+  of ckDeclRefExpr, ckMemberRefExpr:
+    if not pointsToData(u): return
+    let d = clang_getCursorReferenced(u)
+    if clang_getCursorKind(u) == ckDeclRefExpr and not ctx.isSharedStorage(d):
+      return @[(-1, referencedUsr(u), "", "", "")]
+    let f = ctx.fieldUse(u)
+    if f.use == fuGuarded: return @[(0, "", f.lockKey, f.lockDisp, f.key)]
+    if f.use == fuSetOnce and clang_isConstQualifiedType(clang_getPointeeType(
+         clang_getCanonicalType(clang_getCursorType(u)))) == 0:
+      return @[(1, "", "", f.disp, f.key)]
+  of ckUnaryOperator:
+    if ctx.firstTokenSpelling(u) == "&" and kids.len == 1:
+      let o = unwrap(kids[0])
+      if clang_getCursorKind(o) == ckArraySubscriptExpr:
+        let ok = collectChildren(o)
+        if ok.len == 2: return ctx.pointerSources(ok[0])
+    elif ctx.incDecDelta(u) != 0 and kids.len == 1: return ctx.pointerSources(kids[0])
+    elif ctx.firstTokenSpelling(u) == "*" and kids.len == 1 and pointsToData(u):
+      return ctx.pointerSources(kids[0])                   # `*pp`: protected as `pp` is
+  of ckArraySubscriptExpr:
+    if kids.len == 2 and pointsToData(u): return ctx.pointerSources(kids[0])
+  of ckBinaryOperator:
+    let op = ctx.binOperator(u)
+    if op in ["+", "-"]:
+      for k in kids:
+        if pointsToData(unwrap(k)): result.add ctx.pointerSources(k)
+    elif op in [",", "="] and kids.len == 2: return ctx.pointerSources(kids[1])
+  of ckConditionalOperator:
+    if kids.len == 3: return ctx.pointerSources(kids[1]) & ctx.pointerSources(kids[2])
+  of ckCallExpr:
+    # `strchr(s->buf, c)`: a result may point into what an argument points to, unless the call
+    # makes something new
+    if spelling(u) in allocators or spelling(u) in ctx.customAllocRes or not pointsToData(u): return
+    for i in 1 ..< kids.len:
+      if pointsToData(unwrap(kids[i])): result.add ctx.pointerSources(kids[i])
+  else: discard
+
+proc usePointer(ctx: Ctx, e: CXCursor, how, line: int, outp: var seq[Stmt]) =
+  ## What `e` points to is read (`how` 0), written (1), or handed on for keeps (2). Reading the
+  ## field itself already needs the lock; a pointer taken from it earlier is checked here.
+  if not ctx.threadScope: return
+  for s in ctx.pointerSources(e):
+    let v = unwrap(e)
+    let name = (if spelling(v).len > 0: spelling(v) else: "the pointer")
+    case s.kind
+    of -1: outp.add emit(ikPtrUse, line, a = ctx.nameOf(e, s.v), aKey = s.v, off = how)
+    else:
+      if (s.kind == 0 and how == 2) or (s.kind == 1 and how == 1) or s.kind == 2:
+        let tmp = "\x05" & $startOffset(e)
+        outp.add emit(ikPtrLoad, line, a = name, aKey = tmp, b = s.disp, bKey = s.lock,
+                      cKey = s.field, off = s.kind)
+        outp.add emit(ikPtrUse, line, a = name, aKey = tmp, off = how)
+
+proc loadPointer(ctx: Ctx, key, name: string, value: CXCursor, line: int, outp: var seq[Stmt]) =
+  ## `key = value` for a pointer to plain data: it is protected as what it was taken from is.
+  if not ctx.threadScope: return
+  for s in ctx.pointerSources(value):
+    if s.kind >= 0:
+      outp.add emit(ikPtrLoad, line, a = name, aKey = key, b = s.disp, bKey = s.lock,
+                    cKey = s.field, off = s.kind, off2 = 1)
+    elif s.v != key and referencedUsr(unwrap(value)) != s.v:    # `q = p + 1`; a plain copy is a rebind
+      outp.add emit(ikPtrLoad, line, a = name, aKey = key, bKey = s.v, off = 3, off2 = 1)
+
+proc mayStartThread(ctx: Ctx, callee: CXCursor, depth = 0): bool =
+  ## May a call of this function leave a thread running, which can reach every global?
+  if clang_Cursor_isNull(callee) != 0: return true
+  if spelling(callee) in threadStarters: return true
+  if spelling(callee) in keepsNothing or spelling(callee) in ctx.unshared: return false
+  let def = clang_getCursorDefinition(callee)
+  if clang_Cursor_isNull(def) != 0:
+    return clang_Location_isInSystemHeader(clang_getCursorLocation(callee)) == 0
+  if depth > 6: return true
+  proc visit(c: CXCursor): bool =
+    if clang_getCursorKind(c) == ckCallExpr and
+       ctx.mayStartThread(clang_getCursorReferenced(c), depth + 1): return true
+    for ch in collectChildren(c):
+      if visit(ch): return true
+  visit(def)
+
+proc scanLockCall(ctx: Ctx, c: CXCursor, kids: seq[CXCursor], outp, post: var seq[Stmt]) =
+  ## What a call does to who can reach the objects it is given.
+  let callee = spelling(c)
+  let line = startLine(c)
+  let demands = ctx.unsharedParams(c)
+  for d in demands:
+    if d.idx < 0:
+      outp.add emit(ikUnsharedCall, line, a = callee, b = d.name, cKey = ctx.globalVars[d.name])
+    elif d.idx + 1 < kids.len:
+      let arg = kids[d.idx + 1]
+      let p = ctx.lockPath(arg)
+      outp.add emit(ikUnsharedCall, line, a = callee,
+                    b = (if p.disp.len > 0: p.disp else: "the argument for '" & d.name & "'"),
+                    cKey = p.owner)
+  if not ctx.threadScope: return
+  if callee in ["pthread_join", "thrd_join"] and kids.len >= 2:
+    let h = ctx.threadHandle(kids[1])
+    if h.len > 0 and not h.endsWith("\x04]"): post.add emit(ikThreadJoin, line, bKey = h)
+    return
+  if callee == "join" and kids.len >= 1 and clang_getCursorKind(unwrap(kids[0])) == ckMemberRefExpr:
+    let on = collectChildren(unwrap(kids[0]))            # `t.join()`
+    if on.len == 1 and "thread" in $clang_getTypeSpelling(clang_getCursorType(unwrap(on[0]))):
+      let h = ctx.lockPath(on[0]).key
+      if h.len > 0: post.add emit(ikThreadJoin, line, bKey = h)
+      return
+  if callee in threadStarters:
+    let h = (if callee in ["pthread_create", "thrd_create"] and kids.len >= 2:
+               ctx.threadHandle(kids[1]) else: ctx.threadVar)
+    for i in 1 ..< kids.len:
+      let r = recordOf(unwrap(kids[i]))
+      if r.found and (usr(r.rec) in ctx.confined or spelling(r.rec) in ctx.confinedNames):
+        outp.add emit(ikConfinedShared, line, a = ctx.lockPath(kids[i]).disp, b = spelling(r.rec),
+                      cKey = (let o = ctx.threadObjects(c); if o.len > 0: o[0].key else: ""))
+    for i, o in ctx.threadObjects(c):
+      post.add emit(ikThreadStart, line, a = o.disp, aKey = o.key, bKey = h,
+                    off = ord(o.frame), off2 = ord(o.single), off3 = ord(i == 0), cKey = o.loop)
+    for g in ctx.curUnshared:                            # every thread can reach a global
+      if g in toSeq(ctx.globalVars.values):
+        post.add emit(ikThreadStart, line, a = "a global", aKey = g, bKey = h)
+    return
+  let known = callee in lockAcquirers or callee in lockReleasers or callee in lockTryAcquirers
+  if not known and callee notin deallocatorNames:
+    # a pointer to plain data passed on: used during the call, or for longer
+    let to = clang_getCursorReferenced(c)
+    let ps = (if clang_Cursor_isNull(to) != 0: @[]
+              else: collectChildren(to).filterIt(clang_getCursorKind(it) == ckParmDecl))
+    for i in 1 ..< kids.len:
+      if not pointsToData(unwrap(kids[i])): continue
+      let writes = i - 1 >= ps.len or clang_isConstQualifiedType(clang_getPointeeType(
+        clang_getCanonicalType(clang_getCursorType(ps[i - 1])))) == 0
+      ctx.usePointer(kids[i], (if ctx.keepsParam(to, i - 1): 2
+                               elif writes and i - 1 < ps.len: 1 else: 0), line, outp)
+  if not known:
+    let target = clang_getCursorReferenced(c)
+    for i in 1 ..< kids.len:
+      let v = ctx.followed(kids[i])
+      if v.len > 0 and ctx.keepsParam(target, i - 1):
+        # given to a function that may keep it: the object can be found from now on
+        post.add emit(ikUnsharedEnd, line, aKey = v, off = 1)
+    if ctx.curUnshared.len > 0 and ctx.mayStartThread(target):
+      for g in ctx.curUnshared:
+        if g in toSeq(ctx.globalVars.values): post.add emit(ikUnsharedEnd, line, aKey = g, off = 1)
+  if ctx.threadScope and not known: post.add emit(ikLockCall, line, a = callee)
+
+proc scanLockUse(ctx: Ctx, c: CXCursor, outp, post: var seq[Stmt], seen: var HashSet[string],
+                 mode: AccessMode, constView, certain, later, viaDot: bool,
+                 asCallee = false, element = "") =
+  ## Emit what the lock check needs of the expression `c`: each access to data that a lock
+  ## protects, might protect, or that is `@set_once`; and, into `post`, what the expression makes
+  ## of the pointers the locks are reached through. `mode` says what happens to the value of `c`;
+  ## `constView`, that an array decays to a pointer that cannot write it; `certain`, that `c` is
+  ## evaluated whenever the statement is; `later`, that it runs at another time (a lambda body);
+  ## `viaDot`, that only a member of `c` is accessed.
+  let k = clang_getCursorKind(c)
+  if k == ckSizeOfExpr: return
+  let kids = collectChildren(c)
+  template sub(x: CXCursor, m = amRead, cv = false, sure = certain, lt = later, dot = false) =
+    ctx.scanLockUse(x, outp, post, seen, m, cv, sure, lt, dot)
+  case k
+  of ckLambdaExpr:
+    for ch in kids: sub(ch, sure = false, lt = true)
+    return
+  of ckUnexposedExpr, ckParenExpr, ckCStyleCastExpr:
+    var cv = constView
+    let t = clang_getCursorType(c)
+    if t.kind == tyPointer and clang_isConstQualifiedType(clang_getPointeeType(t)) != 0: cv = true
+    for ch in kids:
+      ctx.scanLockUse(ch, outp, post, seen, mode, cv, certain, later, viaDot, asCallee, element)
+    return
+  of ckUnaryOperator:
+    let op = ctx.firstTokenSpelling(c)
+    let d = ctx.incDecDelta(c)
+    if op == "*" and d == 0 and kids.len == 1 and mode != amAddress:
+      ctx.usePointer(kids[0], ord(mode == amWrite), startLine(c), outp)
+    for ch in kids:
+      sub(ch, (if op == "&": amAddress elif d != 0: amWrite else: amRead))
+    if kids.len == 1 and (d != 0 or op == "&"):
+      let o = unwrap(kids[0])
+      if clang_getCursorKind(o) == ckDeclRefExpr:         # `s++`, or `&s` handed out
+        ctx.rebindOf(o, o, false, false, startLine(c), post)
+      elif clang_getCursorKind(o) == ckMemberRefExpr and ctx.threadScope and
+           clang_getCanonicalType(clang_getCursorType(o)).kind == tyPointer:
+        post.add emit(ikLockRebind, startLine(c), aKey = "*::~" & spelling(o))
+    return
+  of ckBinaryOperator, ckCompoundAssign:
+    let op = (if k == ckBinaryOperator: ctx.binOperator(c) else: "")
+    if kids.len == 2 and (k == ckCompoundAssign or op == "="):
+      sub(kids[1])
+      sub(kids[0], amWrite)
+      let lhs = unwrap(kids[0])
+      let target = (if pointsToData(lhs): ctx.fieldUse(lhs) else: (fuNone, "", "", "", "", "", ""))
+      if clang_getCursorKind(lhs) == ckDeclRefExpr and not ctx.isSharedStorage(clang_getCursorReferenced(lhs)):
+        ctx.rebindOf(lhs, kids[1], op == "=", certain, startLine(c), post)
+        if op == "=" and pointsToData(lhs):
+          ctx.loadPointer(referencedUsr(lhs), spelling(lhs), kids[1], startLine(c), post)
+      elif op == "=" and pointsToData(lhs) and ctx.threadScope:
+        # a pointer stored in shared data: what the data held is taken out, and what is stored is
+        # protected by the data's lock from here on
+        if target.key.len > 0: post.add emit(ikPtrTaken, startLine(c), cKey = target.key)
+        for src in ctx.pointerSources(kids[1]):
+          if src.kind == -1 and target.use == fuGuarded:
+            post.add emit(ikPtrLoad, startLine(c), a = ctx.nameOf(kids[1], src.v), aKey = src.v,
+                          b = target.lockDisp, bKey = target.lockKey, cKey = target.key, off2 = 1)
+          elif not (src.kind == 0 and target.use == fuGuarded and src.lock == target.lockKey):
+            ctx.usePointer(kids[1], 2, startLine(c), outp)
+            break
+      if clang_getCursorKind(lhs) == ckDeclRefExpr and ctx.isSharedStorage(clang_getCursorReferenced(lhs)):
+        ctx.rebindOf(lhs, kids[1], op == "=", certain, startLine(c), post)
+      elif clang_getCursorKind(lhs) == ckMemberRefExpr and ctx.threadScope and
+           clang_getCanonicalType(clang_getCursorType(lhs)).kind == tyPointer:
+        # whatever object the field belongs to, a path through a field of this name may now
+        # lead elsewhere
+        post.add emit(ikLockRebind, startLine(c), aKey = "*::~" & spelling(lhs))
+      # an object stored where another thread can find it
+      let given = ctx.followed(kids[1])
+      if given.len > 0 and op == "=":
+        var root = lhs
+        var through = false                               # reached through a pointer
+        for _ in 0 ..< 8:
+          if clang_getCursorKind(root) notin
+             [ckMemberRefExpr, ckArraySubscriptExpr, ckUnaryOperator]: break
+          let rk = collectChildren(root)
+          if rk.len == 0: break
+          root = unwrap(rk[0])
+          if clang_getCanonicalType(clang_getCursorType(root)).kind == tyPointer: through = true
+        let rootUsr = (if clang_getCursorKind(root) == ckDeclRefExpr: referencedUsr(root) else: "")
+        let rootDecl = clang_getCursorReferenced(root)
+        let local = rootUsr.len > 0 and not through and
+                    (clang_getCursorKind(rootDecl) == ckParmDecl or ctx.isLocalVar(rootDecl))
+        if rootUsr == given: discard                      # `s->self = s`
+        elif not local:
+          # stored in an object nobody else has yet, it is shared when that one is
+          post.add emit(ikUnsharedEnd, startLine(c), aKey = given,
+                        bKey = (if clang_equalCursors(root, lhs) != 0: "" else: rootUsr))
+        elif clang_equalCursors(root, lhs) == 0:          # in a local struct or array
+          post.add emit(ikUnsharedEnd, startLine(c), aKey = given, bKey = rootUsr)
+      return
+    let short = k == ckBinaryOperator and op in ["&&", "||"]
+    for i, ch in kids: sub(ch, sure = certain and not (short and i > 0))
+    return
+  of ckConditionalOperator:
+    for i, ch in kids: sub(ch, sure = certain and i == 0)
+    return
+  of ckArraySubscriptExpr:
+    if kids.len == 2:
+      # an element of an array member is part of the member; of a pointer member, it is not
+      let whole = isArrayType(unwrap(kids[0]))
+      if not whole and mode != amAddress:
+        ctx.usePointer(kids[0], ord(mode == amWrite), startLine(c), outp)
+      var loop = ""
+      let i = unwrap(kids[1])
+      if whole and clang_getCursorKind(i) == ckDeclRefExpr:
+        for h in ctx.loopHeads:
+          if h.index == referencedUsr(i): loop = h.id
+      ctx.scanLockUse(kids[0], outp, post, seen, (if whole: mode else: amRead), true, certain, later,
+                      whole and viaDot, element = loop)
+      sub(kids[1])
+      return
+  of ckCallExpr:
+    let direct = clang_Cursor_isNull(clang_getCursorReferenced(c)) == 0
+    let starts = spelling(c) in threadStarters
+    for i, ch in kids:
+      ctx.scanLockUse(ch, outp, post, seen,
+                      (if starts and i > 0: amAddress else: amRead), false, certain, later, false,
+                      asCallee = direct and i == 0)
+    ctx.scanLockCall(c, kids, outp, post)                # what the call does follows its arguments
+    return
+  of ckInitListExpr:                                      # `struct Args a = { &s };`
+    for ch in kids:
+      let v = ctx.followed(ch)
+      if v.len > 0: post.add emit(ikUnsharedEnd, startLine(c), aKey = v)
+  of ckDeclRefExpr, ckMemberRefExpr:
+    var u = ctx.fieldUse(c)
+    let r = recordOf(c)
+    if viaDot and r.found and not r.pointer:
+      # only a member is accessed: it answers for itself when its struct has a lock, and when
+      # the object is a variable
+      if ctx.heldLockName(r.rec).len > 0 or
+         (k == ckDeclRefExpr and usr(r.rec) notin ctx.confined and
+          spelling(r.rec) notin ctx.confinedNames): u.use = fuNone
+    if k == ckDeclRefExpr and not asCallee:
+      let d = clang_getCursorReferenced(c)
+      if spelling(d) in ctx.unshared and clang_getCursorKind(d) in [ckFunctionDecl, ckCXXMethod]:
+        outp.add emit(ikUnsharedCall, startLine(c), a = spelling(c),
+                      b = "whatever it is called with through a pointer")
+      if referencedUsr(c) in ctx.threadGiven and mode != amAddress and not viaDot and
+         (not r.found or r.pointer == false):
+        outp.add emit(ikLentUse, startLine(c), a = spelling(c), aKey = referencedUsr(c),
+                      bKey = element)
+    if u.use != fuNone:
+      ctx.lockSeen[].incl seenKey(c)
+      let address = mode == amAddress
+      let writes = mode != amRead or
+                   (isArrayType(clang_getCursorReferenced(c)) and not constView)
+      let id = u.key & (if u.use == fuSetOnce and writes: "=" elif address: "&" else: "")
+      if id notin seen or u.key.startsWith("?"):
+        seen.incl id
+        let line = startLine(c)
+        let base = (if later: "" else: u.base)
+        case u.use
+        of fuGuarded:
+          if address: outp.add emit(ikGuardedEscape, line, a = u.disp, aKey = u.key, cKey = base)
+          else:
+            outp.add emit(ikGuardedAccess, line, a = u.disp, aKey = u.key, b = u.lockDisp,
+                          bKey = (if later: "" else: u.lockKey), cKey = base)
+        of fuUndeclared, fuVariable:
+          outp.add emit(ikSharedUndeclared, line, a = u.disp, aKey = u.key, b = u.lockDisp,
+                        bKey = u.typeKey, off = ord(u.use == fuVariable), cKey = base)
+        of fuConfinedVar:
+          outp.add emit(ikConfinedShared, line, a = u.disp, aKey = u.key, cKey = u.typeKey)
+        of fuConfined:
+          var loop = ""                                  # `arg[i].n` in a loop over `i`
+          if kids.len > 0:
+            let b = unwrap(kids[0])
+            if clang_getCursorKind(b) == ckArraySubscriptExpr:
+              let bk = collectChildren(b)
+              if bk.len == 2 and isArrayType(unwrap(bk[0])):
+                for h in ctx.loopHeads:
+                  if h.index == referencedUsr(unwrap(bk[1])): loop = h.id
+          outp.add emit(ikConfinedUse, line, a = u.disp, aKey = u.key, b = u.typeKey, bKey = loop,
+                        cKey = base)
+        of fuSetOnce:
+          outp.add emit(ikSetOnceAccess, line, a = u.disp, aKey = u.key, off = ord(writes),
+                        cKey = base)
+        of fuNone: discard
+    for ch in kids:
+      # `s->in.n`: what is done to `n` is done to `in`; through a pointer it is done elsewhere
+      let inside = clang_getCanonicalType(clang_getCursorType(unwrap(ch))).kind != tyPointer
+      sub(ch, (if inside: mode else: amRead), cv = true, dot = inside)
+    return
+  else: discard
+  for ch in kids: sub(ch)
 
 proc isNullLit(ctx: Ctx, c: CXCursor): bool =
   ## Is `c` a null-pointer constant? `NULL` expands to `((void*)0)`, so peel
@@ -5065,12 +5863,31 @@ proc lowerScalarAssign(ctx: Ctx, name, key: string, rhs: CXCursor, line: int,
   outp.add emit(ikTaint, line, a = name, aKey = key)
 
 proc scanGuarded(ctx: Ctx, c: CXCursor, outp: var seq[Stmt]) =
-  ## CONCURRENCY: emit ikGuardedAccess for any `@guarded_by` field read/written in `c`. A
-  ## no-op (zero cost) when neither a per-function two-arg field (curGuarded) nor a single-arg
-  ## struct-member binding (guardedMember) is in play.
-  if ctx.curGuarded.len == 0 and ctx.guardedMember.len == 0: return
+  ## CONCURRENCY: what the lock check needs of the expression `c`, see scanLockUse. Deduped per
+  ## statement.
   var seen = initHashSet[string]()
-  ctx.scanGuardedAccess(c, outp, seen)
+  var post: seq[Stmt]
+  ctx.scanLockUse(c, outp, post, seen, amRead, false, true, false, false)
+  outp.add post
+
+proc unplacedLockUses(ctx: Ctx, c: CXCursor, outp: var seq[Stmt]) =
+  ## The accesses in a function body that the lowering gave to the lock check at no point of the
+  ## flow. Which locks are held there is unknown, so they are reported rather than dropped.
+  let at = startOffset(c)
+  for (first, last) in ctx.deadRanges:
+    if at >= first and at < last: return
+  if clang_getCursorKind(c) == ckSizeOfExpr: return
+  if clang_getCursorKind(c) in [ckMemberRefExpr, ckDeclRefExpr] and
+     seenKey(c) notin ctx.lockSeen[]:
+    let u = ctx.fieldUse(c)
+    case u.use
+    of fuGuarded:
+      outp.add emit(ikGuardedAccess, startLine(c), a = u.disp, aKey = u.key, b = u.lockDisp)
+    of fuUndeclared:
+      outp.add emit(ikSharedUndeclared, startLine(c), a = u.disp, aKey = u.key, b = u.lockDisp,
+                    bKey = u.typeKey, cKey = u.base)
+    of fuVariable, fuConfined, fuConfinedVar, fuSetOnce, fuNone: discard
+  for ch in collectChildren(c): ctx.unplacedLockUses(ch, outp)
 
 proc scanInitEffects(ctx: Ctx, c: CXCursor, outp: var seq[Stmt]) =
   ## INIT (definite-assignment): emit ikInitRead for a READ of a declared-uninit local and
@@ -5164,6 +5981,91 @@ proc ownerTypeName(ctx: Ctx, c: CXCursor): tuple[name, raw: string] =
   if n2 in ctx.raiiTypes or n2 in ctx.structOwnerFields: return (n2, canon)
   (n1, spelled)
 
+proc leavesLoop(c: CXCursor): bool =
+  if clang_getCursorKind(c) in [ckBreakStmt, ckContinueStmt, ckReturnStmt, ckGotoStmt]: return true
+  for ch in collectChildren(c):
+    if leavesLoop(ch): return true
+
+proc wholeLoop(ctx: Ctx, c: CXCursor, kids: seq[CXCursor], bodyCur: CXCursor, hasBody: bool):
+    tuple[index, text: string] =
+  ## A `for` that counts through a fixed range: its index, and its header as a text two loops over
+  ## the same range share. Nothing else in the header may change during the function.
+  if kids.len < 4 or not hasBody or leavesLoop(bodyCur): return
+  let init = unwrap(kids[0])
+  var index, from0: string
+  if clang_getCursorKind(init) == ckDeclStmt:
+    let ds = collectChildren(init)
+    if ds.len != 1: return
+    let vs = collectChildren(ds[0])
+    if vs.len == 0: return
+    index = usr(ds[0])
+    let v = constIntValue(unwrap(vs[^1]))
+    if not v.known: return
+    from0 = $v.value
+  elif clang_getCursorKind(init) == ckBinaryOperator and ctx.binOperator(init) == "=":
+    let ik = collectChildren(init)
+    if ik.len != 2 or clang_getCursorKind(unwrap(ik[0])) != ckDeclRefExpr: return
+    index = referencedUsr(unwrap(ik[0]))
+    let v = constIntValue(unwrap(ik[1]))
+    if not v.known: return
+    from0 = $v.value
+  else: return
+  let test = unwrap(kids[1])
+  if clang_getCursorKind(test) != ckBinaryOperator or ctx.binOperator(test) notin ["<", "<=", "!="]:
+    return
+  let tk = collectChildren(test)
+  if tk.len != 2 or clang_getCursorKind(unwrap(tk[0])) != ckDeclRefExpr or
+     referencedUsr(unwrap(tk[0])) != index: return
+  let limit = unwrap(tk[1])
+  let lv = constIntValue(limit)
+  var to: string
+  if lv.known: to = $lv.value
+  elif clang_getCursorKind(limit) == ckDeclRefExpr and referencedUsr(limit) in ctx.stableScalars:
+    to = referencedUsr(limit)
+  else: return
+  let step = unwrap(kids[2])
+  if clang_getCursorKind(step) != ckUnaryOperator or ctx.incDecDelta(step) != 1 or
+     referencedUsr(unwrap(collectChildren(step)[0])) != index: return
+  proc assigned(x: CXCursor): bool =                       # the body leaves the index alone
+    let xk = collectChildren(x)
+    case clang_getCursorKind(x)
+    of ckCompoundAssign, ckUnaryOperator, ckBinaryOperator:
+      let op = (if clang_getCursorKind(x) == ckBinaryOperator: ctx.binOperator(x) else: "")
+      if xk.len > 0 and clang_getCursorKind(unwrap(xk[0])) == ckDeclRefExpr and
+         referencedUsr(unwrap(xk[0])) == index and
+         (clang_getCursorKind(x) == ckCompoundAssign or op == "=" or ctx.incDecDelta(x) != 0 or
+          ctx.firstTokenSpelling(x) == "&"): return true
+    else: discard
+    for y in xk:
+      if assigned(y): return true
+  if assigned(bodyCur): return
+  (index, from0 & ctx.binOperator(test) & to & "\x04")
+
+proc joinedHandles(ctx: Ctx, body: CXCursor, head: tuple[index, text: string]): seq[string] =
+  ## The handle arrays every element of which the loop joins: a join among the statements it runs
+  ## each time.
+  let stmts = (if clang_getCursorKind(body) == ckCompoundStmt: collectChildren(body) else: @[body])
+  for st in stmts:
+    let u = unwrap(st)
+    if clang_getCursorKind(u) == ckCallExpr and spelling(u) in ["pthread_join", "thrd_join"]:
+      let k = collectChildren(u)
+      if k.len < 2: continue
+      let x = unwrap(k[1])
+      if clang_getCursorKind(x) == ckArraySubscriptExpr:
+        let xk = collectChildren(x)
+        if xk.len == 2 and clang_getCursorKind(unwrap(xk[1])) == ckDeclRefExpr and
+           referencedUsr(unwrap(xk[1])) == head.index:
+          let b = ctx.lockPath(xk[0])
+          if b.key.len > 0: result.add b.key & "[" & head.text & "]"
+
+proc isLoopTest(c: CXCursor): bool =
+  ## Is this header expression of a `for` its test? The increment has the same form as a child,
+  ## so an assignment or a step is taken for the increment.
+  let u = unwrap(c)
+  case clang_getCursorKind(u)
+  of ckCompoundAssign, ckUnaryOperator, ckCallExpr: false
+  else: true
+
 proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
   let k = clang_getCursorKind(c)
   # SCOPE (C++, for longjmp): a declaration puts its objects in scope for the rest of the
@@ -5202,6 +6104,11 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
           ctx.localVars.incl usr(d)
           if isArrayType(d): ctx.localArrayVars.incl usr(d)
           if isPointerType(d): ctx.prog.localPtrVars.incl usr(d)
+        if ctx.threadScope and ctx.isLocalVar(d):
+          let r = recordOf(d)
+          if r.found and not r.pointer:
+            outp.add emit(ikUnsharedStart, startLine(d), aKey = usr(d))
+          ctx.curLockNames[spelling(d)] = usr(d)
         ctx.varKeys[spelling(d)] = usr(d)   # so `@drains(head)` reaches this handle by name
         let pn = pointeeRecordName(d)       # so `@list <Type>` reaches its allocations
         if pn.len > 0: ctx.varTypes[usr(d)] = pn
@@ -5291,7 +6198,11 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
             ctx.lowerAssign(spelling(d), usr(d), init, startLine(d), outp)
             ctx.scanDerefs(init, outp)
             ctx.scanInvariantWrites(init, outp)
+            ctx.threadVar = (if "thread" in $clang_getTypeSpelling(clang_getCursorType(d)): usr(d) else: "")
             ctx.scanGuarded(init, outp)
+            ctx.threadVar = ""
+            ctx.rebindOf(d, init, true, true, startLine(d), outp)
+            if pointsToData(d): ctx.loadPointer(usr(d), spelling(d), init, startLine(d), outp)
             ctx.scanInit(init, outp)             # reads of an uninit local in the initializer
             ctx.scanVariant(init, outp)
             if isIntegerType(d):    # SPATIAL: follow scalar-integer dataflow
@@ -5486,16 +6397,24 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
     # the front-end through lowerAssign / lowerCall, never here, so they're safe.
     if spelling(c) in ctx.funcFlags:
       outp.add emit(ikMustUse, startLine(c), a = spelling(c))
+    ctx.scanGuarded(c, outp)        # the arguments are evaluated before the call takes a lock
     ctx.lowerCall(c, startLine(c), outp)
     ctx.scanDerefs(c, outp)
     ctx.scanInvariantWrites(c, outp)
-    ctx.scanGuarded(c, outp)
     ctx.scanInit(c, outp)
     ctx.scanVariant(c, outp)
   of ckReturnStmt:
     ctx.scanDerefs(c, outp)
     ctx.scanInvariantWrites(c, outp)
     ctx.scanGuarded(c, outp)
+    if ctx.threadScope:
+      for v in collectChildren(c):
+        if pointsToData(unwrap(v)): ctx.usePointer(v, 2, startLine(c), outp)
+        if clang_getCursorKind(unwrap(v)) == ckDeclRefExpr and
+           referencedUsr(unwrap(v)) in ctx.threadGiven and
+           clang_getCanonicalType(clang_getCursorType(unwrap(v))).kind == tyPointer:
+          outp.add emit(ikLentUse, startLine(c), a = spelling(unwrap(v)),
+                        aKey = referencedUsr(unwrap(v)))    # the caller gets it while it is lent
     ctx.scanInit(c, outp)
     ctx.scanVariant(c, outp)
     let kids = collectChildren(c)
@@ -5613,6 +6532,7 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
     # IfStmt children: [cond, then, (else)]
     if kids.len >= 1:
       ctx.scanDerefs(kids[0], outp)   # derefs in the condition run before the branch
+      ctx.scanGuarded(kids[0], outp)
       ctx.lowerExprCalls(kids[0], outp)  # and any call in the condition escapes/contracts its args
     # Constant-condition fold: `if(1)` / `if(0)` / `if(5==5)` / a `const` flag has
     # a dead branch. Lower ONLY the live branch inline so the impossible path's
@@ -5620,6 +6540,8 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
     # on the never-taken else path (a false positive on Juliet's flow variants).
     let cond = ctx.foldCond(kids[0])
     if cond.known:
+      let dead = (if cond.value != 0: 2 else: 1)
+      if dead < kids.len: ctx.deadRanges.add (startOffset(kids[dead]), endOffset(kids[dead]))
       if cond.value != 0:
         if kids.len >= 2:
           for st in ctx.lowerBody(@[kids[1]]): outp.add st
@@ -5660,6 +6582,7 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
     if site >= 0: ctx.longjmpEmitted.incl ctx.landingSites[site].callOff
     if kids.len >= 1:
       ctx.scanDerefs(kids[0], outp)   # derefs in the condition
+      ctx.scanGuarded(kids[0], outp)
       ctx.lowerExprCalls(kids[0], outp)  # a call in `switch (f(p))` escapes/contracts its args
     var bodyCur: CXCursor
     var hasBody = false
@@ -5738,9 +6661,12 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
           for i, d in groupIsDefault:
             if d: sel = i
         if sel < 0:
+          ctx.deadRanges.add (startOffset(bodyCur), endOffset(bodyCur))
           return                               # no case matches the constant: the body is dead
         let lastKind = clang_getCursorKind(groups[sel][^1])
         if lastKind == ckBreakStmt or lastKind == ckReturnStmt:
+          for i, g in groups:
+            if i != sel: ctx.deadRanges.add (startOffset(g[0]), endOffset(g[^1]))
           s.cases.add ctx.lowerBody(groups[sel])
           s.caseValues = @[groupVals[sel]]
           s.hasDefault = true                  # no no-match path: the constant selects this group
@@ -5810,8 +6736,22 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
       if clang_getCursorKind(ch) == ckDeclStmt: ctx.lowerStmt(ch, outp)
     if hasInit and clang_getCursorKind(initCur) != ckDeclStmt:
       ctx.lowerStmt(initCur, outp)          # assignment-form init: hoist it before the loop
+    if k != ckDoStmt:                       # the test also runs before the first iteration,
+      for ch in kids:                       # with the locks held there
+        if clang_getCursorKind(ch) == ckDeclStmt: continue
+        if hasInit and clang_equalCursors(ch, initCur) != 0: continue
+        if hasBody and clang_equalCursors(ch, bodyCur) != 0: continue
+        if k == ckForStmt and not isLoopTest(ch): continue
+        ctx.scanGuarded(ch, outp)
+    let head = (if k == ckForStmt and ctx.threadScope: ctx.wholeLoop(c, kids, bodyCur, hasBody)
+                else: (index: "", text: ""))
+    let loopId = $startOffset(c)
+    if head.index.len > 0: ctx.loopHeads.add (head.index, head.text, loopId)
     var lb: seq[Stmt]
     if hasBody: lb = ctx.lowerBody(@[bodyCur])
+    if head.index.len > 0:
+      discard ctx.loopHeads.pop()
+      lb.insert(emit(ikLentRound, startLine(c), bKey = loopId), 0)
     var headerAt = lb.len                   # where the header's own statements start
     for ch in kids:                         # cond / increment header expressions
       if clang_getCursorKind(ch) == ckDeclStmt: continue      # init: already lowered
@@ -5860,6 +6800,8 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
     let trips = ctx.loopTripFacts(c, k, kids, bodyCur, hasBody)
     outp.add Stmt(line: startLine(c), kind: stLoop, loopBody: lb, doWhile: trips.atLeastOnce,
                   contExits: trips.contExits, noBackEdge: trips.atMostOnce, headerAt: headerAt)
+    if head.index.len > 0:
+      for h in ctx.joinedHandles(bodyCur, head): outp.add emit(ikThreadJoin, endLine(c), bKey = h)
     # `@drains(head)` on the loop's line (or the line above it): this loop releases every
     # element of the collection rooted at `head`. Emitted AFTER the loop — the collection is
     # discharged at the loop's exit, and every cursor on it dangles from there.
@@ -5918,7 +6860,9 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
     # analysed by the bounded fixpoint. Without this the whole body was DROPPED — a free inside
     # a range-for was invisible (a false GREEN).
     let kids = collectChildren(c)
-    if kids.len >= 2: ctx.lowerExprCalls(kids[^2], outp)   # a call in the range expression
+    if kids.len >= 2:
+      ctx.lowerExprCalls(kids[^2], outp)     # a call in the range expression
+      ctx.scanGuarded(kids[^2], outp)
     var s = Stmt(line: startLine(c), kind: stLoop)
     # `for (auto q : v)` over a container that holds an owned element: each iteration yields ONE
     # element, which the loop variable names. Modelled as: the slot is re-armed at the top of the
@@ -5946,6 +6890,7 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
     # function exit carrying nothing — every raw owner still held is a LEAK /
     # CONTRACT_NOT_HONORED on this path (an RAII owner is released by the unwinding itself).
     ctx.scanDerefs(c, outp)
+    ctx.scanGuarded(c, outp)
     for kid in collectChildren(c): ctx.lowerExprCalls(kid, outp)
     outp.add emit(ikThrow, startLine(c), b = thrownType(c))   # b = the thrown type
   of ckCXXTryStmt:
@@ -5966,6 +6911,7 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
     # A statement kind koichiro does not model. Dropping its subtree silently would hide any
     # allocation / release inside it (the false-GREEN failure), so: inert constructs stay
     # quiet, but one that CONTAINS a memory operation is refused (UNSUPPORTED_CONSTRUCT).
+    if k >= 100 and k < 200: ctx.scanGuarded(c, outp)
     if k >= 200 and ctx.holdsMemoryOp(c):
       outp.add emit(ikUnsupportedConstruct, startLine(c), a = "construct")
 
@@ -6666,6 +7612,204 @@ proc resolveGuardedBy(ctx: var Ctx) =
     if kv.len != 2: continue
     ctx.guardedBy.mgetOrPut(fn, @[]).add (kv[0].strip, kv[1].strip)
 
+proc isFuncContainer(c: CXCursor): bool
+proc bodyOf(c: CXCursor): CXCursor
+
+proc checkConfinedVars(ctx: var Ctx) =
+  ## A `@confined` variable is used by one thread. Which threads can use it follows from the calls:
+  ## a function runs on the thread that calls it, and a function a thread is started with, or whose
+  ## address is taken, is the beginning of another one.
+  ctx.confinedBad = initTable[string, string]()
+  if ctx.confined.len == 0: return
+  var calls = initTable[string, HashSet[string]]()         # caller -> called
+  var uses = initTable[string, HashSet[string]]()          # variable -> functions
+  var starts = initTable[string, int]()                    # entry -> how many threads (2 = many)
+  var names = initTable[string, string]()
+  var called = initHashSet[string]()
+  proc visit(ctx: Ctx, c: CXCursor, fn: string, inLoop, asCallee: bool) =
+    let k = clang_getCursorKind(c)
+    let kids = collectChildren(c)
+    if k == ckDeclRefExpr:
+      let d = clang_getCursorReferenced(c)
+      if clang_getCursorKind(d) == ckFunctionDecl:
+        if asCallee:
+          calls.mgetOrPut(fn, initHashSet[string]()).incl spelling(d)
+          called.incl spelling(d)
+        else: starts[spelling(d)] = starts.getOrDefault(spelling(d)) + (if inLoop: 2 else: 1)
+      elif usr(d) in ctx.confined:
+        uses.mgetOrPut(usr(d), initHashSet[string]()).incl fn
+        names[usr(d)] = spelling(d)
+    if k == ckCallExpr:
+      for i, ch in kids: visit(ctx, ch, fn, inLoop, i == 0)
+      return
+    let loop = inLoop or k in [ckForStmt, ckWhileStmt, ckDoStmt]
+    for ch in kids:
+      visit(ctx, ch, fn, loop, asCallee and k in [ckUnexposedExpr, ckParenExpr])
+  var defined: seq[tuple[name: string, isStatic: bool]]
+  proc functions(ctx: Ctx, at: CXCursor) =
+    for ch in collectChildren(at):
+      if isFuncContainer(ch): functions(ctx, ch)
+      elif clang_getCursorKind(bodyOf(ch)) == ckCompoundStmt:
+        defined.add (spelling(ch), clang_Cursor_getStorageClass(ch) == scStatic)
+        visit(ctx, bodyOf(ch), spelling(ch), false, false)
+  functions(ctx, clang_getTranslationUnitCursor(ctx.tu))
+  if uses.len == 0: return
+  proc reach(root: string): HashSet[string] =
+    var todo = @[root]
+    while todo.len > 0:
+      let f = todo.pop()
+      if f in result: continue
+      result.incl f
+      for g in calls.getOrDefault(f, initHashSet[string]()): todo.add g
+  var roots: seq[tuple[what: string, many: bool, fns: HashSet[string]]]
+  for e, n in starts: roots.add ("a thread started with '" & e & "'", n > 1, reach(e))
+  var outside = initHashSet[string]()
+  for d in defined:
+    if d.name in starts: continue
+    if not d.isStatic or d.name notin called:
+      for f in reach(d.name): outside.incl f
+  roots.add ("its callers", false, outside)
+  for v, fns in uses:
+    var by: seq[string]
+    for r in roots:
+      if (r.fns * fns).len == 0: continue
+      by.add r.what
+      if r.many: by.add r.what & ", more than once,"
+    if by.len > 1: ctx.confinedBad[v] = by[0] & " and " & by[1] & " reach it"
+
+proc pairSections(ctx: var Ctx, bodies: seq[tuple[file: string, first, last: int]]) =
+  ## Pair each `@lock_start(name: lock)` with the `@lock_end(name)` after it in the function. One
+  ## without a partner leaves open what it covers, so the file is refused.
+  ctx.sections = @[]
+  var open: seq[tuple[file: string, line: int, name, lock: string, body: int]]
+  proc refuse(file: string, line: int, what: string) =
+    raise newException(CFrontError, file & ":" & $line & ": " & what)
+  for site in ctx.sectionSites:
+    var body = -1
+    for i, b in bodies:
+      if b.file == site.file and site.line > b.first and site.line <= b.last: body = i
+    if body < 0: refuse(site.file, site.line, "a lock section is written inside a function")
+    if site.name.len == 0:
+      refuse(site.file, site.line, (if site.start: "@lock_start needs the lock: @lock_start(lock) or @lock_start(name: lock)"
+                                    else: "@lock_end needs the name its @lock_start has: @lock_end(name)"))
+    if site.start:
+      if site.lock.len == 0: refuse(site.file, site.line, "@lock_start(name: lock) without the lock")
+      for o in open:
+        if o.body == body and o.name == site.name:
+          refuse(site.file, site.line, "the section '" & site.name & "' is already open here")
+      open.add (site.file, site.line, site.name, site.lock, body)
+    else:
+      var at = -1
+      for i, o in open:
+        if o.body == body and o.name == site.name: at = i
+      if at < 0:
+        refuse(site.file, site.line, "@lock_end(" & site.name & ") without a @lock_start of that " &
+               "name before it in this function")
+      let o = open[at]
+      ctx.sections.add (o.file, o.line, site.line, o.name, o.lock)
+      open.delete(at)
+  if open.len > 0:
+    refuse(open[0].file, open[0].line, "@lock_start of '" & open[0].name & "' without a @lock_end(" &
+           open[0].name & ") in this function")
+
+proc collectSectionData(ctx: var Ctx) =
+  ## The fields and variables without a declaration of their own that each section uses. A named
+  ## section is one protection wherever it appears, so within a file its name has to mean one lock.
+  ctx.sectionData = initTable[string, seq[tuple[lock, key: string]]]()
+  if ctx.sections.len == 0: return
+  ctx.curLockNames = ctx.globalVars
+  ctx.curGuarded = initTable[string, tuple[disp, lockKey, lockDisp: string]]()
+  proc identity(ctx: Ctx, at: CXCursor, lock: string): string =
+    ## What the lock is, as far as it can be told in another file: a class or a global by itself,
+    ## a member by the struct it belongs to.
+    let k = ctx.lockOperand(lock)
+    if k.len > 0: return k
+    let i = lock.rfind("->")
+    if i < 0: return "?" & lock
+    "member " & lock[i + 2 .. ^1]
+  proc visit(ctx: var Ctx, c: CXCursor) =
+    if clang_getCursorKind(c) in [ckMemberRefExpr, ckDeclRefExpr]:
+      let here = ctx.sectionAt(c)
+      if here.found == 1 and ctx.fieldUse(c).use == fuGuarded:
+        let data = usr(clang_getCursorReferenced(c))
+        if data notin ctx.guardedMember:
+          let one = (lock: here.name, key: ctx.lockOperand(here.lock))
+          if one notin ctx.sectionData.getOrDefault(data, @[]):
+            ctx.sectionData.mgetOrPut(data, @[]).add one
+          let said = (name: here.name, lock: identity(ctx, c, here.lock), data: data,
+                      disp: spelling(c), file: fileOf(clang_getCursorLocation(c)),
+                      line: startLine(c))
+          if not ctx.prog.lockSections.anyIt(it.name == said.name and it.data == data and
+                                             it.lock == said.lock):
+            ctx.prog.lockSections.add said
+    for ch in collectChildren(c): visit(ctx, ch)
+  visit(ctx, clang_getTranslationUnitCursor(ctx.tu))
+
+proc resolveLockScope(ctx: var Ctx) =
+  ## The file-scope variables by name, and the `@set_once` / `@unshared` declarations.
+  ctx.globalVars = initTable[string, string]()
+  new ctx.lockRecords
+  new ctx.lockSeen
+  var fields: seq[tuple[file: string, line: int, usr: string]]
+  proc globals(ctx: var Ctx, at: CXCursor) =
+    for ch in collectChildren(at):
+      let k = clang_getCursorKind(ch)
+      if k == ckVarDecl: ctx.globalVars[spelling(ch)] = usr(ch)
+      elif k in [ckNamespace, ckLinkageSpec, ckUnexposedDecl]: globals(ctx, ch)
+  globals(ctx, clang_getTranslationUnitCursor(ctx.tu))
+  ctx.unshared = initTable[string, seq[string]]()
+  var bodies: seq[tuple[file: string, first, last: int]]
+  proc collectBodies(at: CXCursor) =
+    for ch in collectChildren(at):
+      if isFuncContainer(ch): collectBodies(ch)
+      else:
+        let b = bodyOf(ch)
+        if clang_getCursorKind(b) == ckCompoundStmt:
+          bodies.add (fileOf(clang_getCursorLocation(ch)), startLine(b), endLine(b))
+  collectBodies(clang_getTranslationUnitCursor(ctx.tu))
+  ctx.pairSections(bodies)
+  for site in ctx.unsharedSites:
+    if bodies.anyIt(it.file == site.file and site.line > it.first and site.line < it.last):
+      raise newException(CFrontError, site.file & ":" & $site.line &
+        ": @unshared is written on a function. Whether an object is shared at a statement is " &
+        "followed, not declared")
+    let fn = ctx.siteFuncName(site.file, site.line)
+    if fn.len == 0: continue
+    for n in site.names.split(','): ctx.unshared.mgetOrPut(fn, @[]).add n.strip
+  ctx.setOnceMember = initHashSet[string]()
+  ctx.confined = initHashSet[string]()
+  if ctx.setOnceSites.len == 0 and ctx.confinedSites.len == 0: return
+  proc fv(c, p: CXCursor, client: CXClientData): CXChildVisitResult {.cdecl.} =
+    if clang_getCursorKind(c) in [ckFieldDecl, ckVarDecl]:
+      cast[ptr seq[tuple[file: string, line: int, usr: string]]](client)[].add (
+        fileOf(clang_getCursorLocation(c)), startLine(c), usr(c))
+    cvrRecurse
+  discard clang_visitChildren(clang_getTranslationUnitCursor(ctx.tu), fv, addr fields)
+  for site in ctx.setOnceSites:
+    var bestLine = high(int)
+    var bestUsr = ""
+    for f in fields:
+      if f.file == site.file and f.line >= site.line and
+         f.line <= site.line + annBindWindow and f.line < bestLine and f.usr.len > 0:
+        bestLine = f.line; bestUsr = f.usr
+    if bestUsr.len > 0: ctx.setOnceMember.incl bestUsr
+  if ctx.confinedSites.len == 0: return
+  var decls: seq[tuple[file: string, line: int, usr: string]]
+  proc dv(c, p: CXCursor, client: CXClientData): CXChildVisitResult {.cdecl.} =
+    if clang_getCursorKind(c) in [ckStructDecl, ckUnionDecl, ckClassDecl, ckVarDecl]:
+      cast[ptr seq[tuple[file: string, line: int, usr: string]]](client)[].add (
+        fileOf(clang_getCursorLocation(c)), startLine(c), usr(c))
+    cvrRecurse
+  discard clang_visitChildren(clang_getTranslationUnitCursor(ctx.tu), dv, addr decls)
+  for site in ctx.confinedSites:
+    var bestLine = high(int)
+    var bestUsr = ""
+    for d in decls:
+      if d.file == site.file and d.line >= site.line and
+         d.line <= site.line + annBindWindow and d.line < bestLine and d.usr.len > 0:
+        bestLine = d.line; bestUsr = d.usr
+    if bestUsr.len > 0: ctx.confined.incl bestUsr
+
 proc resolveGuardedMembers(ctx: var Ctx) =
   ## Bind each single-arg `@guarded_by(lock)` (on a struct member) to that member's declaration
   ## USR, via the nearest field at/below the annotation. At an access `base->member`,
@@ -6684,7 +7828,7 @@ proc resolveGuardedMembers(ctx: var Ctx) =
   # Collect every field declaration in the TU (records can nest, so recurse).
   var fields: seq[tuple[file: string, line: int, usr: string]]
   proc fv(c, p: CXCursor, client: CXClientData): CXChildVisitResult {.cdecl.} =
-    if clang_getCursorKind(c) == ckFieldDecl:
+    if clang_getCursorKind(c) in [ckFieldDecl, ckVarDecl]:
       cast[ptr seq[tuple[file: string, line: int, usr: string]]](client)[].add (
         fileOf(clang_getCursorLocation(c)), startLine(c), usr(c))
     cvrRecurse
@@ -7438,6 +8582,34 @@ proc scanSelfAssignSafety(ctx: var Ctx) =
 
 include cfront_counts
 
+proc mentionsUnshared(ctx: Ctx, c: CXCursor): bool =
+  if clang_getCursorKind(c) in [ckDeclRefExpr, ckMemberRefExpr]:
+    let d = clang_getCursorReferenced(c)
+    if spelling(d) in ctx.unshared or qualName(d) in ctx.unshared: return true
+  for ch in collectChildren(c):
+    if ctx.mentionsUnshared(ch): return true
+
+proc collectThreadGiven(ctx: var Ctx, c: CXCursor) =
+  ## The variables of this function whose storage some thread is given.
+  if clang_getCursorKind(c) == ckCallExpr and spelling(c) in threadStarters:
+    for v in ctx.threadObjects(c): ctx.threadGiven.incl v.key
+  for ch in collectChildren(c): ctx.collectThreadGiven(ch)
+
+proc collectKeptAddresses(ctx: var Ctx, c: CXCursor, argument: bool) =
+  ## The pointer and integer variables whose address goes anywhere but into a call: what is
+  ## written through it later cannot be seen at the variable. (A call given the address may change
+  ## the variable then, which scanLockUse reports.)
+  let k = clang_getCursorKind(c)
+  let kids = collectChildren(c)
+  if k == ckUnaryOperator and ctx.firstTokenSpelling(c) == "&" and kids.len == 1 and not argument:
+    let o = unwrap(kids[0])
+    if clang_getCursorKind(o) == ckDeclRefExpr and not recordOf(o).found or
+       clang_getCursorKind(o) == ckDeclRefExpr and recordOf(o).pointer:
+      ctx.addressKept.incl referencedUsr(o)
+  for ch in kids:
+    ctx.collectKeptAddresses(ch, k == ckCallExpr or
+      (argument and k in [ckUnexposedExpr, ckParenExpr, ckCStyleCastExpr]))
+
 proc fnVisitor(c, parent: CXCursor, client: CXClientData): CXChildVisitResult {.cdecl.} =
   ## Pass 2: lower each function definition's body into its own Func, seeding any
   ## `@frees` parameter as an incoming obligation so the body must discharge it.
@@ -7553,10 +8725,39 @@ proc fnVisitor(c, parent: CXCursor, client: CXClientData): CXChildVisitResult {.
       fn.lowInvariants.add (f.key, lo.lowConst)
     # CONCURRENCY: the `@guarded_by(field: lock)` fields of this function — every access to
     # one emits an ikGuardedAccess sink requiring its lock to be held.
+    var lockNames = ctx.globalVars           # a parameter hides a global of the same name
+    for p in params: lockNames[p.name] = p.key
+    ctx.curLockNames = lockNames
+    fn.callsUnshared = ctx.unshared.len > 0 and ctx[].mentionsUnshared(body)
+    ctx.threadScope = ctx.prog.concurrentAll or fn.name in ctx.prog.concurrentFuncs or
+                      fn.callsUnshared
+    ctx.threadGiven = initHashSet[string]()
+    if ctx.threadScope: ctx[].collectThreadGiven(body)
+    ctx.loopHeads = @[]
+    ctx.addressKept = initHashSet[string]()
+    if ctx.threadScope: ctx[].collectKeptAddresses(body, false)
+    ctx.deadRanges = @[]
+    ctx.lockSeen[].clear()
+    ctx.curUnshared = initHashSet[string]()
+    let unsharedNames = ctx.unshared.getOrDefault(fnKey, ctx.unshared.getOrDefault(spelling(c), @[]))
+    for i in 0 ..< unsharedNames.len:
+      let name = unsharedNames[i]
+      if name in implByName: ctx.curUnshared.incl implByName[name]
+      elif name == "this": ctx.curUnshared.incl "this"
+      elif name in ctx.globalVars: ctx.curUnshared.incl ctx.globalVars[name]
+      else: continue
+      fn.unsharedKeys.add (lockNames.getOrDefault(name, name), name)
+    for key in ctx.curUnshared: fn.body.add emit(ikUnsharedStart, startLine(c), aKey = key)
+    for e in ctx.requiresLockByCallee.getOrDefault(fnKey, @[]):
+      let lk = resolveInvLValue(lockNames, e)
+      if e in ctx.lockClasses: fn.requiresLocks.add (e, e)
+      elif lk.ok: fn.requiresLocks.add (ctx.varClass.getOrDefault(lk.key, lk.key), lk.disp)
     ctx.curGuarded = initTable[string, tuple[disp, lockKey, lockDisp: string]]()
     for g in ctx.guardedBy.getOrDefault(fnKey, @[]):
-      let field = resolveInvLValue(implByName, g.fieldExpr)
-      let lock = resolveInvLValue(implByName, g.lockExpr)
+      let field = resolveInvLValue(lockNames, g.fieldExpr)
+      var lock = resolveInvLValue(lockNames, g.lockExpr)
+      if g.lockExpr in ctx.lockClasses: lock = (true, g.lockExpr, g.lockExpr)
+      elif lock.ok and lock.key in ctx.varClass: lock.key = ctx.varClass[lock.key]
       if field.ok and lock.ok:
         ctx.curGuarded[field.key] = (field.disp, lock.key, lock.disp)
     # CONCURRENCY (lock-balance): the `@acquires` / `@releases` lock contracts of this function,
@@ -7735,6 +8936,9 @@ proc fnVisitor(c, parent: CXCursor, client: CXClientData): CXChildVisitResult {.
                           u.line, a = u.callee), 0)
     ctx.liveLocals = @[]
     ctx.pendingLocal = @[]
+    var unplaced: seq[Stmt]
+    ctx[].unplacedLockUses(body, unplaced)
+    for i in countdown(unplaced.high, 0): fn.body.insert(unplaced[i], 0)
     fn.body = rewriteBackwardLoop(fn.body)   # declared goto-loops -> stLoop (fixpoint)
     ctx[].rcFinish(fn)                       # the shares of `@refcounted` types leave this view
     fn.calls = ctx.callEdges
@@ -8096,12 +9300,15 @@ proc parseCFile*(path: string, extraArgs: seq[string] = @[], collectEffects = fa
   ctx.resolveRefs()                                             # bind `@refcheck`, `@invalidates`, `@preserves`
   ctx.resolveInvariants()                                       # bind `@invariant` protected fields
   ctx.resolveGuardedBy()                                        # bind `@guarded_by(field: lock)`
+  ctx.resolveLockScope()                                        # bind `@set_once`, `@unshared`
   ctx.resolveGuardedMembers()                                   # bind single-arg `@guarded_by(lock)`
   ctx.resolveLockClasses()                                      # bind `@lock_class(X)` lock identity
   ctx.resolveLockAliases()                                      # v3 stage 2: verified pointer-alias class
   ctx.resolveFnptrTargets()                                     # v3 stage 4: `@calls` fnptr target sets
   ctx.resolveLockContracts()                                    # bind `@acquires` / `@releases`
   ctx.resolveRequiresLock()                                     # bind `@requires_lock` preconditions
+  ctx.checkConfinedVars()                                       # which threads use a `@confined` variable
+  ctx.collectSectionData()                                      # what `@lock_start` .. `@lock_end` cover
   for lo in ctx.lockOrders: ctx.prog.lockOrder.add (lo.a, lo.b)  # declared @lock_order pairs
   ctx.bodyFreesParam = initTable[string, HashSet[int]]()
   ctx.returnsFreed = initHashSet[string]()

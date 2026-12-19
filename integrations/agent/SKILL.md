@@ -177,7 +177,13 @@ per member: a member may be used only where its tag is proven
 **Locks — `// @threadsafe`.** Inside it the lock annotations are verified, not
 advisory: `// @guarded_by(<lock>)` on a field, `// @requires_lock(<lock>)`,
 `// @acquires(<lock>)` / `// @releases(<lock>)` on functions, and
-`// @lock_order(<a> < <b>)`.
+`// @lock_order(<a> < <b>)`. A field beside a lock with nothing declared is
+`UNDECLARED_SHARED_FIELD`: `@guarded_by`, or `// @set_once` if it is written only
+before the object is shared. Init and destroy functions declare
+`// @unshared(<parameter>)`; their callers are checked. Data whose struct holds
+no lock: `// @lock_start(<name>: <lock>)` … `// @lock_end(<name>)` around the
+code that uses it under the lock, or `// @confined` on a struct or variable only
+one thread at a time uses.
 
 **Rules that are not memory safety — `// @verify(profile)`.** An interrupt
 handler that must not allocate or block, a path that must not recurse: the

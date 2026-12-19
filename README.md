@@ -126,7 +126,7 @@ summary is followed by koichiro's full JSON document, left out here):
 2. It calls `explain_finding` with `LEAK` and gets worked examples; the first ends with the fix:
 
    ~~~text
-   # Fixing `LEAK`  (CWE-401 · ownership axis · contracts: @mem)
+   # Fixing `LEAK`  (CWE-403 · ownership axis · contracts: @mem)
    Intent: free on every path, including early returns. Free obligation skipped on an early-return branch.
 
    ## A — what triggers it (RED)            …
@@ -318,6 +318,11 @@ koichiro --version
 - For C/C++, parse flags come from `compile_commands.json`: pass it with
   `--compile-commands=PATH`, or it is auto-discovered by walking up from the
   source file. Anything after `--` is appended to the clang command line.
+- Creating `compile_commands.json` can run the project's own code: a CMake configure step executes
+  its `CMakeLists.txt`, and a tool that records a build runs that build. For code you do not
+  trust, create it in an isolated environment, or pass the source files directly with the flags
+  they need after `--`. A file passed directly still picks up a database found above it; add
+  `--compile-commands=/dev/null` to use none. See [SECURITY.md](SECURITY.md).
 - `--project[=compile_commands.json]` analyses every translation unit the database
   lists. Each file's findings are still its own (annotations are file-scoped, and so is
   the analysis) — what this adds is the **closure**: a contracted call into a function
@@ -746,7 +751,32 @@ lock-held typestate pass:
 - `// @guarded_by(<field>: <lock>)` (on a function) or `// @guarded_by(<lock>)` (on a struct
   member): an access without the lock provably held is `UNGUARDED_ACCESS`; taking the guarded
   field's address is `GUARDED_ESCAPE`.
-- lock balance: `LOCK_LEAKED` / `DOUBLE_LOCK` / `UNLOCK_WITHOUT_LOCK`.
+- A field of a struct that also holds a lock, with nothing declared about it, is
+  `UNDECLARED_SHARED_FIELD`. Declare it `@guarded_by`, or `// @set_once` if it is written before
+  the object is shared and only read afterwards (a later write is `SET_ONCE_WRITTEN`). Locks,
+  condition variables, atomics and `const` fields need no declaration.
+- `// @unshared(<parameter>)` on a function: no other thread can reach that object during the call
+  (it is being set up or torn down), so its fields need no lock there. Every caller is checked:
+  with an object that may be shared the call is `NOT_UNSHARED`. Nothing is taken on trust: an object
+  made in the caller is its own until it is stored or given to a thread, and again once every
+  thread that was given it has been joined (`pthread_create` / `pthread_join`, also over an array
+  of threads).
+- A local variable used, or left behind by a `return`, while a thread that was given its address may
+  still be running is `LENT_TO_THREAD`.
+- A struct that holds no lock, or a variable every thread can reach, with nothing declared is
+  `UNDECLARED_SHARED_DATA`, once per type and function. Put the code that uses it under a lock
+  between `// @lock_start(<name>: <lock>)` and `// @lock_end(<name>)`: what it uses is then declared
+  protected by that lock, there and everywhere else in the file. Files analysed together are
+  compared: other names for the same data, or another lock for the same name, is
+  `LOCK_SECTION_MISMATCH`. Without a name, `// @lock_start(<lock>)` … `// @lock_end(<lock>)`.
+- `// @confined` on such a struct or variable: one thread at a time uses it. `CONFINED_SHARED` if
+  an object is used while a thread has it or after it was stored for others, or if the calls show
+  that more than one thread reaches the variable. `// @confined(<Name>)` names a struct you cannot
+  annotate.
+- A plain pointer (`int *p`) is as protected as what it was taken from: from a `@guarded_by` field it
+  needs the same lock, from a `@set_once` field it may only be read. The lock in `@guarded_by` can
+  also be a global or a `@lock_class`.
+- lock balance: `LOCK_LEAKED` / `DOUBLE_LOCK` / `UNLOCK_WITHOUT_LOCK` / `LOCK_NOT_FOLLOWED`.
 - `// @acquires(<lock>)` / `// @releases(<lock>)`: verified in the body (`LOCK_NOT_ACQUIRED`)
   and consumed at call sites; `// @requires_lock(<lock>)` on a callee: `REQUIRED_LOCK_NOT_HELD`.
 - `// @lock_order(<a> < <b>)`: `LOCK_ORDER_VIOLATION` (AB-BA deadlock — a guarantee Rust does
@@ -811,6 +841,7 @@ rather than dropped), plus `UNKNOWN_RESOURCE` / `STALE_UNSAFE` hygiene checks. U
 axes: `UNVALIDATED_INDEX`, `UNVALIDATED_SIZE`, `INAPPROPRIATE_BOUND`, `INDEX_MAYBE_NEGATIVE`,
 `UNGUARDED_INVARIANT_WRITE`, `INVARIANT_NOT_MAINTAINED` (`@spatial`), `USE_OF_UNINITIALIZED`
 (`@initcheck`), `REF_INVALIDATED`, `REF_UNPROVEN`, `REF_RETURN_UNDECLARED`, `REF_NOT_PRESERVED` (`@refcheck`), `TYPE_CONFUSION` (`@typecheck`), and `UNGUARDED_ACCESS`, `GUARDED_ESCAPE`,
+`UNDECLARED_SHARED_FIELD`, `SET_ONCE_WRITTEN`, `UNDECLARED_SHARED_DATA`, `CONFINED_SHARED`, `NOT_UNSHARED`, `LENT_TO_THREAD`, `LOCK_SECTION_MISMATCH`, `LOCK_NOT_FOLLOWED`,
 `LOCK_LEAKED`, `DOUBLE_LOCK`, `UNLOCK_WITHOUT_LOCK`, `LOCK_NOT_ACQUIRED`,
 `REQUIRED_LOCK_NOT_HELD`, `LOCK_ORDER_VIOLATION`, `SAME_CLASS_NO_ORDER`,
 `UNDECLARED_INDIRECT_CALL`, `UNDECLARED_FN_TARGET` (`@threadsafe`). Loops
@@ -1081,7 +1112,8 @@ koichiro build/parser.koir.json
 ```
 
 The format is experimental (`schemaVersion` 0) and covers ownership: allocation, release,
-use, copies, moves, returns, branches and loops. It also carries the calls each function makes,
+use, copies, moves, returns, null tests, branches, loops and jumps, and calls to functions about
+which nothing is declared. It also carries the calls each function makes,
 so a described unit can stand among the `sources` of a `--safety` project and be checked
 together with the C code it calls into. koichiro refuses a description it does not
 fully understand, and the front end writes what it could not translate as an `unsupported`
@@ -1090,8 +1122,8 @@ operation, which is reported. See [docs/ir_interchange.md](docs/ir_interchange.m
 ## Tests
 
 `tests/*.mc` drive the engine directly (17 cases), and `tests/ir/*.koir.json` do so through
-the IR interchange format (32 cases). `tests/c/*.c` and `tests/cpp/*.cpp` carry
-those scenarios plus the annotation-specific checks in real C and C++ (395 cases); the runner
+the IR interchange format (74 cases). `tests/c/*.c` and `tests/cpp/*.cpp` carry
+those scenarios plus the annotation-specific checks in real C and C++ (403 cases); the runner
 lowers each through libclang and asserts the produced diagnostics — **including their source
 line** — against the `//EXPECT CODE` markers in each file (on the line itself, or
 `//EXPECT CODE@LINE`). A wrong line or a missing/extra

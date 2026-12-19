@@ -448,6 +448,51 @@ type
                  ## dropped). `aKey`/`a` = the field. In a thread-safe scope this is GUARDED_ESCAPE
                  ## (default-red, unconditional — held or not): keep the access inline under the lock,
                  ## or declare a contract. The sound analogue of UNCONTRACTED_ESCAPE. No-op elsewhere.
+                 ## Here and on the other field instructions below, `cKey` = the variable the object
+                 ## is reached through, which an `@unshared` declaration can name.
+    ikSharedUndeclared ## CONCURRENCY sink: an access to a field whose struct also holds a lock, with
+                 ## nothing declared about the field. `aKey`/`a` = the field, `b` = the lock's name.
+                 ## UNDECLARED_SHARED_FIELD in thread-safe scope.
+                 ## `b` = "" when the struct holds no lock, or for a variable (`off` = 1) every thread
+                 ## can reach; `bKey` = the type then, which is asked about once per function.
+    ikConfinedUse ## CONCURRENCY sink: an access to an object of a type declared `@confined`: it
+                 ## must not have been given to another thread through `cKey` before.
+    ikConfinedShared ## CONCURRENCY sink: an object of a `@confined` type (`b`) is passed to a new
+                 ## thread. `a` = the argument.
+    ikUnsharedCall ## CONCURRENCY sink: a call to a function (`a`) that declares its parameter or
+                 ## global `@unshared`. `b` = what is passed for it, `cKey` = its variable.
+    ikThreadStart ## CONCURRENCY: a thread is started and given the object of the variable `aKey`.
+                 ## `bKey` = the variable its handle is stored in ("" = one that is not followed),
+                 ## `a` = the object for messages, `off` = 1 when it lives in this function's
+                 ## frame, `off2` = 1 when one thread at a time may have it, `off3` = 1 on the first
+                 ## object of one start.
+    ikThreadJoin ## CONCURRENCY: the thread whose handle is in `bKey` has ended.
+    ikLentUse    ## CONCURRENCY sink: a local variable is used that a thread may have been given.
+                 ## `bKey` = the loop whose index selects the element used, when each thread
+                 ## started by that loop is given an element of its own (also on ikThreadStart).
+    ikLentRound  ## CONCURRENCY: the loop `bKey` begins another iteration.
+    ikPtrLoad    ## CONCURRENCY: the pointer `aKey` (`a`) is given the value of protected data:
+                 ## `off` 0 = of the field `cKey` (`b`), which the lock `bKey` guards; 1 = of a
+                 ## `@set_once` field; 2 = of something whose origin is not known; 3 = of what the
+                 ## pointer `bKey` may point to. `off2` = 1 adds to
+                 ## what it may point to, instead of replacing it.
+    ikPtrUse     ## CONCURRENCY sink: what the pointer `aKey` (`a`) points to is used; `off` = 1 for a
+                 ## write, 2 when it is handed to something that may keep it.
+    ikPtrTaken   ## CONCURRENCY: the field `cKey` is given another value: what it held before is no
+                 ## longer found through it.
+    ikLockUnknown ## CONCURRENCY sink: `b` acquires or releases a lock named by an expression that
+                 ## koichiro does not follow: nothing about that lock can be checked.
+    ikLockCall   ## CONCURRENCY: a call that may change which object a path through a field leads
+                 ## to: a lock held through one is not known to be the same lock afterwards.
+    ikSetOnceAccess ## CONCURRENCY sink: an access to a `@set_once` field. `off` = 1 for a write, or
+                 ## for a pointer handed out that can write it: SET_ONCE_WRITTEN; 0 for a read.
+    ikLockRebind ## CONCURRENCY: the pointer `aKey` is given a new value — the one of the variable
+                 ## `bKey`, or an unknown one (""). A lock held through the old value is not the
+                 ## lock the new one leads to.
+    ikUnsharedStart ## CONCURRENCY: the object `aKey` designates is reachable by this thread only,
+                 ## as declared by `@unshared`.
+    ikUnsharedEnd ## CONCURRENCY: the object `aKey` designates may be shared from here on: it was
+                 ## handed to a new thread, or stored where another one can find it.
 
 const
   rcSlotMark* = "\x03"   ## starts the designator key of a stored pointer
@@ -824,6 +869,14 @@ type
                                  ## CONCURRENCY (lock-balance): locks the caller's contract holds at
                                  ## ENTRY (`@releases`) — seeded into the held-set; the function must
                                  ## release each before it returns (a still-held one is LOCK_LEAKED).
+    callsUnshared*: bool         ## CONCURRENCY: calls a function that declares `@unshared`: those
+                                 ## calls are checked whether or not this function opted in
+    unsharedKeys*: seq[tuple[key, disp: string]]
+                                 ## CONCURRENCY: the objects it declares `@unshared`: still so when
+                                 ## it returns, since its callers go on relying on it
+    requiresLocks*: seq[tuple[key, disp: string]]
+                                 ## CONCURRENCY: locks the caller holds for the whole call
+                                 ## (`@requires_lock`): held at entry, and checked at each call.
 
   ContractPackage* = object
     ## `@contracts_for <library> { version: …, requires: NAME=VALUE … }` — the identity of a
@@ -1001,6 +1054,10 @@ type
     # Independent of `@koichiro`/`@spatial` so non-concurrent files are never lock-checked; a
     # `@guarded_by(field: lock)` access without the lock held gates only when opted in.
     concurrentFuncs*: HashSet[string] ## functions with a `@threadsafe` marker
+    lockSections*: seq[tuple[name, lock, data, disp, file: string, line: int]]
+                                      ## what each `@lock_start` .. `@lock_end` section says: the
+                                      ## data (by declaration) it uses, under which lock, for
+                                      ## comparison with the other files of a project
     concurrentAll*: bool              ## a file-level `@threadsafe` marker covers every function
     lockOrder*: seq[tuple[before, after: string]] ## declared `@lock_order(a < b)` pairs (display
                                  ## names). The lock-balance pass VERIFIES the code respects them:

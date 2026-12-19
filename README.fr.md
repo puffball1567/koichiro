@@ -100,7 +100,7 @@ La boucle sur [`demo/quickstart.c`](demo/quickstart.c), avec les réponses réel
 2. Il appelle `explain_finding` avec `LEAK` et reçoit des exemples détaillés ; le premier se termine par la correction :
 
    ~~~text
-   # Fixing `LEAK`  (CWE-401 · ownership axis · contracts: @mem)
+   # Fixing `LEAK`  (CWE-403 · ownership axis · contracts: @mem)
    Intent: free on every path, including early returns. Free obligation skipped on an early-return branch.
 
    ## A — what triggers it (RED)            …
@@ -291,6 +291,12 @@ koichiro --version
 - Pour le C/C++, les drapeaux d'analyse proviennent de `compile_commands.json` : passez-le avec
   `--compile-commands=PATH`, ou il est découvert automatiquement en remontant depuis le fichier
   source. Tout ce qui suit `--` est ajouté à la ligne de commande clang.
+- La création de `compile_commands.json` peut exécuter le code du projet : l'étape de configuration
+  de CMake exécute son `CMakeLists.txt`, et un outil qui enregistre une compilation la lance. Pour
+  du code auquel vous ne faites pas confiance, créez-le dans un environnement isolé, ou passez
+  directement les fichiers source avec les drapeaux nécessaires après `--`. Une base trouvée dans
+  un répertoire parent est alors tout de même utilisée ; ajoutez `--compile-commands=/dev/null`
+  pour n'en utiliser aucune. Voir [SECURITY.md](SECURITY.md).
 - `--project[=compile_commands.json]` analyse chaque unité de traduction listée par la base. Les
   résultats de chaque fichier restent les siens (les annotations ont la portée du fichier, et
   l'analyse aussi) — ce que cela ajoute, c'est la **fermeture** : un appel sous contrat vers une
@@ -743,7 +749,32 @@ par la passe de typestate de détention de verrou :
 - `// @guarded_by(<field>: <lock>)` (sur une fonction) ou `// @guarded_by(<lock>)` (sur un
   membre de struct) : un accès sans que le verrou soit prouvablement détenu est
   `UNGUARDED_ACCESS` ; prendre l'adresse du champ protégé est `GUARDED_ESCAPE`.
-- équilibre des verrous : `LOCK_LEAKED` / `DOUBLE_LOCK` / `UNLOCK_WITHOUT_LOCK`.
+- Un champ d'une structure qui contient aussi un verrou, sans aucune déclaration, est
+  `UNDECLARED_SHARED_FIELD`. Déclarez-le `@guarded_by`, ou `// @set_once` s'il est écrit avant le
+  partage de l'objet puis seulement lu (une écriture ultérieure est `SET_ONCE_WRITTEN`). Les
+  verrous, variables de condition, atomiques et champs `const` n'en ont pas besoin.
+- `// @unshared(<paramètre>)` sur une fonction : aucun autre thread ne peut atteindre cet objet
+  pendant l'appel (mise en place ou destruction), ses champs n'y demandent pas de verrou. Chaque
+  appelant est vérifié : avec un objet peut-être partagé, l'appel est `NOT_UNSHARED`. Rien n'est cru
+  sur parole : un objet créé par l'appelant est à lui jusqu'à ce qu'il soit rangé ou donné à un
+  thread, et de nouveau une fois tous ces threads joints (`pthread_create` / `pthread_join`, aussi
+  pour un tableau de threads).
+- Une variable locale utilisée, ou abandonnée par un `return`, alors qu'un thread qui a reçu son
+  adresse peut encore tourner est `LENT_TO_THREAD`.
+- Une structure sans verrou, ou une variable que tout thread peut atteindre, sans déclaration est
+  `UNDECLARED_SHARED_DATA`, une fois par type et par fonction. Placez le code qui l'utilise sous un
+  verrou entre `// @lock_start(<nom>: <verrou>)` et `// @lock_end(<nom>)` : ce qu'il utilise est
+  alors déclaré protégé par ce verrou, là et partout ailleurs dans le fichier. Les fichiers analysés
+  ensemble sont comparés : d'autres noms pour les mêmes données, ou un autre verrou pour le même nom,
+  est `LOCK_SECTION_MISMATCH`. Sans nom : `// @lock_start(<verrou>)` … `// @lock_end(<verrou>)`.
+- `// @confined` sur une telle structure ou variable : un seul thread à la fois l'utilise.
+  `CONFINED_SHARED` si un objet sert pendant qu'un thread l'a ou après avoir été rangé pour d'autres,
+  ou si les appels montrent que plusieurs threads atteignent la variable. `// @confined(<Nom>)`
+  désigne une structure que vous ne pouvez pas annoter.
+- Un simple pointeur (`int *p`) est protégé comme ce dont il provient : d'un champ `@guarded_by` il
+  demande le même verrou, d'un champ `@set_once` il ne peut qu'être lu. Le verrou de `@guarded_by`
+  peut aussi être global ou une `@lock_class`.
+- équilibre des verrous : `LOCK_LEAKED` / `DOUBLE_LOCK` / `UNLOCK_WITHOUT_LOCK` / `LOCK_NOT_FOLLOWED`.
 - `// @acquires(<lock>)` / `// @releases(<lock>)` : vérifiés dans le corps
   (`LOCK_NOT_ACQUIRED`) et pris en compte aux sites d'appel ; `// @requires_lock(<lock>)` sur un
   appelé : `REQUIRED_LOCK_NOT_HELD`.
@@ -815,6 +846,7 @@ que les contrôles d'hygiène `UNKNOWN_RESOURCE` / `STALE_UNSAFE`. Sous les axes
 `UNVALIDATED_INDEX`, `UNVALIDATED_SIZE`, `INAPPROPRIATE_BOUND`, `INDEX_MAYBE_NEGATIVE`,
 `UNGUARDED_INVARIANT_WRITE`, `INVARIANT_NOT_MAINTAINED` (`@spatial`), `USE_OF_UNINITIALIZED`
 (`@initcheck`), `REF_INVALIDATED`, `REF_UNPROVEN`, `REF_RETURN_UNDECLARED`, `REF_NOT_PRESERVED` (`@refcheck`), `TYPE_CONFUSION` (`@typecheck`), et `UNGUARDED_ACCESS`, `GUARDED_ESCAPE`,
+`UNDECLARED_SHARED_FIELD`, `SET_ONCE_WRITTEN`, `UNDECLARED_SHARED_DATA`, `CONFINED_SHARED`, `NOT_UNSHARED`, `LENT_TO_THREAD`, `LOCK_SECTION_MISMATCH`, `LOCK_NOT_FOLLOWED`,
 `LOCK_LEAKED`, `DOUBLE_LOCK`, `UNLOCK_WITHOUT_LOCK`, `LOCK_NOT_ACQUIRED`,
 `REQUIRED_LOCK_NOT_HELD`, `LOCK_ORDER_VIOLATION`, `SAME_CLASS_NO_ORDER`,
 `UNDECLARED_INDIRECT_CALL`, `UNDECLARED_FN_TARGET` (`@threadsafe`). Les boucles
@@ -1102,7 +1134,8 @@ koichiro build/parser.koir.json
 ```
 
 Le format est expérimental (`schemaVersion` 0) et couvre la possession : allocation,
-libération, utilisation, copies, déplacements, retours, branches et boucles. Il porte aussi les
+libération, utilisation, copies, déplacements, retours, tests de nullité, branches, boucles et sauts,
+ainsi que les appels à des fonctions dont rien n'est déclaré. Il porte aussi les
 appels de chaque fonction : une unité décrite peut figurer parmi les `sources` d'un projet
 `--safety` et être vérifiée avec le code C qu'elle appelle. koichiro refuse une
 description qu'il ne comprend pas entièrement, et le front-end écrit ce qu'il n'a pas pu traduire
@@ -1112,8 +1145,8 @@ comme une opération `unsupported`, qui est signalée. Voir
 ## Tests
 
 `tests/*.mc` pilotent directement le moteur (17 cas), et `tests/ir/*.koir.json` le font via le
-format d'échange d'IR (32 cas). `tests/c/*.c` et `tests/cpp/*.cpp` portent
-ces scénarios plus les contrôles spécifiques aux annotations en C et C++ réels (395 cas) ; le
+format d'échange d'IR (74 cas). `tests/c/*.c` et `tests/cpp/*.cpp` portent
+ces scénarios plus les contrôles spécifiques aux annotations en C et C++ réels (403 cas) ; le
 lanceur abaisse chacun via libclang et vérifie les diagnostics produits — **y compris leur ligne
 source** — par rapport aux marqueurs `//EXPECT CODE` de chaque fichier (sur la ligne elle-même,
 ou `//EXPECT CODE@LINE`). Une mauvaise ligne ou un diagnostic manquant / superflu fait échouer la

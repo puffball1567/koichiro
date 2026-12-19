@@ -33,7 +33,7 @@ void call_opaque(void (*cb)(void)) {
 
 // A function-pointer slot restricted to `take_disk`.
 // @calls(take_disk)
-static void (*hook)(void);
+static void (*hook)(void);    // @confined
 
 // (2) GREEN: the declared target takes disk while we hold net — the declared order (net < disk) is
 // respected across the indirect call, so no deadlock.
@@ -45,7 +45,7 @@ void call_declared_ok(void) {
 
 // A slot restricted to `take_net`.
 // @calls(take_net)
-static void (*hook2)(void);
+static void (*hook2)(void);   // @confined
 
 // (3) RED: the declared target takes net while we hold disk — the reverse of the declared order, an
 // AB-BA deadlock reached THROUGH the callback.

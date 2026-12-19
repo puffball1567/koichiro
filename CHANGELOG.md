@@ -10,6 +10,26 @@ and the JSON output may change in any minor version.
 
 ### Added
 
+- **More of ownership in the IR interchange format.** A description can now hold `switch`,
+  `break`, `continue`, `goto` and labels, a loop's own step, calls to functions about which
+  nothing is declared, stores, adoption, interior and stack pointers, null values and null tests
+  of several variables, calls that may throw, and results that must be used. 220 of the C/C++
+  tests draw the same findings when they go through the format; before, 53 did.
+- `@set_once` on a struct member: written before the object is shared and only read afterwards.
+  A write elsewhere in a `@threadsafe` scope is `SET_ONCE_WRITTEN`.
+- `@unshared(<parameter>)` on a function: no other thread can reach the object during the call.
+  Every call is checked (`NOT_UNSHARED`): which threads were given an object, and whether they
+  have been joined, is followed.
+- `LENT_TO_THREAD`: a local variable used, or left behind by a return, while a thread that was
+  given its address may still be running.
+- `@lock_start(<name>: <lock>)` … `@lock_end(<name>)` around code that works under a lock: the data
+  it uses is protected by that lock, there and in the rest of the file. Files analysed together
+  are compared by the name (`LOCK_SECTION_MISMATCH`).
+- `@confined` on a struct or a variable: one thread at a time uses it. `CONFINED_SHARED` where that
+  does not hold.
+- A pointer taken from a `@guarded_by` or `@set_once` field is followed: using it after the lock is
+  released is `UNGUARDED_ACCESS`, letting it out of the function `GUARDED_ESCAPE`.
+- `@guarded_by` accepts a global lock or a `@lock_class`, for a lock that is not beside the field.
 - **Checks counted over every function.** The summary now divides all analysed functions, for
   each check (ownership, bounds, locks, initialisation, tagged unions, references), into three
   groups: the check ran on the function, the function holds nothing the check looks at, or it
@@ -23,6 +43,26 @@ and the JSON output may change in any minor version.
 
 ### Fixed
 
+- **Accesses the lock check passed over.** In a `@threadsafe` scope these were reported clean,
+  or counted as nothing to check:
+  - a field of a struct that holds a lock, with nothing declared about it. It is now
+    `UNDECLARED_SHARED_FIELD`, whether or not a lock is held. Declare the field `@guarded_by`
+    or `@set_once`, and the functions that run before or after it is shared `@unshared`;
+  - a struct that holds no lock and a variable every thread can reach, with nothing declared:
+    `UNDECLARED_SHARED_DATA`;
+  - a `@guarded_by` field read in the condition of an `if` or `switch`, or reached through
+    anything but a plain variable (`o->s->n`, `v[i].n`, `get()->n`). A lock taken through the
+    same path (`&o->s->lock`) is followed;
+  - an access after a loop left by `break` with the lock released, after a `goto`, in a later
+    iteration of a loop that releases the lock, or through a pointer that designates another
+    object than the one locked.
+- **Lock balance across loops.** `DOUBLE_LOCK`, `UNLOCK_WITHOUT_LOCK` and
+  `REQUIRED_LOCK_NOT_HELD` are found in the second iteration of a loop, and through a second
+  pointer to the same object.
+- A lock named by an expression that is not followed (`&get()->lock`) was ignored, so it could
+  be leaked unseen. It is `LOCK_NOT_FOLLOWED`.
+- A function that declares `@requires_lock` or `@releases` starts with that lock held; its own
+  accesses to the fields it guards were reported as unguarded.
 - **A release in a `for` increment on the `continue` path** ([#48]). A `continue` runs the
   loop's increment before the next iteration, but what the increment does was applied only on
   the path that reaches the end of the body. A resource released before `continue` and again

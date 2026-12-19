@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 0,
+  "resources": [
+    {
+      "name": "demo::heap",
+      "free": [
+        "dealloc"
+      ]
+    }
+  ],
+  "functions": [
+    {
+      "name": "f",
+      "line": 1,
+      "body": [
+        {
+          "op": "label",
+          "line": 2,
+          "name": "x"
+        },
+        {
+          "op": "label",
+          "line": 3,
+          "name": "x"
+        }
+      ]
+    }
+  ]
+}

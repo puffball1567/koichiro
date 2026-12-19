@@ -77,6 +77,9 @@ proc names(n: JsonNode, key, where: string): seq[string] =
 type Scope = object
   fn: string                    ## the function being read: variables are its own
   where: string
+  canBreak, canContinue: bool   ## a loop or switch / a loop encloses the statement
+  labels: ref HashSet[string]   ## the labels of the function so far
+  stores: ref Table[int, bool]  ## line of a `store` -> whether it is `declared`
 
 proc variable(sc: Scope, n: JsonNode, key, where: string): tuple[disp, key: string] =
   ## A variable is a name, or `{ "name": …, "id": … }` where two variables of one function
@@ -99,9 +102,9 @@ proc variable(sc: Scope, n: JsonNode, key, where: string): tuple[disp, key: stri
 proc instr(ik: InstrKind, line: int, a = "", aKey = "", b = "", bKey = ""): Stmt =
   Stmt(line: line, kind: stInstr, ik: ik, a: a, aKey: aKey, b: b, bKey: bKey)
 
-proc body(sc: Scope, prog: Program, nodes: seq[JsonNode], where: string): seq[Stmt]
+proc body(sc: Scope, prog: var Program, nodes: seq[JsonNode], where: string): seq[Stmt]
 
-proc statement(sc: Scope, prog: Program, n: JsonNode, where: string): Stmt =
+proc statement(sc: Scope, prog: var Program, n: JsonNode, where: string): Stmt =
   if n.kind != JObject: fail(where, "expected an object, found " & kindName(n.kind))
   if "op" notin n: fail(where, "missing member 'op'")
   let op = str(n, "op", where)
@@ -146,8 +149,85 @@ proc statement(sc: Scope, prog: Program, n: JsonNode, where: string): Stmt =
   of "unsupported":
     members(n, w, ["op", "line", "what"], [])
     result = instr(ikUnsupportedConstruct, num(n, "line", w), str(n, "what", w))
+  of "store":
+    members(n, w, ["op", "line", "var"], ["declared"])
+    let v = sc.variable(n, "var", w)
+    result = instr(ikEscape, num(n, "line", w), v.disp, v.key)
+    let declared = flag(n, "declared", w)
+    if sc.stores[].mgetOrPut(result.line, declared) != declared:
+      fail(w, "line " & $result.line & " holds a 'store' that is 'declared' and one that is " &
+              "not: the declaration covers a whole line")
+    if declared: prog.escapesLines.incl result.line
+  of "stackAddress", "setNull", "rebind", "nullable", "nonNull", "adopt",
+     "releaseUnaccounted":
+    members(n, w, ["op", "line", "var"], [])
+    let v = sc.variable(n, "var", w)
+    let ik =
+      case op
+      of "stackAddress": ikLocalAddr
+      of "setNull": ikSetNull
+      of "rebind": ikRebind
+      of "nullable": ikNullable
+      of "nonNull": ikNonNull
+      of "adopt": ikAdopt
+      else: ikUnaccountedFree
+    result = instr(ik, num(n, "line", w), v.disp, v.key)
+  of "interior":
+    members(n, w, ["op", "line", "dst", "src"], ["offset"])
+    let d = sc.variable(n, "dst", w)
+    let src = sc.variable(n, "src", w)
+    result = instr(ikInterior, num(n, "line", w), d.disp, d.key, src.disp, src.key)
+    result.off = (if "offset" in n: num(n, "offset", w) else: offsetUnknown)
+    if result.off == offsetUnknown and "offset" in n:
+      fail(w, "'offset' is out of range")
+  of "pass":
+    members(n, w, ["op", "line", "var", "callee", "argument"],
+            ["parameter", "visiblyReleases"])
+    let v = sc.variable(n, "var", w)
+    result = instr((if flag(n, "visiblyReleases", w): ikEscapeCallFrees else: ikEscapeCall),
+                   num(n, "line", w), v.disp, v.key, str(n, "callee", w),
+                   (if "parameter" in n: str(n, "parameter", w) else: ""))
+    result.off = num(n, "argument", w)
+    if result.off < 0: fail(w, "'argument' must not be negative")
+  of "mayThrow", "discarded":
+    members(n, w, ["op", "line", "callee"], [])
+    result = instr((if op == "mayThrow": ikMayThrow else: ikMustUse), num(n, "line", w),
+                   str(n, "callee", w))
+  of "break":
+    members(n, w, ["op", "line"], [])
+    if not sc.canBreak: fail(w, "no loop or switch encloses this 'break'")
+    result = instr(ikBreak, num(n, "line", w))
+  of "continue":
+    members(n, w, ["op", "line"], [])
+    if not sc.canContinue:
+      fail(w, "no loop encloses this 'continue', or one with 'once' and without 'continueExits'")
+    result = instr(ikContinue, num(n, "line", w))
+  of "goto":
+    members(n, w, ["op", "line", "label"], [])
+    result = instr(ikGoto, num(n, "line", w), str(n, "label", w))
+  of "unsupportedGoto":
+    members(n, w, ["op", "line"], [])
+    result = instr(ikUnsupportedGoto, num(n, "line", w))
+  of "label":
+    members(n, w, ["op", "line", "name"], [])
+    result = Stmt(line: num(n, "line", w), kind: stLabel, labelName: str(n, "name", w))
+    if sc.labels[].containsOrIncl(result.labelName):
+      fail(w, "the label '" & result.labelName & "' appears twice in the function")
+  of "switch":
+    members(n, w, ["op", "line", "cases"], ["hasDefault"])
+    result = Stmt(line: num(n, "line", w), kind: stSwitch)
+    var sc = sc
+    sc.canBreak = true
+    for i, c in list(n, "cases", w):
+      if c.kind != JArray:
+        fail(w, "'cases' must be an array of statement lists")
+      result.cases.add sc.body(prog, c.elems, w & ".cases[" & $i & "]")
+      result.caseValues.add low(int)
+    result.hasDefault = flag(n, "hasDefault", w)
+    if result.hasDefault and result.cases.len == 0:
+      fail(w, "'hasDefault' without any case: the default is one of 'cases'")
   of "if":
-    members(n, w, ["op", "line"], ["then", "else", "nullTest"])
+    members(n, w, ["op", "line"], ["then", "else", "nullTest", "nonNull", "sameValue"])
     result = Stmt(line: num(n, "line", w), kind: stIf)
     result.thenBody = sc.body(prog, list(n, "then", w), w & ".then")
     result.elseBody = sc.body(prog, list(n, "else", w), w & ".else")
@@ -161,16 +241,44 @@ proc statement(sc: Scope, prog: Program, n: JsonNode, where: string): Stmt =
       result.condKey = v.key
       result.condDisp = v.disp
       result.condThenNonNull = side == "then"
+    if "nonNull" in n:
+      let t = n["nonNull"]
+      members(t, w & ".nonNull", [], ["then", "else"])
+      for side in ["then", "else"]:
+        for i, e in list(t, side, w & ".nonNull"):
+          let holder = %*{"var": e}
+          let v = sc.variable(holder, "var", w & ".nonNull." & side & "[" & $i & "]")
+          if side == "then": result.nonNullThen.add (key: v.key, disp: v.disp)
+          else: result.nonNullElse.add (key: v.key, disp: v.disp)
+    if "sameValue" in n:
+      let t = n["sameValue"]
+      members(t, w & ".sameValue", ["var", "nonZeroIn"], [])
+      let v = sc.variable(t, "var", w & ".sameValue")
+      let side = str(t, "nonZeroIn", w & ".sameValue")
+      if side notin ["then", "else"]:
+        fail(w & ".sameValue", "'nonZeroIn' must be \"then\" or \"else\"")
+      result.predKey = v.key
+      result.predThenNonZero = side == "then"
   of "loop":
-    members(n, w, ["op", "line", "body"], ["atLeastOnce"])
+    members(n, w, ["op", "line", "body"], ["atLeastOnce", "step", "continueExits", "once"])
     result = Stmt(line: num(n, "line", w), kind: stLoop)
-    result.loopBody = sc.body(prog, list(n, "body", w), w & ".body")
     result.doWhile = flag(n, "atLeastOnce", w)
-    result.headerAt = result.loopBody.len     # no statements of the loop's own after the body
+    result.contExits = flag(n, "continueExits", w)
+    result.noBackEdge = flag(n, "once", w)
+    var inner = sc
+    inner.canBreak = true
+    inner.canContinue = result.contExits or not result.noBackEdge
+    result.loopBody = inner.body(prog, list(n, "body", w), w & ".body")
+    result.headerAt = result.loopBody.len     # a `continue` jumps to the loop's own statements
+    inner.canBreak = false                    # the step is no place to leave the loop from
+    inner.canContinue = false
+    result.loopBody.add inner.body(prog, list(n, "step", w), w & ".step")
+    if result.contExits and not result.doWhile:
+      fail(w, "'continueExits' needs 'atLeastOnce'")
   else:
     fail(where, "unknown operation '" & op & "'")
 
-proc body(sc: Scope, prog: Program, nodes: seq[JsonNode], where: string): seq[Stmt] =
+proc body(sc: Scope, prog: var Program, nodes: seq[JsonNode], where: string): seq[Stmt] =
   for i, n in nodes:
     result.add sc.statement(prog, n, where & "[" & $i & "]")
 
@@ -340,6 +448,7 @@ proc parseIr*(text, path: string): Program =
   ## The program an interchange file describes. `path` is the file's own path, the source file
   ## when the description names none.
   const top = "top level"
+  let storeLines = new Table[int, bool]
   var root: JsonNode
   try: root = parseJson(text)
   except JsonParsingError as e: fail(top, "not valid JSON: " & e.msg)
@@ -405,7 +514,7 @@ proc parseIr*(text, path: string): Program =
     let w = "function '" & fn.name & "'"
     if fn.name in seen: fail(w, "defined twice")
     seen.incl fn.name
-    let sc = Scope(fn: fn.name, where: w)
+    let sc = Scope(fn: fn.name, where: w, labels: new HashSet[string], stores: storeLines)
     for j, p in list(f, "params", w):
       let wp = w & ": params[" & $j & "]"
       members(p, wp, ["var", "contract"], ["index"])
@@ -433,7 +542,8 @@ proc parseIr*(text, path: string): Program =
       case str(c, "kind", wc)
       of "known": edge.kind = ckKnown
       of "contracted": edge.kind = ckContracted
-      else: fail(wc, "'kind' must be \"known\" or \"contracted\"")
+      of "uncontracted": edge.kind = ckUncontracted
+      else: fail(wc, "'kind' must be \"known\", \"contracted\" or \"uncontracted\"")
       fn.calls.add edge
     fn.body.add sc.body(result, list(f, "body", w), w & ": body")
     if flag(f, "adopted", w):
@@ -471,12 +581,97 @@ proc plain(s: Stmt, needB = false) =
   if not needB and s.bKey.len > 0:
     cannot($s.ik & " with a second operand (line " & $s.line & ")")
 
-proc stmtsNode(prog: Program, stmts: seq[Stmt]): JsonNode =
+type Omitted = object
+  ## What the description leaves out: the facts of a check that runs on no function of the
+  ## program. The ownership check reads none of them, so a description without them draws the
+  ## same findings.
+  instrs: set[InstrKind]
+  bounds, locks, unions: bool
+  declaredStores: HashSet[int]   ## the lines of the stores written as declared
+
+proc omitted(prog: Program): Omitted =
+  if not prog.spatialAll and prog.spatialFuncs.len == 0:
+    result.bounds = true
+    result.instrs.incl {ikIndex, ikValidate, ikTaint, ikValueCopy, ikLowBound, ikScalarStep}
+  if not prog.concurrentAll and prog.concurrentFuncs.len == 0:
+    result.locks = true
+    result.instrs.incl {ikLockAcquire, ikLockRelease, ikIndirectCall, ikFnAssign,
+                          ikGuardedAccess, ikGuardedEscape, ikSharedUndeclared, ikSetOnceAccess,
+                          ikLockRebind, ikUnsharedStart, ikUnsharedEnd, ikRequiredLockCall,
+                          ikConfinedUse, ikConfinedShared, ikUnsharedCall, ikLockCall,
+                          ikLockUnknown, ikThreadStart, ikThreadJoin, ikLentUse,
+                          ikLentRound, ikPtrLoad, ikPtrUse, ikPtrTaken}
+  if not prog.initAll and prog.initFuncs.len == 0:
+    result.instrs.incl {ikInitWrite, ikInitRead}
+  if not prog.typecheckAll and prog.typecheckFuncs.len == 0:
+    result.unions = true
+  if not prog.refAll and prog.refFuncs.len == 0:
+    result.instrs.incl {ikRefDerive, ikRefUse, ikRefInvalidate}
+
+proc single(s: Stmt) =
+  ## The instruction names one variable and nothing else.
+  plain(s)
+  if s.b.len > 0: cannot($s.ik & " with a second operand (line " & $s.line & ")")
+
+proc stmtsNode(prog: Program, om: var Omitted, stmts: seq[Stmt]): JsonNode =
   result = newJArray()
   for s in stmts:
     case s.kind
     of stInstr:
+      if s.ik in om.instrs: continue
       case s.ik
+      of ikEscape:
+        single(s)
+        var n = %*{"op": "store", "line": s.line, "var": varNode(s.a, s.aKey)}
+        if s.line in prog.escapesLines:
+          n["declared"] = %true
+          om.declaredStores.incl s.line
+        result.add n
+      of ikLocalAddr, ikSetNull, ikRebind, ikNullable, ikNonNull, ikAdopt,
+         ikUnaccountedFree:
+        single(s)
+        let op =
+          case s.ik
+          of ikLocalAddr: "stackAddress"
+          of ikSetNull: "setNull"
+          of ikRebind: "rebind"
+          of ikNullable: "nullable"
+          of ikNonNull: "nonNull"
+          of ikAdopt: "adopt"
+          else: "releaseUnaccounted"
+        result.add %*{"op": op, "line": s.line, "var": varNode(s.a, s.aKey)}
+      of ikInterior:
+        if s.cKey.len > 0 or s.off2 != 0 or s.off3 != 0:
+          cannot("ikInterior with a third operand (line " & $s.line & ")")
+        var n = %*{"op": "interior", "line": s.line, "dst": varNode(s.a, s.aKey),
+                   "src": varNode(s.b, s.bKey)}
+        if s.off != offsetUnknown: n["offset"] = %s.off
+        result.add n
+      of ikEscapeCall, ikEscapeCallFrees:
+        if s.cKey.len > 0 or s.off2 != 0 or s.off3 != 0 or s.off < 0 or s.b.len == 0:
+          cannot($s.ik & " in a form the format has no place for (line " & $s.line & ")")
+        var n = %*{"op": "pass", "line": s.line, "var": varNode(s.a, s.aKey), "callee": s.b,
+                   "argument": s.off}
+        if s.bKey.len > 0: n["parameter"] = %s.bKey
+        if s.ik == ikEscapeCallFrees: n["visiblyReleases"] = %true
+        result.add n
+      of ikMayThrow, ikMustUse:
+        single(s)
+        if s.aKey.len > 0 or s.a.len == 0:
+          cannot($s.ik & " without a plain callee (line " & $s.line & ")")
+        result.add %*{"op": (if s.ik == ikMayThrow: "mayThrow" else: "discarded"),
+                      "line": s.line, "callee": s.a}
+      of ikBreak, ikContinue, ikUnsupportedGoto:
+        single(s)
+        if s.a.len > 0 or s.aKey.len > 0:
+          cannot($s.ik & " with an operand (line " & $s.line & ")")
+        result.add %*{"op": (if s.ik == ikBreak: "break" elif s.ik == ikContinue: "continue"
+                             else: "unsupportedGoto"), "line": s.line}
+      of ikGoto:
+        single(s)
+        if s.aKey.len > 0 or s.a.len == 0:
+          cannot("ikGoto without a plain label (line " & $s.line & ")")
+        result.add %*{"op": "goto", "line": s.line, "label": s.a}
       of ikAlloc:
         plain(s)
         if s.b notin prog.resources:
@@ -508,25 +703,57 @@ proc stmtsNode(prog: Program, stmts: seq[Stmt]): JsonNode =
                       "what": (if s.a.len > 0: s.a else: "construct")}
       else: cannot($s.ik & " (line " & $s.line & ")")
     of stIf:
-      if s.landingId != 0 or s.nonNullThen.len > 0 or s.nonNullElse.len > 0 or
-         s.tagFacts.len > 0 or s.condBounds.len > 0 or s.predKey.len > 0 or
-         s.condLockKey.len > 0 or s.condPtrL.len > 0 or s.condPtrR.len > 0:
-        cannot("a condition that carries more than a null test (line " & $s.line & ")")
+      if s.landingId != 0:
+        cannot("a condition on setjmp (line " & $s.line & ")")
+      if (s.tagFacts.len > 0 and not om.unions) or (s.condBounds.len > 0 and not om.bounds) or
+         ((s.condLockKey.len > 0 or s.condPtrL.len > 0 or s.condPtrR.len > 0) and not om.locks):
+        cannot("a condition that carries facts of another check (line " & $s.line & ")")
       var n = %*{"op": "if", "line": s.line}
-      if s.thenBody.len > 0: n["then"] = stmtsNode(prog, s.thenBody)
-      if s.elseBody.len > 0: n["else"] = stmtsNode(prog, s.elseBody)
+      if s.thenBody.len > 0: n["then"] = stmtsNode(prog, om, s.thenBody)
+      if s.elseBody.len > 0: n["else"] = stmtsNode(prog, om, s.elseBody)
       if s.condKey.len > 0:
         n["nullTest"] = %*{"var": varNode(s.condDisp, s.condKey),
                            "nonNullIn": (if s.condThenNonNull: "then" else: "else")}
+      if s.nonNullThen.len > 0 or s.nonNullElse.len > 0:
+        var t = newJObject()
+        var thenVars, elseVars = newJArray()
+        for f in s.nonNullThen: thenVars.add varNode(f.disp, f.key)
+        for f in s.nonNullElse: elseVars.add varNode(f.disp, f.key)
+        if thenVars.len > 0: t["then"] = thenVars
+        if elseVars.len > 0: t["else"] = elseVars
+        n["nonNull"] = t
+      if s.predKey.len > 0:
+        n["sameValue"] = %*{"var": varNode(s.predKey, s.predKey),
+                            "nonZeroIn": (if s.predThenNonZero: "then" else: "else")}
       result.add n
     of stLoop:
-      if s.contExits or s.noBackEdge or s.headerAt != s.loopBody.len:
-        cannot("a loop with statements of its own after the body (line " & $s.line & ")")
-      var n = %*{"op": "loop", "line": s.line, "body": stmtsNode(prog, s.loopBody)}
+      if s.headerAt < 0 or s.headerAt > s.loopBody.len:
+        cannot("a loop whose own statements cannot be placed (line " & $s.line & ")")
+      if s.contExits and not s.doWhile:
+        cannot("a loop a `continue` may leave without running at least once (line " &
+               $s.line & ")")
+      var n = %*{"op": "loop", "line": s.line,
+                 "body": stmtsNode(prog, om, s.loopBody[0 ..< s.headerAt])}
+      let step = stmtsNode(prog, om, s.loopBody[s.headerAt .. ^1])
+      if step.len > 0: n["step"] = step
       if s.doWhile: n["atLeastOnce"] = %true
+      if s.contExits: n["continueExits"] = %true
+      if s.noBackEdge: n["once"] = %true
       result.add n
-    of stSwitch: cannot("switch (line " & $s.line & ")")
-    of stLabel: cannot("a label (line " & $s.line & ")")
+    of stSwitch:
+      if s.switchLandingId != 0 or s.switchPredKey.len > 0 or s.caseFirst.len > 0 or
+         s.caseLanding.len > 0 or s.firstNoMatch or s.landingNoMatch:
+        cannot("a switch on setjmp or on a value tested elsewhere (line " & $s.line & ")")
+      if s.switchKey.len > 0 and not om.unions:
+        cannot("a switch that carries facts of another check (line " & $s.line & ")")
+      var cases = newJArray()
+      for c in s.cases: cases.add stmtsNode(prog, om, c)
+      var n = %*{"op": "switch", "line": s.line, "cases": cases}
+      if s.hasDefault: n["hasDefault"] = %true
+      result.add n
+    of stLabel:
+      if s.labelName.len == 0: cannot("a label without a name (line " & $s.line & ")")
+      result.add %*{"op": "label", "line": s.line, "name": s.labelName}
     of stTry: cannot("try (line " & $s.line & ")")
 
 proc unset[T](v: T): bool =
@@ -537,14 +764,16 @@ proc emitIr*(prog: Program, source: string): JsonNode =
   ## The interchange description of `prog`. Raises `IrFormatError` when the program holds
   ## anything version 0 has no place for.
   for field, v in fieldPairs(prog):
-    when field in ["resources", "funcs", "allCovered", "coveredFuncs", "hasKoichiroMarker"]:
+    when field in ["resources", "funcs", "allCovered", "coveredFuncs", "hasKoichiroMarker",
+                   "escapesLines"]:
       discard                                   # written below
-    elif field in ["effects", "effectMarkers", "contracts", "localPtrVars"]:
+    elif field in ["effects", "effectMarkers", "contracts", "localPtrVars", "lockSections"]:
       discard                                   # records the ownership analysis does not read
     else:
       if not unset(v): cannot("the program's '" & field & "'")
   result = %*{"schemaVersion": irSchemaVersion, "file": source}
   if prog.allCovered: result["adopted"] = %true
+  var om = omitted(prog)
   var resources = newJArray()
   for name, r in prog.resources:
     if r.linkId.len > 0 or r.reallocIds.len > 0 or r.nullingFreeIds.len > 0:
@@ -557,7 +786,11 @@ proc emitIr*(prog: Program, source: string): JsonNode =
     resources.add n
   if resources.len > 0: result["resources"] = resources
   var functions = newJArray()
+  var defined: seq[string]
   for fn in prog.funcs:
+    if fn.name in defined:
+      cannot("two functions named '" & fn.name & "'")
+    defined.add fn.name
     for field, v in fieldPairs(fn):
       when field in ["name", "file", "line", "body", "freesParams", "ownsReturn", "calls",
                      "isStatic", "countEnd", "paramContracts"]:
@@ -571,7 +804,7 @@ proc emitIr*(prog: Program, source: string): JsonNode =
     while first < fn.body.len and fn.body[first].kind == stInstr and
           fn.body[first].ik in {ikObligation, ikBorrow, ikIncomingPtr}:
       let s = fn.body[first]
-      plain(s)
+      single(s)
       params.add %*{"var": varNode(s.a, s.aKey),
                     "contract": (if s.ik == ikObligation: "frees"
                                  elif s.ik == ikBorrow: "borrows" else: "none")}
@@ -581,11 +814,15 @@ proc emitIr*(prog: Program, source: string): JsonNode =
     if fn.name in prog.coveredFuncs: f["adopted"] = %true
     var calls = newJArray()
     for c in fn.calls:
-      if c.kind == ckUncontracted:
-        cannot("function '" & fn.name & "' with a call nothing is declared about")
       calls.add %*{"callee": c.callee, "line": c.line,
-                   "kind": (if c.kind == ckKnown: "known" else: "contracted")}
+                   "kind": (case c.kind
+                            of ckKnown: "known"
+                            of ckContracted: "contracted"
+                            of ckUncontracted: "uncontracted")}
     if calls.len > 0: f["calls"] = calls
-    f["body"] = stmtsNode(prog, fn.body[first .. ^1])
+    f["body"] = stmtsNode(prog, om, fn.body[first .. ^1])
     functions.add f
   result["functions"] = functions
+  for line in prog.escapesLines:
+    if line notin om.declaredStores:
+      cannot("a declared store the description has no statement for (line " & $line & ")")

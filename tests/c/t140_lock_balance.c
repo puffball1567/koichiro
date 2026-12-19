@@ -10,7 +10,11 @@ typedef struct { int dummy; } pthread_mutex_t;
 extern int pthread_mutex_lock(pthread_mutex_t *m);
 extern int pthread_mutex_unlock(pthread_mutex_t *m);
 
-typedef struct { pthread_mutex_t lock; int data; } counter;
+typedef struct {
+  pthread_mutex_t lock;
+  // @guarded_by(lock)
+  int data;
+} counter;
 
 // (1) GREEN: acquired and released on the single path.
 int ok_balanced(counter *c) {
@@ -45,8 +49,9 @@ int ok_both_branches(counter *c, int cond) {
     pthread_mutex_unlock(&c->lock);
     return 0;
   }
+  int v = c->data;
   pthread_mutex_unlock(&c->lock);
-  return c->data;
+  return v;
 }
 
 // (5) GREEN: `@acquires` hands the lock to the caller held — an intentional hand-off, not a leak.

@@ -3,6 +3,7 @@
 ## AI/human review layer (never gates). A self-contained plugin: to add one,
 ## write the handler and a registerCollector line in registerAdvisory.
 
+import std/[strutils, sets]
 import registry, ../cfront_core, ../ir
 
 proc guardedBy(ctx: var Ctx, a: AnnArgs) =
@@ -55,7 +56,42 @@ proc calls(ctx: var Ctx, a: AnnArgs) =
   ## lock-holding call through a pointer with no set is UNDECLARED_INDIRECT_CALL — v3 stage 4).
   if a.pa.len > 0: ctx.fnCallsSites.add (a.file, a.line, a.pa)
 
+proc setOnce(ctx: var Ctx, a: AnnArgs) =
+  ## `@set_once` on a struct member: written before the object is shared, only read afterwards.
+  ## The reads need no lock; every write is checked (SET_ONCE_WRITTEN) in a `@threadsafe` scope.
+  ctx.setOnceSites.add (a.file, a.line)
+
+proc unshared(ctx: var Ctx, a: AnnArgs) =
+  ## `@unshared(s)` on a function: while it runs, no other thread can reach the object the
+  ## parameter, local or global `s` designates (it is being set up, or torn down). Its fields
+  ## need no lock until it is handed to a thread or stored where one can find it.
+  if a.pa.len > 0: ctx.unsharedSites.add (a.file, a.line, a.pa)
+
+proc confined(ctx: var Ctx, a: AnnArgs) =
+  ## `@confined` on a struct: each object of it is used by one thread at a time; on a variable:
+  ## only one thread uses it. `@confined(Name)` names a struct that cannot be annotated.
+  if a.pa.len == 0: ctx.confinedSites.add (a.file, a.line)
+  else:
+    for n in a.pa.split(','): ctx.confinedNames.incl n.strip.replace("struct ", "")
+
+proc lockStart(ctx: var Ctx, a: AnnArgs) =
+  ## `@lock_start(name: lock)` .. `@lock_end(name)`: the data used in between that has no
+  ## declaration of its own is protected by `lock`, there and everywhere else. The name is what
+  ## other files know the protection by; without one, the lock's own spelling is the name.
+  let text = a.pa.replace(" ", "")
+  let colon = text.find(':')
+  let lock = (if colon >= 0: text[colon + 1 .. ^1] else: text).strip(chars = {'&'})
+  ctx.sectionSites.add (a.file, a.line, (if colon >= 0: text[0 ..< colon] else: lock), lock, true)
+
+proc lockEnd(ctx: var Ctx, a: AnnArgs) =
+  ctx.sectionSites.add (a.file, a.line, a.pa.replace(" ", "").strip(chars = {'&'}), "", false)
+
 proc registerAdvisory* =
+  registerCollector("@confined", confined)
+  registerCollector("@lock_start", lockStart)
+  registerCollector("@lock_end", lockEnd)
+  registerCollector("@set_once", setOnce)
+  registerCollector("@unshared", unshared)
   registerCollector("@guarded_by", guardedBy)
   registerCollector("@requires_lock", requiresLock)
   registerCollector("@acquires", acquires)

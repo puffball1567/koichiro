@@ -100,7 +100,7 @@ Die Schleife an [`demo/quickstart.c`](demo/quickstart.c), mit den tatsächlichen
 2. Er ruft `explain_finding` mit `LEAK` auf und erhält ausgearbeitete Beispiele; das erste endet mit der Korrektur:
 
    ~~~text
-   # Fixing `LEAK`  (CWE-401 · ownership axis · contracts: @mem)
+   # Fixing `LEAK`  (CWE-403 · ownership axis · contracts: @mem)
    Intent: free on every path, including early returns. Free obligation skipped on an early-return branch.
 
    ## A — what triggers it (RED)            …
@@ -292,6 +292,12 @@ koichiro --version
   `--compile-commands=PATH` übergeben, oder sie wird durch Aufwärtssuche von der
   Quelldatei automatisch gefunden. Alles nach `--` wird an die clang-Kommandozeile
   angehängt.
+- Das Erzeugen von `compile_commands.json` kann Code des Projekts ausführen: Der
+  Konfigurationsschritt von CMake führt dessen `CMakeLists.txt` aus, und ein Werkzeug, das einen
+  Build aufzeichnet, führt diesen Build aus. Bei nicht vertrauenswürdigem Code erzeugen Sie die
+  Datei in einer isolierten Umgebung, oder übergeben Sie die Quelldateien direkt, mit den nötigen
+  Flags nach `--`. Auch dann wird eine Datenbank in einem übergeordneten Verzeichnis verwendet;
+  mit `--compile-commands=/dev/null` wird keine benutzt. Siehe [SECURITY.md](SECURITY.md).
 - `--project[=compile_commands.json]` analysiert jede Übersetzungseinheit, die die Datenbank
   auflistet. Die Befunde jeder Datei bleiben ihre eigenen (Annotationen gelten pro Datei, ebenso
   die Analyse) — was hinzukommt, ist die **Hülle**: ein vertraglich deklarierter Aufruf einer
@@ -758,7 +764,33 @@ Lock-gehalten-Typestate-Durchlauf **verifiziert**, default-red:
 - `// @guarded_by(<field>: <lock>)` (an einer Funktion) oder `// @guarded_by(<lock>)` (an einem
   Struct-Member): Ein Zugriff, ohne dass der Lock nachweislich gehalten wird, ist
   `UNGUARDED_ACCESS`; die Adresse des geschützten Feldes zu nehmen, ist `GUARDED_ESCAPE`.
-- Lock-Ausgleich: `LOCK_LEAKED` / `DOUBLE_LOCK` / `UNLOCK_WITHOUT_LOCK`.
+- Ein Feld einer Struktur, die auch einen Lock enthält, ohne jede Deklaration ist
+  `UNDECLARED_SHARED_FIELD`. Deklarieren Sie es mit `@guarded_by` oder mit `// @set_once`, wenn es
+  vor dem Teilen des Objekts geschrieben und danach nur gelesen wird (ein späteres Schreiben ist
+  `SET_ONCE_WRITTEN`). Locks, Bedingungsvariablen, Atomics und `const`-Felder brauchen keine.
+- `// @unshared(<Parameter>)` an einer Funktion: Während des Aufrufs erreicht kein anderer Thread das
+  Objekt (es wird auf- oder abgebaut), seine Felder brauchen dort keinen Lock. Jeder Aufrufer wird
+  geprüft: mit einem möglicherweise geteilten Objekt ist der Aufruf `NOT_UNSHARED`. Nichts wird
+  geglaubt: Ein im Aufrufer erzeugtes Objekt gehört ihm, bis es gespeichert oder einem Thread
+  gegeben wird, und wieder, sobald alle diese Threads gejoint sind (`pthread_create` /
+  `pthread_join`, auch über ein Array von Threads).
+- Eine lokale Variable, die benutzt oder per `return` verlassen wird, während ein Thread mit ihrer
+  Adresse noch laufen kann, ist `LENT_TO_THREAD`.
+- Eine Struktur ohne Lock oder eine für alle Threads erreichbare Variable ohne Deklaration ist
+  `UNDECLARED_SHARED_DATA`, einmal je Typ und Funktion. Schließen Sie den Code, der sie unter einem
+  Lock benutzt, zwischen `// @lock_start(<Name>: <Lock>)` und `// @lock_end(<Name>)` ein: Was er
+  benutzt, gilt dann als durch diesen Lock geschützt, dort und überall sonst in der Datei. Gemeinsam
+  analysierte Dateien werden verglichen: andere Namen für dieselben Daten oder ein anderer Lock für
+  denselben Namen ist `LOCK_SECTION_MISMATCH`. Ohne Namen: `// @lock_start(<Lock>)` …
+  `// @lock_end(<Lock>)`.
+- `// @confined` an einer solchen Struktur oder Variable: Nur ein Thread zur selben Zeit benutzt sie.
+  `CONFINED_SHARED`, wenn ein Objekt benutzt wird, während ein Thread es hat oder nachdem es für
+  andere gespeichert wurde, oder wenn die Aufrufe zeigen, dass mehrere Threads die Variable
+  erreichen. `// @confined(<Name>)` nennt eine Struktur, die Sie nicht annotieren können.
+- Ein einfacher Zeiger (`int *p`) ist so geschützt wie das, woraus er stammt: aus einem
+  `@guarded_by`-Feld braucht er denselben Lock, aus einem `@set_once`-Feld darf nur gelesen werden.
+  Der Lock in `@guarded_by` kann auch global oder eine `@lock_class` sein.
+- Lock-Ausgleich: `LOCK_LEAKED` / `DOUBLE_LOCK` / `UNLOCK_WITHOUT_LOCK` / `LOCK_NOT_FOLLOWED`.
 - `// @acquires(<lock>)` / `// @releases(<lock>)`: im Rumpf verifiziert (`LOCK_NOT_ACQUIRED`)
   und an Aufrufstellen verbraucht; `// @requires_lock(<lock>)` an einem Callee:
   `REQUIRED_LOCK_NOT_HELD`.
@@ -831,6 +863,7 @@ Hygieneprüfungen `UNKNOWN_RESOURCE` / `STALE_UNSAFE`. Unter den Opt-in-Achsen:
 `UNVALIDATED_INDEX`, `UNVALIDATED_SIZE`, `INAPPROPRIATE_BOUND`, `INDEX_MAYBE_NEGATIVE`,
 `UNGUARDED_INVARIANT_WRITE`, `INVARIANT_NOT_MAINTAINED` (`@spatial`), `USE_OF_UNINITIALIZED`
 (`@initcheck`), `REF_INVALIDATED`, `REF_UNPROVEN`, `REF_RETURN_UNDECLARED`, `REF_NOT_PRESERVED` (`@refcheck`), `TYPE_CONFUSION` (`@typecheck`) sowie `UNGUARDED_ACCESS`, `GUARDED_ESCAPE`,
+`UNDECLARED_SHARED_FIELD`, `SET_ONCE_WRITTEN`, `UNDECLARED_SHARED_DATA`, `CONFINED_SHARED`, `NOT_UNSHARED`, `LENT_TO_THREAD`, `LOCK_SECTION_MISMATCH`, `LOCK_NOT_FOLLOWED`,
 `LOCK_LEAKED`, `DOUBLE_LOCK`, `UNLOCK_WITHOUT_LOCK`, `LOCK_NOT_ACQUIRED`,
 `REQUIRED_LOCK_NOT_HELD`, `LOCK_ORDER_VIOLATION`, `SAME_CLASS_NO_ORDER`,
 `UNDECLARED_INDIRECT_CALL`, `UNDECLARED_FN_TARGET` (`@threadsafe`). Schleifen
@@ -1121,7 +1154,8 @@ koichiro build/parser.koir.json
 ```
 
 Das Format ist experimentell (`schemaVersion` 0) und deckt Ownership ab: Allokation,
-Freigabe, Verwendung, Kopien, Moves, Rückgaben, Verzweigungen und Schleifen. Es trägt außerdem die
+Freigabe, Verwendung, Kopien, Moves, Rückgaben, Nullprüfungen, Verzweigungen, Schleifen und Sprünge sowie
+Aufrufe von Funktionen, über die nichts deklariert ist. Es trägt außerdem die
 Aufrufe jeder Funktion, sodass eine beschriebene Einheit unter den `sources` eines
 `--safety`-Projekts stehen und zusammen mit dem C-Code geprüft werden kann, den sie aufruft. koichiro lehnt eine
 Beschreibung ab, die es nicht vollständig versteht, und das Frontend schreibt, was es nicht
@@ -1131,8 +1165,8 @@ Beschreibung ab, die es nicht vollständig versteht, und das Frontend schreibt, 
 ## Tests
 
 `tests/*.mc` treiben die Engine direkt an (17 Fälle), `tests/ir/*.koir.json` über das
-IR-Austauschformat (32 Fälle). `tests/c/*.c` und `tests/cpp/*.cpp` tragen
-diese Szenarien plus die annotationsspezifischen Prüfungen in echtem C und C++ (395 Fälle); der
+IR-Austauschformat (74 Fälle). `tests/c/*.c` und `tests/cpp/*.cpp` tragen
+diese Szenarien plus die annotationsspezifischen Prüfungen in echtem C und C++ (403 Fälle); der
 Runner überführt jedes über libclang und prüft die erzeugten Diagnosen — **einschließlich ihrer
 Quellzeile** — gegen die `//EXPECT CODE`-Marker in jeder Datei (in der Zeile selbst oder
 `//EXPECT CODE@LINE`). Eine falsche Zeile oder eine fehlende / überzählige

@@ -9,7 +9,7 @@ extern int pthread_mutex_unlock(pthread_mutex_t *m);
 static pthread_mutex_t g;
 void safe_cb(void) { }
 // @calls(safe_cb)
-static void (*hook)(void);
+static void (*hook)(void);   // @confined
 void CWE667_Undeclared_Indirect_Call__under_lock_01_fixed(void) {
     pthread_mutex_lock(&g);
     hook();   /* declared target safe_cb takes no lock -> no deadlock */
