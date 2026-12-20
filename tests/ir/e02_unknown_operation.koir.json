@@ -19,7 +19,7 @@
       "line": 1,
       "body": [
         {
-          "op": "realloc",
+          "op": "teleport",
           "line": 2,
           "var": "p"
         }

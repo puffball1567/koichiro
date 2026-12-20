@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 0,
+  "resources": [
+    {
+      "name": "demo::heap",
+      "free": [
+        "dealloc"
+      ]
+    }
+  ],
+  "functions": [
+    {
+      "name": "f",
+      "line": 1,
+      "body": [
+        {
+          "op": "alloc",
+          "line": 2,
+          "var": "p",
+          "resource": "demo::heap"
+        },
+        {
+          "op": "switch",
+          "line": 3,
+          "cases": [],
+          "hasDefault": true
+        }
+      ]
+    }
+  ]
+}

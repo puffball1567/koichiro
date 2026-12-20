@@ -154,6 +154,7 @@ const
   ckCXXBaseSpecifier* = 44  ## `: public Base` in a class definition — references the base
   ckTypeRef*        = 43   ## a reference to a type in a decl (e.g. the `T` of `T *v;`) — not
                           ## an initializer expression, so its presence ≠ the var has an init
+  ckMemberRef*      = 47   ## the member a constructor's initializer list initializes
   ckCallExpr*       = 103
   ckDeclRefExpr*    = 101
   ckMemberRefExpr*  = 102
@@ -186,6 +187,9 @@ const
   ckCXXThrowExpr*        = 133   ## `throw e;` / `throw;` — control leaves the function (unwinding)
   ckCXXCatchStmt*        = 223
   ckCXXTryStmt*          = 224
+  ckConditionalOperator* = 116   ## `c ? a : b`
+  ckSizeOfExpr*          = 136   ## `sizeof` / `alignof`: the operand is not evaluated
+  ckInitListExpr*        = 119   ## `{ a, b }`
   ckLambdaExpr*          = 144   ## `[capture](params){ body }` — its child is the body
   ckCXXForRangeStmt*     = 225   ## `for (T x : range) { ... }` — children: the loop variable
                                  ## decl, the range expression, the body

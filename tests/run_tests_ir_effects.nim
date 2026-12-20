@@ -4,8 +4,7 @@
 ## comes back has to be what went out — the configured checks are a function of these facts
 ## and the project configuration, so equal facts are equal results.
 ##
-## The ordered protocol tree of a function is not part of schemaVersion 0; it is left out of
-## the comparison, and a described function has none.
+## `KOICHIRO_SHARD=k/n` runs the k-th of n parts.
 
 import std/[os, strutils, algorithm, json]
 import "../src/frontend_c", "../src/cfront_core", "../src/ir", "../src/ir_json"
@@ -24,13 +23,15 @@ for sub in ["c", "cpp"]:
     if path.endsWith(".c") or path.endsWith(".cpp"): names.add path
 names.sort()
 
-var compared, failed, functions, calls = 0
-for path in names:
+var compared, failed, functions, calls, ordered = 0
+let shard = getEnv("KOICHIRO_SHARD", "1/1").split('/')
+for at, path in names:
+  if at mod parseInt(shard[1]) != parseInt(shard[0]) - 1: continue
   var facts: EffectUnit
   try: facts = parseCFile(path, extraArgs(readFile(path)), collectEffects = true).effects
   except CFrontError: continue                # a test of a refused input
   for fn in facts.functions.mitems:
-    fn.protocol = nil
+    if not fn.protocol.isNil: inc ordered
     inc functions
     calls += fn.calls.len
   inc compared
@@ -48,5 +49,5 @@ for path in names:
 
 echo "---"
 echo compared - failed, "/", compared, " units round-tripped (", functions, " functions, ",
-     calls, " calls)"
-if failed > 0 or compared - failed < minimum: quit(1)
+     calls, " calls, ", ordered, " with the order of their operations)"
+if failed > 0 or compared - failed < minimum div parseInt(shard[1]): quit(1)

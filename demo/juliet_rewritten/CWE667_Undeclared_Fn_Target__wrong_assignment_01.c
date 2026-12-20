@@ -9,7 +9,7 @@ static pthread_mutex_t g;
 void safe_cb(void) { }
 void other_fn(void) { }
 // @calls(safe_cb)
-static void (*hook)(void);
+static void (*hook)(void);   // @confined
 void CWE667_Undeclared_Fn_Target__wrong_assignment_01_fixed(void) {
     hook = safe_cb;   /* declared target */
 }

@@ -3,13 +3,13 @@
 ## findings of the description have to be the findings of the original — the engine reads
 ## nothing but the IR.
 ##
-## A test the format cannot express (schemaVersion 0 covers ownership only) is counted as such
-## and not compared. The count of tests that do round-trip must not drop below `minimum`.
+## The description read back is written out once more and has to be the same description, so no
+## fact is lost on the way whether or not a finding depends on it. Every test has to be
+## expressible. `KOICHIRO_SHARD=k/n` runs the k-th of n parts;
+## `KOICHIRO_DIFF=dir` writes the two descriptions there where they differ.
 
 import std/[os, strutils, algorithm, json]
 import "../src/frontend_c", "../src/analyze", "../src/cfront_core", "../src/ir_json"
-
-const minimum = 40   # 53 with libclang 14; the count may differ a little between versions
 
 proc extraArgs(src: string): seq[string] =
   for line in src.splitLines():
@@ -17,7 +17,7 @@ proc extraArgs(src: string): seq[string] =
     if s.startsWith("//ARGS"): result.add s.splitWhitespace()[1 .. ^1]
 
 proc findings(diags: seq[Diag]): seq[string] =
-  for d in diags: result.add d.code & "@" & $d.line
+  for d in diags: result.add d.code & "@" & $d.line & " " & $d.sev
   result.sort()
 
 let root = currentSourcePath().parentDir()
@@ -25,24 +25,39 @@ var names: seq[string]
 for sub in ["c", "cpp"]:
   for _, path in walkDir(root / sub):
     if path.endsWith(".c") or path.endsWith(".cpp"): names.add path
+for sub in ["demo", "tests/project"]:
+  for path in walkDirRec(root.parentDir() / sub):
+    if path.endsWith(".c") or path.endsWith(".cpp"): names.add path
 names.sort()
+let shard = getEnv("KOICHIRO_SHARD", "1/1").split('/')
 
 var compared, failed, inexpressible = 0
-let verbose = "--why" in commandLineParams()
-for path in names:
+for at, path in names:
+  if at mod parseInt(shard[1]) != parseInt(shard[0]) - 1: continue
   var prog = default(typeof(parseCFile(path, @[])))
   try: prog = parseCFile(path, extraArgs(readFile(path)))
-  except CFrontError: continue                # a test of a refused input
+  except CFrontError: continue                # a refused input
   var description: JsonNode
   try: description = emitIr(prog, path)
   except IrFormatError as e:
     inc inexpressible
-    if verbose: echo "SKIP  ", extractFilename(path), ": ", e.msg
+    echo "SKIP  ", extractFilename(path), ": ", e.msg
     continue
   inc compared
   let before = findings(analyze(prog))
   var after: seq[string]
-  try: after = findings(analyze(parseIr($description, path)))
+  try:
+    let back = parseIr($description, path)
+    after = findings(analyze(back))
+    let again = emitIr(back, path)
+    if again != description:
+      for key in description.keys:
+        if again{key} != description[key]:
+          after.add "written out again, '" & key & "' differs"
+          if getEnv("KOICHIRO_DIFF").len > 0:
+            let to = getEnv("KOICHIRO_DIFF") / extractFilename(path)
+            writeFile(to & ".a.json", description.pretty)
+            writeFile(to & ".b.json", again.pretty)
   except IrFormatError as e: after = @["refused when read back: " & e.msg]
   if before == after: echo "PASS  ", extractFilename(path)
   else:
@@ -54,4 +69,4 @@ for path in names:
 echo "---"
 echo compared - failed, "/", compared, " round-tripped; ", inexpressible,
      " not expressible in schemaVersion ", irSchemaVersion
-if failed > 0 or compared - failed < minimum: quit(1)
+if failed > 0 or inexpressible > 0: quit(1)

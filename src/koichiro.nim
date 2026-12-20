@@ -872,6 +872,7 @@ proc main() =
         owner.add i
     let boundary = boundaryFindings(units)
     for (ui, d) in boundary.diags: results[owner[ui]].diags.add d
+    for (ui, d) in sectionFindings(units): results[owner[ui]].diags.add d
     boundaryMatched = boundary.matched
     boundaryUnmatched = boundary.unmatched
 

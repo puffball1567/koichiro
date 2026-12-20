@@ -14,10 +14,10 @@ A file is read as an interchange file when its name ends in `.koir.json`. `--for
 `--format=sarif` work as for C/C++ input, and the exit status is the same: 0 clean, 1 findings,
 2 a description koichiro refuses to read.
 
-> **Experimental.** This is `schemaVersion` 0. It covers ownership — allocation, release,
-> use, copies, moves, returns, branches and loops — and the [effect facts](#effect-facts) the
-> configured `--safety` checks read, and it will change. A file written for one version is
-> refused by a koichiro that reads another.
+> **Experimental.** This is `schemaVersion` 0, and it will change. It carries what the engine
+> reads of a function — ownership, control flow, and the facts of the [other
+> checks](#checks) — and the [effect facts](#effect-facts) the configured `--safety` checks
+> read. A file written for one version is refused by a koichiro that reads another.
 
 ## Who is responsible for what
 
@@ -30,8 +30,8 @@ honest:
   written as an [`unsupported`](#unsupported) operation, not left out. The engine reports it
   (`UNSUPPORTED_CONSTRUCT`), so the function is not clean.
 - **koichiro refuses what it does not understand.** An unknown `schemaVersion`, an unknown
-  member or operation, a missing member or a value of the wrong type is an error (exit status
-  2), and nothing is analysed.
+  member or operation, a missing member, a value of the wrong type, or a `break` or `continue`
+  with nothing to leave is an error (exit status 2), and nothing is analysed.
 
 ## The file
 
@@ -72,6 +72,8 @@ src/parser.ex:16: error: use of 'n' after free [USE_AFTER_FREE]
 | `adopted` | optional | `true`: every function is under koichiro's discipline, as with `// @koichiro file` in C. See [adoption](#adoption) |
 | `resources` | optional | the [resources](#resources) the functions allocate |
 | `imports` | optional | the functions defined elsewhere that this file calls, as it takes them to be. See [boundaries](#boundaries-with-other-files) |
+| `checks` | optional | the checks beside ownership the description carries the facts of. See [checks](#checks) |
+| `facts` | optional | what is declared for the whole file. See [facts](#facts) |
 | `effects` | optional | the calls each function makes, for the configured checks. See [effect facts](#effect-facts) |
 
 Every `line` is a line of the source file.
@@ -87,19 +89,25 @@ A resource is a kind of thing that is allocated and has to be released, as decla
 | `free` | required | the names of the operations that release it, at least one. The first is the one messages name |
 | `alloc` | optional | the names of the operations that produce it |
 | `line` | optional | where it is declared |
+| `link` | optional | the field that leads from one element of an intrusive list of this resource to the next |
+| `realloc`, `nullingFree` | optional | the names of the operations that resize it, and of the releases that hand back null |
 | `owner`, `size` | optional | the names the declaration gives for the owning variable and the size, as in `@mem … { owner: p, size: n }`. Recorded, not analysed |
 
 ## Functions
 
 | member | | |
 |---|---|---|
-| `name` | required | unique in the file |
+| `name` | required | unique in the file, unless marked `overload` |
 | `line` | required | where the function is declared |
+| `overload` | optional | `true`: another function before it has the same name |
+| `file` | optional | the file it is in, where that is not the `file` of the description |
+| `countBody` | optional | the events of its [reference counts](#reference-counts), as statements |
+| `facts` | optional | what is declared about it. See [facts](#facts) |
 | `body` | required | its [statements](#statements), in order |
 | `params` | optional | the parameters that carry a contract, each `{ "var": …, "contract": … }`, with an optional `"index"`: the parameter's position, counted from 0, which is what lets another file's view of the function be compared with it |
 | `ownsReturn` | optional | `true`: the caller takes over what the function returns (`@owns`) |
 | `adopted` | optional | `true`: this function is under koichiro's discipline, as with `// @koichiro` above it |
-| `calls` | optional | the calls through which the function hands a resource on, each `{ "callee": …, "line": …, "kind": … }`, for the [coverage figures](#calls) |
+| `calls` | optional | the calls through which the function hands a resource on, each `{ "callee": …, "line": …, "kind": … }` (`callee` is left out where it is not settled), for the [coverage figures](#calls) |
 
 A parameter's `contract` is one of:
 
@@ -109,6 +117,7 @@ A parameter's `contract` is one of:
   `BORROW_FREED`.
 - `"none"` — a parameter that refers to a resource and about which nothing is declared. The
   function may use it, and it is never a leak there; releasing it is `UNCONTRACTED_RELEASE`.
+  `var` is left out for a parameter without a name.
 
 A parameter that cannot refer to a resource is not listed.
 
@@ -122,21 +131,45 @@ is what messages show, `id` tells them apart:
 { "op": "alloc", "line": 4, "var": { "name": "n", "id": "n.2" }, "resource": "parser::node" }
 ```
 
+A value without a name of its own has an `id` only. `"id"` may also be an array of tokens, which
+names a stored pointer by the way it is reached: `["s", "->", "next"]`. A member of a variable
+has the id of the variable, `::` and the member: `s::next`. The [facts](#facts) of the whole file
+name a variable by its id, so one they mention needs an id no other variable of the file has.
+
 ## Statements
 
 Each statement is an object with an `op` and a `line`.
 
 | `op` | other members | meaning |
 |---|---|---|
-| `alloc` | `var`, `resource` | `var` now holds a new `resource` |
+| `alloc` | `var`, `resource` or `undeclared`, optional `link` | `var` now holds a new `resource`. `"undeclared": true` where the source declares none (`UNKNOWN_RESOURCE`). `link`: it is the first element of a list linked through that field |
 | `copy` | `dst`, `src` | `dst` now names what `src` names |
 | `use` | `var` | the value of `var` is used: passed on, compared, stored |
 | `deref` | `var` | what `var` names is read or written through it |
 | `free` | `var`, optional `by` | what `var` names is released; `by` is the releasing operation |
 | `move` | `var` | what `var` names is handed over, and `var` is dead afterwards |
 | `return` | optional `var` | the function returns here, handing back what `var` names if given |
-| `if` | optional `then`, `else`, `nullTest` | a branch; `then` and `else` are statement lists |
-| `loop` | `body`, optional `atLeastOnce` | `body` runs any number of times; with `"atLeastOnce": true`, at least once |
+| `pass` | `var`, `argument`, optional `callee`, `parameter`, `visiblyReleases` | `var` is passed to a function about which nothing is declared. See [calls](#calls) |
+| `store` | `var`, optional `declared` | what `var` names is stored where the description does not follow it. See [stores](#stores) |
+| `adopt` | `var` | another owner takes over the release of what `var` names; `var` can still be used |
+| `interior` | `dst`, `src`, optional `offset` | `dst` points into what `src` names, `offset` bytes from its start; without `offset`, at an unknown place |
+| `stackAddress` | `var` | `var` now points to a local variable of the function |
+| `setNull` | `var` | `var` is now null |
+| `rebind` | `var` | `var` now holds a value the description does not follow |
+| `releaseUnaccounted` | `var` | `var` is released, and the front end cannot tell where its value comes from. Always reported. `var` is left out where the release is of an expression |
+| `nullable` | `var` | `var` may be null from here on: a `deref` needs a null test first |
+| `nonNull` | `var` | `var` is not null here, as the source asserts |
+| `mayThrow` | optional `callee` | a call that can leave the function by an exception. What is owned here leaks on that path |
+| `discarded` | optional `callee` | a call whose result has to be used, and is not |
+| `if` | optional `then`, `else`, `nullTest`, `nonNull`, `sameValue` | a branch; `then` and `else` are statement lists. See [conditions](#conditions) |
+| `loop` | `body`, optional `step`, `atLeastOnce`, `continueExits`, `once` | `body` runs any number of times. See [loops](#loops) |
+| `try` | `body`, `handlers` | `body` runs, and an exception that leaves it enters one of `handlers`: each `{ "body": …, "catches": … }`. `catches` is the type, or `"..."` for any; without it the type is not known, and the exception may pass the handler by |
+| `switch` | `cases`, optional `hasDefault` | one of several statement lists runs. See [switch](#switch) |
+| `break` | | leaves the innermost `loop` or `switch` |
+| `continue` | | goes on to the next iteration of the innermost `loop` |
+| `goto` | `label` | jumps to the `label` of that name in the same function |
+| `label` | `name` | where a `goto` arrives; unique in the function |
+| `unsupportedGoto` | | a jump whose target is not known. The function is refused: `UNSTRUCTURED_GOTO` |
 | `unsupported` | `what` | a construct the front end could not translate; `what` names it |
 
 ### Calls
@@ -147,8 +180,56 @@ that only reads it is a `use`.
 
 `calls` additionally lists those calls for the coverage figures, with `kind` `"contracted"` for
 a function of the project that declares what it does with the argument, and `"known"` for an
-operation of the language or its standard library. A call to a function about which nothing is
-declared cannot be written as one of the operations above: write it as `unsupported`.
+operation of the language or its standard library, and `"uncontracted"` for a function about
+which nothing is declared.
+
+A resource handed to a function about which nothing is declared is a `pass`:
+
+```json
+{ "op": "pass", "line": 7, "var": "p", "callee": "keep", "argument": 0, "parameter": "item" }
+```
+
+`callee` is left out where the source does not settle which function is called.
+`argument` is the position of the argument, counted from 0, and `parameter` the name the function
+gives it. koichiro cannot tell who releases the resource afterwards, so it reports
+`UNCONTRACTED_ESCAPE`. With `"visiblyReleases": true` — the front end has seen the function
+release that parameter — a later use or release is reported as well.
+
+### Stores
+
+A `store` puts the resource where the rest of the function does not follow it: a field, an
+element, a global. From there its release is unchecked, which is reported (`ESCAPE_UNCHECKED`).
+`"declared": true` says that the source declares the place to own it. The declaration covers a
+line: two stores on one line are both `declared` or neither is.
+
+### Conditions
+
+`nullTest` says that the condition tests a variable for null, see below. Two more members say
+what else a condition establishes:
+
+- `nonNull` — the variables that are not null on a branch, for a condition that tests several:
+  `if (p && q)` is `"nonNull": { "then": ["p", "q"] }`.
+- `sameValue` — the condition tests a variable that does not change in the function, so a later
+  test of it takes the same side: `"sameValue": { "var": "keep", "nonZeroIn": "then" }`. Write it
+  only for a variable that nothing in the function assigns and whose address is not taken.
+
+### Loops
+
+| member | meaning |
+|---|---|
+| `body` | the statements of the body |
+| `step` | the loop's own statements after the body, such as the increment of a `for`. A `continue` runs them |
+| `atLeastOnce` | the body runs at least once. Without `continueExits`, the loop is left only by a jump: `while (true)` |
+| `continueExits` | a `continue` can leave the loop, because the test comes after the body: `do … while (c)`. Needs `atLeastOnce` |
+| `once` | there is no second iteration |
+| `afterContinue` | in `countBody`: how many statements at the end of `step` run only when the body was left by its end, not by `continue` |
+
+### Switch
+
+`cases` holds one statement list for each label: everything that runs when control enters there,
+so a case that falls through into the next repeats the statements of that one. A `break` ends it.
+`"hasDefault": true` says that one of `cases` is the default, so one of them always runs;
+without it, none may.
 
 ### Null tests
 
@@ -173,6 +254,178 @@ so the return is not a leak.
 A statement the front end cannot express with the operations above. It is reported in a
 function under koichiro's discipline, whatever else the function does.
 
+## Operations of the checks
+
+The statements above describe ownership and control flow. The ones below add to them. A member
+in brackets may be left out: a flag is then false, a number 0.
+
+### Ownership, in more detail
+
+| `op` | members | meaning |
+|---|---|---|
+| `obligation` | `var` | `var` arrives in the function, which has to release it |
+| `borrow` | `var`, [`from`] | `var` is the caller's; `from` names what it was taken from |
+| `incoming` | `var` | `var` arrives, with nothing declared about it |
+| `realloc` | `var`, [`src`] | `var` holds the resized block of `src`; without `src`, of itself, and the only handle is lost if that fails |
+| `fieldAlloc` | `field`, [`resource`], [`owner`], [`ownerIsLocal`] | a new `resource` is stored straight into the member `field` of `owner` |
+| `fieldStore` | `src`, `field`, [`owner`], [`ownerIsLocal`] | the member `field` of `owner` takes over what `src` names |
+| `ownerLeaves` | `var` | `var` leaves the function whole, with what its members hold |
+| `construct` | `var`, [`class`] | `var` is an object of a `class` whose destructor releases what it holds |
+| `moveInto` | `src`, `dst` | `dst` holds what `src` held, and the name `src` is given up |
+| `arenaAlloc` | `var`, `arena` | `var` points to memory of `arena` and lives as long |
+| `maybeFreedResult` | `var`, [`callee`] | `var` is the result of `callee`, which releases what it returns |
+| `nextElement` | `dst`, `src`, `link` | `dst` is the element after `src`, through the field `link` |
+| `drained` | `var` | the loop before released every element of the list `var` |
+| `elementAgain` | `var` | `var` is another element of its container |
+| `deleteThroughBase` | `var`, `class`, [`derived`] | `var` is deleted as a `class` without a virtual destructor; `derived`: it was made as a derived one |
+| `throw` | [`what`], [`type`] | an exception of `type` is thrown |
+| `distinctArguments` | `first`, `second`, [`declaration`], `relation` (byBinding, same, unproven, localObject), [`firstIsParameter`], [`secondIsParameter`], [`firstIsLocal`] | a call passes two pointers the callee declares to be different objects |
+| `parameterKept` | `var`, `parameter`, `how` (stored, passed, taken), [`borrowed`], [`callee`], [`calleeParameter`] | `var`, reached from a `parameter` that is only lent, outlives the call |
+
+### Non-local jumps
+
+| `op` | members | meaning |
+|---|---|---|
+| `mayJump` | `callee`, [`always`], [`declared`], [`landsHere`], [`targetUnknown`], [`otherTarget`], [`mayLeave`], [`skipped`], [`landings`], [`targets`] | a call that can leave by a non-local jump: `always` does, and `declared` says the function declares it. `skipped`: the objects whose destructors do not run, each `name`, `type`, `line`. `landsHere`: it may return to one of `landings` in this function, each an `id` and the `line` up to which locals stay; `targetUnknown`: which one is not known; `mayLeave`: or leave all the same. `otherTarget`: not where the function declares, `targets` being the declared and the actual one |
+| `unsupportedLanding` | `callee` | a landing site the front end could not place |
+| `unsupportedJump` | `callee` | a jump in a place the front end could not translate |
+| `landingRead` | `var` | the value of a local of a function with a landing site is read |
+| `landingWrite` | `var`, [`certain`], [`changed`] | ... and is or may be changed |
+
+### Reference counts
+
+The statements of `countBody` are `count` events, with the branches and loops they stand in. The
+types are declared in the [fact](#facts) `counted`. `event` is one of:
+
+| `event` | meaning |
+|---|---|
+| `bind` | `var` is given a value. `value` 0: the pointer `other`; 1: a new share; 2: a new object whose counter is not set; 3: a pointer without a share; 4: null |
+| `acquire`, `release` | a share of `var` is taken, or given up (`value` 1: to `other`; 2: to the caller) |
+| `use` | the object is used; `value` 1: by a function that may run any code |
+| `store` | the stored pointer `var` becomes `other` |
+| `call` | a call that may run any code |
+| `step`, `set` | the counter changes by `value`, or becomes it (-1: not a constant) |
+| `deallocate`, `holderFreed` | the object, or storage that holds pointers at `places`, is released |
+| `assigned`, `freshStorage`, `movedOut` | the variable is assigned; holds storage no pointer is in yet; is copied out whole |
+| `unmodeled`, `unproven` | something the front end does not follow; a call to a function with no contract |
+
+| `op` | members | meaning |
+|---|---|---|
+| `count` | `event`, [`var`], [`other`], [`value`], [`places`] | one event of a reference count, see [reference counts](#reference-counts) |
+
+### Bounds
+
+Read when `checks` names `bounds`.
+
+| `op` | members | meaning |
+|---|---|---|
+| `index` | [`value`], [`count`], [`size`], [`offset`], [`countOffset`], [`sign`] | `value` + `offset` selects an element of storage with `size` elements (negative: not known), or with `count` + `countOffset`. `sign`: `"u"` for an unsigned value |
+| `bounded` | `value`, [`below`], [`offset`] | `value` < `below` + `offset` from here on; without `below`, < `offset` |
+| `unbounded` | `value` | `value` comes from where nothing bounds it |
+| `stepValue` | `value`, [`by`], [`sign`] | `value` changes by `by` |
+| `atLeast` | `value`, [`limit`] | `value` >= `limit` |
+| `copyValue` | `dst`, `src` | `dst` has the value, and the bounds, of `src` |
+| `relationArgument` | [`first`], [`second`], [`declaration`], [`firstOffset`], [`secondOffset`], [`inclusive`], [`secondUnsigned`] | a call passes two values the callee declares to be in a relation |
+| `limitArgument` | [`value`], [`callee`], [`parameter`], [`limit`], [`offset`], [`kind`] | a call passes a value the callee declares to be at least `limit` |
+| `maintains` | `field`, [`limit`], [`by`], [`inclusive`] | `field` changes by `by`, declared to keep its relation to `limit` |
+| `protectedWrite` | `field` | a `field` under a declared relation is written, with nothing said about the relation |
+| `establishes` | `field`, [`limit`], [`value`], [`offset`], [`inclusive`], [`limitUnsigned`] | `field` becomes `value` + `offset`, declared to be in relation to `limit` |
+| `maintainsLow` | `field`, [`value`], [`offset`], [`assigns`], [`unsigned`] | a write to a `field` declared to be at least a constant |
+
+### Initialisation and tagged unions
+
+Read when `checks` names `initialisation` and `unions`.
+
+| `op` | members | meaning |
+|---|---|---|
+| `assigned` | `var` | the local `var` has a value from here on |
+| `read` | `var` | the local `var`, declared without a value, is read |
+| `variant` | `member`, `tag`, [`value`] | `member` of a union is accessed, which is the one in use when `tag` is `value` |
+
+### References into managed storage
+
+Read when `checks` names `references`.
+
+| `op` | members | meaning |
+|---|---|---|
+| `refer` | `var` | `var` points into the storage each entry of `into` names, or wherever the locals `like` point; `element`: one element of an array is assigned |
+| `distinct` | [`names`] | the function declares these parameters and globals to be different objects |
+| `referReturned` | `var`, [`into`], [`declaresOther`] | the function returns `var`, which points into its parameter `into`, undeclared |
+| `referUsed` | `var`, [`byLoop`] | `var` is used; `byLoop`: by the loop that goes over it |
+| `invalidate` | [`what`], [`callee`], [`root`], [`steps`], [`storage`], `how` (declared, possible, released, globals), [`namesGlobals`] | a call to `callee` may move or release the storage below `steps` of `root` |
+| `notPreserved` | [`what`], [`parameter`], [`callee`], `how` (declared, possible, released, globals), [`form`] | a function that declares it preserves `parameter` hands it to a `callee` that may not |
+
+### Locks
+
+Read when `checks` names `locks`.
+
+| `op` | members | meaning |
+|---|---|---|
+| `lock` | `lock`, [`class`] | the lock is taken |
+| `unlock` | `lock`, [`class`] | the lock is released |
+| `lockNotFollowed` | [`what`], [`callee`] | `callee` takes or releases a lock the front end cannot name |
+| `pathsMayChange` | [`callee`] | a call after which a path through a field may lead elsewhere |
+| `lockPathAssigned` | `var`, [`src`] | `var`, through which a lock may be reached, becomes `src` or something unknown |
+| `guardedAccess` | `field`, [`lock`], [`through`] | `field`, declared guarded by `lock`, is read or written, in the object `through` leads to |
+| `guardedAddress` | `field`, [`through`] | the address of such a field is taken |
+| `lockedCall` | `callee`, [`lock`] | `callee` declares that `lock` is held when it is called |
+| `indirectCall` | [`pointer`], [`acquires`] | a call through `pointer`. With an id, its targets are declared and take the locks `acquires` |
+| `undeclaredTarget` | `pointer`, `function` | `pointer` is given a `function` outside its declared targets |
+| `undeclaredShared` | `what`, [`lock`], [`type`], [`through`], [`isVariable`] | data other threads can reach is accessed, with nothing declared about it |
+| `setOnceAccess` | `field`, [`through`], [`writes`] | a field that is set once, before it is shared, is accessed |
+| `confinedUse` | `what`, [`type`], [`through`] | an object of a `type` declared to stay in one thread is used |
+| `confinedShared` | `what`, [`type`], [`through`] | ... is handed to another thread |
+| `unsharedCall` | `callee`, [`argument`], [`var`] | `callee` declares that no other thread has its `argument` |
+| `unshared` | `var` | no other thread has `var` |
+| `mayBeShared` | `var`, [`handle`], [`certain`] | from here another thread may |
+| `threadStart` | [`object`], [`handle`], [`eachOf`], [`inFrame`], [`oneAtATime`], [`first`] | a thread starts and is given `object` |
+| `threadJoin` | [`handle`] | the thread of `handle` has ended |
+| `lentUse` | `var`, [`eachOf`] | a local that a thread may have been given is used |
+| `nextRound` | `loop` | the loop starts another iteration |
+| `pointerLoad` | `pointer`, [`from`], [`field`], `origin` (guarded, setOnce, unknown, pointer), [`adds`] | `pointer` is given the value of protected data |
+| `pointerUse` | `pointer`, `how` (read, write, kept) | what `pointer` points to is used |
+| `fieldTaken` | `field` | the `field` is given another value |
+
+## Checks
+
+`checks` says which checks the description carries the facts of, each `true` for every function or
+an array of function names:
+
+```json
+"checks": { "bounds": true, "locks": ["push", "pop"] }
+```
+
+| member | as in C |
+|---|---|
+| `bounds` | `@spatial` |
+| `locks` | `@threadsafe` |
+| `initialisation` | `@initcheck` |
+| `unions` | `@typecheck` |
+| `references` | `@refcheck` |
+
+Naming a check is a promise: every access it looks at is in the description, or is written as
+`unsupported`. A check that is not named does not run, and its operations may be left out.
+
+## Facts
+
+A `facts` member holds declarations and what conditions establish, as plain records. The names and
+meanings are those of the fields in [`src/ir.nim`](../src/ir.nim); a field that is left out is
+false, 0 or empty, and an unknown one is refused.
+
+| on | fields |
+|---|---|
+| `if` | `landingId`, `landingThen`, `tagFacts`, `condBounds`, `condLockKey`, `condLockDisp`, `condLockOnThen`, `condPtrL`, `condPtrR`, `condPtrOp` |
+| `switch` | `switchKey`, `switchDisp`, `switchPredKey`, `caseValues`, `switchLandingId`, `caseFirst`, `caseLanding`, `firstNoMatch`, `landingNoMatch` |
+| a function | `mustUse`, `isStatic`, `paramContracts`, `invariants`, `lowInvariants`, `copyGaps`, `countRole`, `countSubject`, `countParams`, `countScoped`, `countEnded`, `countEnd`, `countTypes`, `selfAssignCls`, `acquiresLocks`, `releasesLocks`, `callsUnshared`, `unsharedKeys`, `requiresLocks` |
+| the file | `noreturnLabels`, `finallyLabels`, `localPtrVars`, `quarantined`, `counted`, `deepFrees`, `escapesLines`, `reallocLines`, `declaredMoves`, `advisories`, `contractPackages`, `contracts`, `coveredBlocks`, `lockOrder`, `lockSections` |
+
+A bound that a condition establishes, `if (i < 8)`:
+
+```json
+{ "op": "if", "line": 3, "facts": { "condBounds": [
+    { "key": "i", "onThen": true, "isConst": true, "constLimit": 8 } ] } }
+```
+
 ## Adoption
 
 As for C: with no `adopted` member anywhere, the file is checked throughout as a single-file
@@ -181,9 +434,8 @@ adopts every function; on a function it adopts that function, and the other func
 file are then outside the discipline.
 
 In the summary's count of checks over all functions, a described function is counted under
-the ownership check like any other. For bounds, locks, initialisation, tagged unions and
-references it is counted as not checked: the format carries nothing those checks look at, so
-a description cannot show that a function holds nothing for them.
+the ownership check and under the [checks](#checks) that run on it like any other. For the rest
+it is counted as not checked: the description does not say what it holds for them.
 
 ## Boundaries with other files
 
@@ -301,6 +553,7 @@ required. Paths in `effects` are relative to the description.
 | `addressTaken` | optional | symbols of the functions it names other than by calling them |
 | `pointerStores` | optional | what it assigns to its own function-pointer parameters: `{ "target", "kind", "symbol"? }` |
 | `unsupported` | optional | `[{ "line", "reason" }]` — what in this function could not be turned into facts |
+| `order` | optional | what it does, step by step. See order of operations below |
 | `blockOf` | optional | for a block checked on its own: the symbol of the function it is part of |
 
 | member of a call | | |
@@ -316,27 +569,93 @@ A `kind` says what a function-pointer value is: `"function"` (a function named d
 `symbol` is that function), `"parameter"` (a function-pointer parameter of the enclosing
 function, passed on), `"null"`, or `"other"`.
 
-What a description cannot say yet: the order of operations inside a function. The checks that
-depend on it — protocols, states, borrows over a resource — report a described function as
-`unverified`. A project that pins the compilation of its sources (`compilation` in a contracts
-document) refuses a described unit, whose build koichiro cannot compare.
+**Order of operations.** The checks of protocols, states, borrows and memory follow what a
+function does step by step. `order` gives them that:
+
+```json
+"order": {
+  "parameters": [ { "symbol": "dev", "kind": "pointer", "permission": "writable", "alignment": 8, "bytes": 8 } ],
+  "body": { "kind": "scope", "line": 4, "children": [
+    { "kind": "call", "line": 5, "symbol": "c:@F@dev_start", "site": 1,
+      "void": true, "returnsInt": false, "returnsPointer": false,
+      "arguments": [ { "kind": "pointer", "symbol": "dev" } ],
+      "argumentValues": [ { "kind": "unknown" } ] } ] } }
+```
+
+A parameter's `kind` is `"int"`, `"scalar"` (another number), `"pointer"` or `"other"`, and its
+`permission` `"writable"`, `"readonly"` or `"unknown"`. `returnsInt` and `returnsPointer` on
+`order` say what the function returns. A `symbol` inside `order` names a variable of the function;
+on a `call` it is the symbol of the callee. Every node has a `kind`, and a statement a `line`.
+Members in brackets may be left out, and any other shape is refused. Without `order`, the checks
+that need it report the function as `unverified`.
+
+A statement is one of:
+
+| `kind` | members | meaning |
+|---|---|---|
+| `sequence` | `children` | statements one after the other |
+| `scope` | `children` | ... whose variables end with it |
+| `declare` | `symbol`, `pointer`, `storagePermission`, `storageAlignment`, `storageBytes`, `value` | a local variable. For a `pointer`, `value` is what it points to |
+| `call` | `symbol`, `site`, `void`, `returnsInt`, `returnsPointer`, `arguments`, `argumentValues`, [`pointerResultUsed`] | `site` tells the calls of the function apart; `void`, `returnsInt`, `returnsPointer` say what it returns; `argumentValues` are the arguments as values |
+| `memory` | `value`, `mode`, `optional`, `accessBytes`, `accessAlignment` | storage is read or written through `value`; `optional`: it may be storage no check follows |
+| `mmio` | `mode`, `address`, `width`, `operation`, `value` | a volatile access to a constant `address` |
+| `pointerStore` | `symbol`, `value` | the pointer variable `symbol` becomes `value` |
+| `pointerValue` | `value` | the value of a pointer is read |
+| `pointerFormation` | `value` | a pointer is computed, not used to access anything |
+| `pointerResult` | `value` | the pointer an expression yields, for `lastPointer` |
+| `pointerDifference` | `left`, `right` | two pointers are subtracted |
+| `pointerComparison` | `operator`, `left`, `right` | two pointers are compared |
+| `scalarStore` | `symbol`, `value`, [`initialization`] | the variable `symbol` becomes `value` |
+| `scalarResult` | `value` | the value an expression yields, for `lastCall` |
+| `if` | `condition`, `then`, `else`, [`conditionValue`] | `condition` is `"true"`, `"false"` or `"unknown"`; `conditionValue` says what it tests |
+| `while` | `condition`, `conditionReads`, `body`, [`conditionValue`], [`increment`] | `conditionReads` run before each test, `increment` after each iteration |
+| `doWhile` | `condition`, `conditionReads`, `body`, [`conditionValue`] | the test comes after `body` |
+| `return` | [`value`], [`pointerReturn`] | `value` is what is returned, `pointerReturn` where a returned pointer points |
+| `break` |  | leaves the innermost loop |
+| `continue` |  | goes on to its next iteration |
+| `unknown` | [`reason`] | what the front end could not translate. The check is `unverified` |
+
+A pointer (`arguments`, and `value`, `left`, `right` of the nodes about pointers) is one of:
+
+| `kind` | members | meaning |
+|---|---|---|
+| `address` | `symbol`, [`offsets`] | the address of a variable |
+| `pointer` | `symbol`, [`offsets`] | what a pointer variable points to |
+| `lastPointer` | [`offsets`] | what the last call or `pointerResult` yielded |
+| `null` |  | the null pointer |
+| `value` | [`constant`] | a value that is no pointer, with its `constant` if known |
+| `unknown` |  | what the front end could not translate. The check is `unverified` |
+
+A value (`conditionValue`, `argumentValues`, and what is stored or returned) is one of:
+
+| `kind` | members | meaning |
+|---|---|---|
+| `constant` | `value` | `"zero"` or `"nonzero"` |
+| `variable` | `symbol` | the value of a variable |
+| `pointerTruth` | `value` | whether the pointer is not null |
+| `lastCall` |  | what the last call or `scalarResult` yielded |
+| `choice` | `condition`, `then`, `else` | `condition ? then : else` |
+| `not` | `value` | negation |
+| `==` | `left`, `right` | comparison or logic on two values |
+| `!=` | `left`, `right` | comparison or logic on two values |
+| `&&` | `left`, `right` | comparison or logic on two values |
+| `\|\|` | `left`, `right` | comparison or logic on two values |
+| `unknown` |  | what the front end could not translate. The check is `unverified` |
+
+`offsets` are the steps, in bytes, taken from there one after the other; `null` is a step of
+unknown size.
+
+A project that pins the compilation of its sources (`compilation` in a contracts document)
+refuses a described unit, whose build koichiro cannot compare.
 
 ## Checking the format against the engine
 
 `tests/run_tests_ir_roundtrip.nim` lowers each C/C++ test with the built-in front end, writes
-the result out as an interchange description, reads it back and analyses both. A test that
-version 0 can express has to draw the same findings both ways; a test it cannot express is
-refused by the writer with the reason, and counted. 53 of the C/C++ tests are expressible and
-round-trip; the others use something version 0 does not have.
+the result out as an interchange description, reads it back and analyses both. Both have to
+draw the same findings, and the description written out again has to be the same one. Every
+C/C++ test and demo has to be expressible.
 
 `tests/run_tests_ir_effects.nim` does the same for the effect facts: every C/C++ test is
 parsed with them, they are written as `effects`, read back and compared. All of them come back
 as they went out. `tests/run_tests_safety_descriptions.py` runs `--safety` on a project with a
 C source and a described unit that calls into it.
-
-## What version 0 does not have
-
-Everything koichiro checks beyond the list above: bounds, locks, initialisation, tagged
-unions, references into managed storage, reference counting, arenas, `switch`, `goto`,
-exceptions, and the order of operations the protocol checks of `--safety` read. A front end
-that needs one of them has to write the construct as `unsupported` for now.

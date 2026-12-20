@@ -6,7 +6,7 @@
 
 **Pensado para escribir C/C++ con agentes de IA.** A través de su [servidor MCP](#con-agentes-de-programación-con-ia-mcp), un agente comprueba el C/C++ que acaba de escribir, pregunta por qué aparece un hallazgo y cómo es la corrección, y repite hasta que las comprobaciones no informan de nada. La seguridad de memoria pasa a formar parte del ciclo de escritura del agente en lugar de una revisión posterior, y las anotaciones que escribe quedan en el código como reglas que koichiro sigue comprobando.
 
-> Estado: **v0.4.4**, desarrollo temprano. Las interfaces, el vocabulario de anotaciones y la
+> Estado: **v0.5.0**, desarrollo temprano. Las interfaces, el vocabulario de anotaciones y la
 > salida JSON aún pueden cambiar.
 >
 > Antes se llamaba **kenbi** (hasta la versión 0.3.4).
@@ -290,6 +290,12 @@ koichiro --version
 - Para C/C++, los flags de análisis provienen de `compile_commands.json`: pásalo
   con `--compile-commands=PATH`, o se descubre automáticamente subiendo desde el
   archivo fuente. Todo lo que va tras `--` se añade a la línea de comandos de clang.
+- Crear `compile_commands.json` puede ejecutar código del propio proyecto: la configuración de CMake
+  ejecuta su `CMakeLists.txt`, y una herramienta que registra una compilación la ejecuta. Para
+  código en el que no confía, créelo en un entorno aislado, o pase los archivos fuente
+  directamente con los flags necesarios tras `--`. Aun así se usa una base de datos que se
+  encuentre en un directorio superior; añada `--compile-commands=/dev/null` para no usar
+  ninguna. Véase [SECURITY.md](SECURITY.md).
 - `--project[=compile_commands.json]` analiza cada unidad de traducción que lista la base
   de datos. Los hallazgos de cada archivo siguen siendo suyos (las anotaciones tienen ámbito de
   archivo, y el análisis también) — lo que esto añade es el **cierre**: una llamada contratada a
@@ -472,6 +478,8 @@ sink(p);  // @move demo::buf   — obligation transferred out; p is now moved-fr
 - **copy**: `// @copy <resource>` en una asignación marca una copia *profunda* — un
   nuevo objeto propio e independiente con su propia obligación, no un mero alias.
 - **move**: una llamada en una línea con `// @move` transfiere la obligación.
+  En una asignación o inicialización (`y = x;  // @move`) el destino se queda con el objeto y el
+  nombre `x` se abandona: usarlo después es `USE_AFTER_MOVE`.
 - **unsafe**: `// @unsafe` en una línea la pone en cuarentena — allí se suprimen
   los hallazgos (asumes la responsabilidad). Un `@unsafe` que no cubre nada se
   reporta como `STALE_UNSAFE`, como un lint-disable sin usar.
@@ -671,7 +679,11 @@ función, las participaciones que esa función tiene:
 ### C++
 
 `// @raii` (o `// @raii(Name)`) marca una clase cuyo destructor libera lo que posee, y koichiro
-comprueba que el destructor lo haga. Copiar una clase así sin sus propias operaciones de copia es
+comprueba que el destructor lo haga: un miembro reservado en un constructor, en su lista de
+inicialización o por un inicializador de miembro por defecto, y que no libera un destructor propio de
+la clase (no escribir ninguno, o `= default`, deja el del compilador, que no libera nada), es un
+`LEAK`. Un destructor cuya clase tiene un constructor definido en otro archivo es
+`RAII_CONSTRUCTOR_ELSEWHERE`: lo que hay que liberar no está a la vista. Copiar una clase así sin sus propias operaciones de copia es
 `MISSING_COPY_CONTROL`, y un `operator=` que libera antes de leer su origen es
 `SELF_ASSIGN_UNSAFE`. Eliminar un objeto derivado a través de una clase base sin destructor
 virtual es `DELETE_NONVIRTUAL_BASE`. Se modelan `std::unique_ptr` / `std::shared_ptr`, `std::move`, `.get()` /
@@ -737,7 +749,32 @@ pasada de typestate de lock retenido:
 - `// @guarded_by(<field>: <lock>)` (en una función) o `// @guarded_by(<lock>)` (en un miembro de
   struct): un acceso sin el lock demostrablemente retenido es `UNGUARDED_ACCESS`; tomar la dirección
   del campo protegido es `GUARDED_ESCAPE`.
-- equilibrio de locks: `LOCK_LEAKED` / `DOUBLE_LOCK` / `UNLOCK_WITHOUT_LOCK`.
+- Un campo de una estructura que también contiene un lock, sin ninguna declaración, es
+  `UNDECLARED_SHARED_FIELD`. Declárelo `@guarded_by`, o `// @set_once` si se escribe antes de
+  compartir el objeto y después solo se lee (una escritura posterior es `SET_ONCE_WRITTEN`). Los
+  locks, variables de condición, atómicos y campos `const` no la necesitan.
+- `// @unshared(<parámetro>)` en una función: ningún otro hilo puede alcanzar ese objeto durante la
+  llamada (se está creando o destruyendo), así que sus campos no necesitan lock. Se comprueba a
+  quienes la llaman: con un objeto quizá compartido la llamada es `NOT_UNSHARED`. Nada se da por
+  cierto: un objeto creado por quien llama es suyo hasta que se guarda o se da a un hilo, y de nuevo
+  cuando todos esos hilos se han unido (`pthread_create` / `pthread_join`, también con un array de
+  hilos).
+- Una variable local usada, o abandonada por un `return`, mientras un hilo que recibió su dirección
+  puede seguir en ejecución es `LENT_TO_THREAD`.
+- Una estructura sin lock, o una variable que todo hilo puede alcanzar, sin declaración es
+  `UNDECLARED_SHARED_DATA`, una vez por tipo y función. Ponga el código que la usa bajo un lock entre
+  `// @lock_start(<nombre>: <lock>)` y `// @lock_end(<nombre>)`: lo que usa queda declarado como
+  protegido por ese lock, ahí y en el resto del archivo. Los archivos analizados juntos se comparan:
+  otros nombres para los mismos datos, u otro lock para el mismo nombre, es `LOCK_SECTION_MISMATCH`.
+  Sin nombre: `// @lock_start(<lock>)` … `// @lock_end(<lock>)`.
+- `// @confined` en una estructura o variable así: un solo hilo a la vez la usa. `CONFINED_SHARED` si
+  un objeto se usa mientras un hilo lo tiene o tras guardarlo para otros, o si las llamadas muestran
+  que más de un hilo alcanza la variable. `// @confined(<Nombre>)` nombra una estructura que no puede
+  anotar.
+- Un puntero simple (`int *p`) está tan protegido como aquello de donde se tomó: de un campo
+  `@guarded_by` necesita el mismo lock, de un campo `@set_once` solo puede leerse. El lock de
+  `@guarded_by` también puede ser global o una `@lock_class`.
+- equilibrio de locks: `LOCK_LEAKED` / `DOUBLE_LOCK` / `UNLOCK_WITHOUT_LOCK` / `LOCK_NOT_FOLLOWED`.
 - `// @acquires(<lock>)` / `// @releases(<lock>)`: se verifican en el cuerpo (`LOCK_NOT_ACQUIRED`)
   y se consumen en los puntos de llamada; `// @requires_lock(<lock>)` en un callee:
   `REQUIRED_LOCK_NOT_HELD`.
@@ -800,13 +837,13 @@ alcanza, o que el cuerpo conserva),
 `FREE_NONHEAP` (un `free` de un puntero a la pila u otro almacenamiento no heap), `BORROW_MOVED` /
 `UNCONTRACTED_MOVE` (un move fuera de un préstamo, o hacia un callee que no declara recepción),
 `REALLOC_UNVERIFIED` / `REALLOC_SELF_REASSIGN` (un `realloc` cuyo resultado no se resuelve antes
-del uso, o cuyo único handle se sobrescribe), `MISSING_COPY_CONTROL` / `SELF_ASSIGN_UNSAFE` / `DELETE_NONVIRTUAL_BASE` (C++),
+del uso, o cuyo único handle se sobrescribe), `MISSING_COPY_CONTROL` / `SELF_ASSIGN_UNSAFE` / `DELETE_NONVIRTUAL_BASE` / `RAII_CONSTRUCTOR_ELSEWHERE` (C++),
 `UNSUPPORTED_CONSTRUCT` (una asignación o liberación en una construcción que koichiro no modela,
 rechazada en lugar de descartada), más las comprobaciones de higiene `UNKNOWN_RESOURCE` /
 `STALE_UNSAFE`. Bajo los ejes opcionales: `UNVALIDATED_INDEX`, `UNVALIDATED_SIZE`,
 `INAPPROPRIATE_BOUND`, `INDEX_MAYBE_NEGATIVE`, `UNGUARDED_INVARIANT_WRITE`,
 `INVARIANT_NOT_MAINTAINED` (`@spatial`), `USE_OF_UNINITIALIZED` (`@initcheck`), `REF_INVALIDATED`, `REF_UNPROVEN`, `REF_RETURN_UNDECLARED`, `REF_NOT_PRESERVED` (`@refcheck`), `TYPE_CONFUSION`
-(`@typecheck`), y `UNGUARDED_ACCESS`, `GUARDED_ESCAPE`, `LOCK_LEAKED`, `DOUBLE_LOCK`,
+(`@typecheck`), y `UNGUARDED_ACCESS`, `GUARDED_ESCAPE`, `UNDECLARED_SHARED_FIELD`, `SET_ONCE_WRITTEN`, `UNDECLARED_SHARED_DATA`, `CONFINED_SHARED`, `NOT_UNSHARED`, `LENT_TO_THREAD`, `LOCK_SECTION_MISMATCH`, `LOCK_LEAKED`, `DOUBLE_LOCK`,
 `UNLOCK_WITHOUT_LOCK`, `LOCK_NOT_ACQUIRED`, `REQUIRED_LOCK_NOT_HELD`, `LOCK_ORDER_VIOLATION`,
 `SAME_CLASS_NO_ORDER`, `UNDECLARED_INDIRECT_CALL`, `UNDECLARED_FN_TARGET` (`@threadsafe`). Los
 bucles (`for`/`while`/`do` y los goto-bucles declarados) se analizan mediante un **punto fijo
@@ -1091,8 +1128,9 @@ koichiro analiza como un archivo C:
 koichiro build/parser.koir.json
 ```
 
-El formato es experimental (`schemaVersion` 0) y cubre la propiedad: asignación,
-liberación, uso, copias, movimientos, retornos, ramas y bucles. También lleva las llamadas que
+El formato es experimental (`schemaVersion` 0) y lleva lo que lee cada comprobación del motor:
+la propiedad y el flujo de control, y los datos de las comprobaciones de límites, bloqueos,
+inicialización, uniones etiquetadas y referencias, que la descripción nombra cuando los contiene. También lleva las llamadas que
 hace cada función, de modo que una unidad descrita puede figurar entre los `sources` de un
 proyecto `--safety` y comprobarse junto con el código C al que llama. koichiro rechaza una descripción
 que no entiende por completo, y el front end escribe lo que no pudo traducir como una operación
@@ -1102,8 +1140,8 @@ inglés).
 ## Pruebas
 
 `tests/*.mc` accionan el motor directamente (17 casos), y `tests/ir/*.koir.json` lo hacen a
-través del formato de intercambio de IR (32 casos). `tests/c/*.c` y `tests/cpp/*.cpp` llevan
-esos escenarios más las comprobaciones específicas de anotaciones en C y C++ reales (395 casos); el
+través del formato de intercambio de IR (96 casos). `tests/c/*.c` y `tests/cpp/*.cpp` llevan
+esos escenarios más las comprobaciones específicas de anotaciones en C y C++ reales (410 casos); el
 runner baja cada uno vía libclang y verifica los diagnósticos producidos — **incluida su línea de
 origen** — frente a los marcadores `//EXPECT CODE` de cada archivo (en la propia línea, o
 `//EXPECT CODE@LINE`). Una línea incorrecta o un diagnóstico faltante / sobrante hace fallar la

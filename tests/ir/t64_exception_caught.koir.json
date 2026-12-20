@@ -1,0 +1,93 @@
+{
+ "schemaVersion": 0,
+ "resources": [
+  {
+   "name": "t::r",
+   "free": [
+    "drop"
+   ]
+  }
+ ],
+ "functions": [
+  {
+   "name": "f",
+   "line": 1,
+   "body": [
+    {
+     "op": "alloc",
+     "line": 2,
+     "var": "p",
+     "resource": "t::r"
+    },
+    {
+     "op": "try",
+     "line": 3,
+     "body": [
+      {
+       "op": "mayThrow",
+       "line": 4,
+       "callee": "g"
+      },
+      {
+       "op": "free",
+       "line": 5,
+       "var": "p"
+      }
+     ],
+     "handlers": [
+      {
+       "body": [
+        {
+         "op": "free",
+         "line": 6,
+         "var": "p"
+        }
+       ],
+       "catches": "..."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "h",
+   "line": 1,
+   "body": [
+    {
+     "op": "alloc",
+     "line": 8,
+     "var": "p",
+     "resource": "t::r"
+    },
+    {
+     "op": "try",
+     "line": 9,
+     "body": [
+      {
+       "op": "mayThrow",
+       "line": 10,
+       "callee": "g"
+      },
+      {
+       "op": "free",
+       "line": 11,
+       "var": "p"
+      }
+     ],
+     "handlers": [
+      {
+       "body": [
+        {
+         "op": "use",
+         "line": 12,
+         "var": "p"
+        }
+       ],
+       "catches": "..."
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

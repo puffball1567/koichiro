@@ -1,0 +1,41 @@
+{
+ "schemaVersion": 0,
+ "resources": [
+  {
+   "name": "t::r",
+   "free": [
+    "drop"
+   ]
+  }
+ ],
+ "functions": [
+  {
+   "name": "f",
+   "line": 1,
+   "body": [
+    {
+     "op": "alloc",
+     "line": 2,
+     "var": "a",
+     "resource": "t::r"
+    },
+    {
+     "op": "arenaAlloc",
+     "line": 3,
+     "var": "x",
+     "arena": "a"
+    },
+    {
+     "op": "free",
+     "line": 4,
+     "var": "a"
+    },
+    {
+     "op": "use",
+     "line": 5,
+     "var": "x"
+    }
+   ]
+  }
+ ]
+}

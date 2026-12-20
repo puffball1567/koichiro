@@ -14,6 +14,7 @@ extern int pthread_mutex_unlock(pthread_mutex_t *m);
 
 typedef struct account {
   pthread_mutex_t lock;   // @lock_class(account_lock)
+  // @guarded_by(lock)
   int balance;
 } account;
 

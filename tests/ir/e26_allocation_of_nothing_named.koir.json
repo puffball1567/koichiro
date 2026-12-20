@@ -1,0 +1,16 @@
+{
+ "schemaVersion": 0,
+ "functions": [
+  {
+   "name": "f",
+   "line": 1,
+   "body": [
+    {
+     "op": "alloc",
+     "line": 2,
+     "var": "p"
+    }
+   ]
+  }
+ ]
+}

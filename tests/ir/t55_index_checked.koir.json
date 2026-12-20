@@ -1,0 +1,44 @@
+{
+ "schemaVersion": 0,
+ "checks": {
+  "bounds": [
+   "f"
+  ]
+ },
+ "functions": [
+  {
+   "name": "f",
+   "line": 1,
+   "body": [
+    {
+     "op": "unbounded",
+     "line": 2,
+     "value": "i"
+    },
+    {
+     "op": "if",
+     "line": 3,
+     "facts": {
+      "condBounds": [
+       {
+        "key": "i",
+        "onThen": true,
+        "isConst": true,
+        "constLimit": 8
+       }
+      ]
+     },
+     "then": [
+      {
+       "op": "index",
+       "line": 4,
+       "value": "i",
+       "size": 8,
+       "sign": "u"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
