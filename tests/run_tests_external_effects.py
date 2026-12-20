@@ -17,12 +17,14 @@ with tempfile.TemporaryDirectory(prefix='external-effects-', dir=repo / 'tmp') a
     work = Path(temporary)
 
     def run(name, function, forbid, status, codes=(), contracts=None, chain=None, message=None,
-            source=fixture, exit_code=None):
+            source=fixture, exit_code=None, target=None):
         global count
         config = {'schemaVersion': 1, 'kind': 'project', 'id': 'test.external',
                   'sources': [str(source)], 'profiles': {'closed': {'forbid': list(forbid)}},
                   'checks': [{'file': str(fixture) if source == fixture else str(work / 'unit.src'),
                               'function': function, 'profile': 'closed'}]}
+        if target:
+            config['clangArgs'] = ['--target=' + target]
         if contracts:
             (work / 'api.json').write_text(json.dumps(contracts))
             config['contracts'] = ['api.json']
@@ -62,6 +64,8 @@ with tempfile.TemporaryDirectory(prefix='external-effects-', dir=repo / 'tmp') a
 
     run('the standard streams of Windows', 'reports_on_windows', ['output'], bad, ['FORBIDDEN_EFFECT'])
     run('... are no files', 'reports_on_windows', ['file_write', 'network'], 'verified')
+    for target in ['x86_64-pc-windows-msvc', 'arm64-apple-macosx', 'x86_64-unknown-linux-gnu', 'armv7-none-eabi']:
+        run('for ' + target, 'computes', every, 'verified', target=target)
 
     # what a call does can be in its arguments
     run('fopen for reading', 'reads_file', every, 'verified')

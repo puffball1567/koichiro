@@ -3,17 +3,18 @@
 // holds nothing for the ownership check. The library is declared here and not included: the
 // headers differ between systems, and not every system has all of them.
 typedef struct stream FILE;
+typedef __SIZE_TYPE__ size_t;
 extern FILE *stderr;
 FILE *__acrt_iob_func(unsigned index);      // what `stdout` and `stderr` are on Windows
 FILE *fopen(const char *path, const char *mode);
 int fclose(FILE *f);
 int printf(const char *format, ...);
 int fprintf(FILE *f, const char *format, ...);
-unsigned long strlen(const char *s);
+size_t strlen(const char *s);
 int strcmp(const char *a, const char *b);
 int socket(int domain, int type, int protocol);
 int open(const char *path, int flags, ...);
-long write(int fd, const void *data, unsigned long size);
+long write(int fd, const void *data, size_t size);
 int unlink(const char *path);
 int system(const char *command);
 enum { AF_INET = 2, SOCK_STREAM = 1, O_RDONLY = 0, O_WRONLY = 1, O_CREAT = 64 };
