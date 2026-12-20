@@ -217,6 +217,13 @@ proc constantArgument(arg: CXCursor): tuple[kind: char, value: string] =
     let decl = clang_getCursorReferenced(v)
     if clang_getCursorKind(decl) == ckVarDecl and clang_getCursorLinkage(decl) == 4:  # external
       return ('v', spelling(decl))
+  of ckCallExpr:                       # the standard streams of the Windows C library
+    if spelling(v) == "__acrt_iob_func" and clang_Cursor_getNumArguments(v) == 1:
+      let index = constantArgument(clang_Cursor_getArgument(v, 0))
+      let streams = ["stdin", "stdout", "stderr"]
+      for i, name in streams:
+        if index.kind == 'i' and index.value == $i: return ('v', name)
+    return ('-', "")
   else: discard
   # names of variables do not count: only what is constant by itself
   var variable = false

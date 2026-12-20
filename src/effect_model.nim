@@ -46,7 +46,7 @@ const
     "ispunct", "isprint", "iscntrl", "isgraph", "toupper", "tolower", "getenv", "time", "clock",
     "clock_gettime", "gettimeofday", "fclose", "close", "fflush", "feof", "ferror", "clearerr",
     "fileno", "fseek", "ftell", "rewind", "lseek", "stat", "fstat", "lstat", "access", "getchar",
-    "scanf", "vscanf"]
+    "scanf", "vscanf", "__acrt_iob_func"]
   # opens a file: what it may do with it is in the mode or the flags
   modeFns = [("fopen", 1), ("fopen64", 1), ("freopen", 1), ("freopen64", 1)]
   flagFns = [("open", 1), ("open64", 1), ("openat", 2), ("openat64", 2)]

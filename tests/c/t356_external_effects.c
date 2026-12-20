@@ -1,14 +1,23 @@
 // What the configured checks (`--safety`) see of the world outside the program: network traffic,
 // other processes, files, output. Run by tests/run_tests_external_effects.py; on its own the file
-// holds nothing for the ownership check.
-#include <fcntl.h>
-#include <stdio.h>
-#include <string.h>
-#include <sys/socket.h>
-#include <sys/types.h>
-#include <unistd.h>
+// holds nothing for the ownership check. The library is declared here and not included: the
+// headers differ between systems, and not every system has all of them.
+typedef struct stream FILE;
+extern FILE *stderr;
+FILE *__acrt_iob_func(unsigned index);      // what `stdout` and `stderr` are on Windows
+FILE *fopen(const char *path, const char *mode);
+int fclose(FILE *f);
+int printf(const char *format, ...);
+int fprintf(FILE *f, const char *format, ...);
+unsigned long strlen(const char *s);
+int strcmp(const char *a, const char *b);
+int socket(int domain, int type, int protocol);
+int open(const char *path, int flags, ...);
+long write(int fd, const void *data, unsigned long size);
+int unlink(const char *path);
+int system(const char *command);
+enum { AF_INET = 2, SOCK_STREAM = 1, O_RDONLY = 0, O_WRONLY = 1, O_CREAT = 64 };
 
-extern int system(const char *command);
 extern void device_poke(int value);
 
 static int connected(void) { return socket(AF_INET, SOCK_STREAM, 0); }
@@ -18,6 +27,8 @@ int runs_command(void) { return system("true"); }
 int deletes(const char *path) { return unlink(path); }
 int prints(int n) { return printf("%d\n", n); }
 int reports(int n) { return fprintf(stderr, "%d\n", n); }
+
+int reports_on_windows(int n) { return fprintf(__acrt_iob_func(2), "%d\n", n); }
 
 int reads_file(const char *path) {
   FILE *f = fopen(path, "rb");

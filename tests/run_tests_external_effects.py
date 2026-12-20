@@ -60,6 +60,9 @@ with tempfile.TemporaryDirectory(prefix='external-effects-', dir=repo / 'tmp') a
     run('fprintf to stderr is output', 'reports', ['output'], bad, ['FORBIDDEN_EFFECT'])
     run('fprintf to stderr is not a file', 'reports', ['file_write', 'network'], 'verified')
 
+    run('the standard streams of Windows', 'reports_on_windows', ['output'], bad, ['FORBIDDEN_EFFECT'])
+    run('... are no files', 'reports_on_windows', ['file_write', 'network'], 'verified')
+
     # what a call does can be in its arguments
     run('fopen for reading', 'reads_file', every, 'verified')
     for name in ['writes_file', 'updates_file']:
