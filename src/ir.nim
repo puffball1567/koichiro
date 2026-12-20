@@ -909,6 +909,10 @@ type
     effect*: string    ## the contract keyword as declared (`@frees`, `@owns`, `@must_use`, …)
     param*: string     ## the parameter it names, as written (`p`, `$1`, `*p`, `p->f`);
                        ## empty for the whole-function forms (`@owns`, `@must_use`, `@nothrow`)
+    positions*: seq[int] ## the parameter's position, from 0. Empty when the contract names
+                       ## something behind a parameter (`*p`, `p->f`), which a caller in another
+                       ## file does not apply
+    external*: bool    ## the function can be called from another file
     file*: string      ## the declaration the contract binds to
     line*: int
     hasBody*: bool     ## this run saw an IMPLEMENTATION of the function, not just a prototype.

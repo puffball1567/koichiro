@@ -143,3 +143,56 @@ proc commentBody*(text: string): string =
     s = s[2 .. ^1]
     if s.endsWith("*/"): s = s[0 .. ^3]
   s.strip()
+
+const annBindWindow* = 6
+  ## How many lines below an annotation comment its function may start. Each resolver
+  ## binds an annotation to the NEAREST function below it (smallest fn.line >= site.line)
+  ## within this window — the window only caps an orphan annotation from binding to a
+  ## far-away function. 6 accommodates several STACKED annotations on one function (e.g.
+  ## `@counted_by` + two `@invariant` lines on jsmn-style code), which a tight window dropped.
+
+proc ownerTail*(varName: string): string =
+  ## The last component of an owner path: `b->data` / `s.data` / `X::data` -> `data`. A `@mem`
+  ## declares the FIELD it owns (`owner: data`) above `b->data = malloc(…)`, so the declaration
+  ## and the allocation site spell the same object differently.
+  var t = varName
+  for sep in ["->", "::", "."]:
+    let at = t.rfind(sep)
+    if at >= 0: t = t[at + sep.len .. ^1]
+  t
+
+proc resourceFor*(ctx: Declared, varName: string, line: int, isNew = -1): string =
+  ## Resolve which declared resource an allocation belongs to: the nearest @mem ABOVE the line
+  ## whose `owner` names this variable — by its full spelling or by its last path component, so
+  ## `owner: data` covers `b->data = malloc(…)`. Nearest-above and not merely "any @mem naming
+  ## it", because the same owner name recurs in every function of a file (`data` in every Juliet
+  ## function) and picking the LAST one brought its deallocator with it: a false
+  ## WRONG_DEALLOCATOR. Else any @mem naming it.
+  ##
+  ## Else the nearest @mem above whatever it owns — one declaration per resource KIND, several
+  ## locals of that kind (`char *n = new char[8];` beside the member the class declares). That
+  ## last step is a guess about identity, so it is held to the one thing the site does state:
+  ## the allocation FLAVOUR. A `new` cannot belong to a resource released by `free`, nor a
+  ## `malloc` to one released by `delete`. Without that check `Base *obj = new Base;` next to an
+  ## unrelated `@mem … { free: free, owner: data }` took on THAT resource's identity and
+  ## `delete obj` read as WRONG_DEALLOCATOR against a resource it has nothing to do with.
+  ## An allocation nothing names at all resolves to "" — UNKNOWN_RESOURCE, declare it.
+  var best = ""
+  var bestLine = -1
+  let tail = ownerTail(varName)
+  for (l, name) in ctx.memByLine:
+    if l <= line and l > bestLine:
+      let owner = ctx.prog.resources.getOrDefault(name).ownerId
+      if owner == varName or owner == tail:
+        best = name; bestLine = l
+  if best.len > 0: return best
+  if varName in ctx.ownerRes: return ctx.ownerRes[varName]
+  bestLine = -1
+  for (l, name) in ctx.memByLine:
+    if l <= line and l > bestLine:
+      if isNew >= 0:
+        let f = ctx.prog.resources.getOrDefault(name).freeId
+        let byDelete = f.startsWith("delete")
+        if byDelete != (isNew == 1): continue
+      best = name; bestLine = l
+  best

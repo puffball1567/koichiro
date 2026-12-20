@@ -1,0 +1,21 @@
+{
+ "schemaVersion": 0,
+ "language": "example",
+ "file": "app.ex",
+ "comments": [
+  {
+   "line": 9,
+   "text": "// @frees(p)"
+  }
+ ],
+ "functions": [
+  {
+   "name": "f",
+   "line": 10,
+   "body": [],
+   "parameters": [
+    "q"
+   ]
+  }
+ ]
+}

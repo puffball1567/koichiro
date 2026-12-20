@@ -1,0 +1,86 @@
+{
+ "schemaVersion": 0,
+ "language": "example",
+ "file": "app.ex",
+ "comments": [
+  {
+   "line": 1,
+   "text": "// @koichiro file"
+  },
+  {
+   "line": 9,
+   "text": "/* @mem app::buf { free: free, owner: p } */"
+  }
+ ],
+ "functions": [
+  {
+   "name": "ok",
+   "line": 10,
+   "body": [
+    {
+     "op": "call",
+     "line": 11,
+     "callee": "malloc",
+     "arguments": [
+      null
+     ],
+     "result": "p"
+    },
+    {
+     "op": "call",
+     "line": 12,
+     "callee": "strlen",
+     "arguments": [
+      "p"
+     ]
+    },
+    {
+     "op": "call",
+     "line": 13,
+     "callee": "free",
+     "arguments": [
+      "p"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "leaks",
+   "line": 20,
+   "body": [
+    {
+     "op": "call",
+     "line": 21,
+     "callee": "malloc",
+     "arguments": [
+      null
+     ],
+     "result": "p"
+    }
+   ]
+  },
+  {
+   "name": "undeclared",
+   "line": 30,
+   "body": [
+    {
+     "op": "call",
+     "line": 31,
+     "callee": "malloc",
+     "arguments": [
+      null
+     ],
+     "result": "p"
+    },
+    {
+     "op": "call",
+     "line": 32,
+     "callee": "my_free",
+     "arguments": [
+      "p"
+     ]
+    }
+   ]
+  }
+ ]
+}

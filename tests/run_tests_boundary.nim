@@ -41,6 +41,35 @@ for path in names:
     echo "  expected: ", expected
     echo "  got:      ", got
 
+# Calls: descriptions that write each call as a call. What it does to its arguments comes from the
+# contracts of lib.c, of the description's own comments, and of the C library.
+var shared: CallContracts
+shared.gather(parseCFile(dir / "lib.c"))
+names.setLen(0)
+for _, path in walkDir(dir / "calls"):
+  if path.endsWith(".koir.json"): names.add path
+names.sort()
+for path in names:
+  inc ran
+  var expected, got: seq[string]
+  for line in readFile(path[0 ..< path.len - ".koir.json".len] & ".expect").splitLines():
+    if line.strip().len > 0: expected.add line.strip()
+  try:
+    let app = analyzeFull(parseIrFile(path, shared))
+    for d in app.diags: got.add d.code & "@" & $d.line
+    for (unit, d) in boundaryFindings(@[app.unit, lib.unit]).diags: got.add d.code & "@" & $d.line
+  except IrFormatError as e: got = @["ERROR " & e.msg]
+  expected.sort()
+  got.sort()
+  let refused = expected.len == 1 and expected[0].startsWith("ERROR ")
+  if (if refused: got.len == 1 and expected[0]["ERROR ".len .. ^1] in got[0] else: expected == got):
+    echo "PASS  calls/", extractFilename(path)
+  else:
+    inc failed
+    echo "FAIL  calls/", extractFilename(path)
+    echo "  expected: ", expected
+    echo "  got:      ", got
+
 # Pairs: each directory under `tests/boundary/pairs` is one case — the files of both sides,
 # analysed together, and an `expect` file listing `file: CODE@LINE` for everything reported.
 # An empty `expect` also requires every function of the case to be GREEN.

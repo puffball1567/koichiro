@@ -26,7 +26,7 @@
 ## checking it: the packages, the alloc/free vocabulary and every function contract, each
 ## carrying what this run established about the implementation behind it. See emitContracts.
 
-import std/[os, strutils, json, sets, tables, algorithm]
+import std/[os, strutils, json, sets, tables, algorithm, sequtils]
 import checksums/sha1
 import version
 import ir, parse, ir_json, analyze, frontend_c, cfront_core, compile_db
@@ -58,13 +58,14 @@ proc isCSource(p: string): bool =
   l.endsWith(".c") or l.endsWith(".cc") or l.endsWith(".cpp") or
   l.endsWith(".cxx") or l.endsWith(".cppm")
 
-proc loadProgram(path, dbOverride: string, extra: seq[string]): Program =
+proc loadProgram(path, dbOverride: string, extra: seq[string],
+                 known = CallContracts()): Program =
   if isCSource(path):
     let db = (if dbOverride.len > 0: dbOverride else: findCompileDb(path))
     let dbArgs = (if db.len > 0: argsForFile(db, path) else: @[])
     parseCFile(path, dbArgs & extra)
   elif isIrFile(path):
-    parseIrFile(path)
+    parseIrFile(path, known)
   else:
     parseProgram(readFile(path))
 
@@ -115,11 +116,29 @@ proc scopeText(scope: JsonNode): string =
   if off.len > 0: parts.add "not checked: " & off.join(", ")
   parts.join("; ")
 
-proc analyzeOne(path, dbOverride: string, extra: seq[string]): FileResult =
+type SharedRun = object
+  ## What a description's calls need of the other files: their contracts. The files read for that
+  ## are kept, so that none is parsed twice.
+  known: CallContracts
+  loaded: Table[string, Program]
+
+proc shareContracts(files: seq[string], dbOverride: string, extra: seq[string]): SharedRun =
+  if not files.anyIt(isIrFile(it)): return
+  for f in files:
+    # a file that cannot be read is reported when its turn comes
+    try:
+      if isIrFile(f): result.known.gather(parseIrFile(f, contractsOnly = true))
+      elif isCSource(f):
+        result.loaded[f] = loadProgram(f, dbOverride, extra)
+        result.known.gather(result.loaded[f])
+    except IOError, ParseError, CFrontError, IrFormatError: discard
+
+proc analyzeOne(path, dbOverride: string, extra: seq[string], shared: SharedRun): FileResult =
   result.path = path
   var prog: Program
   try:
-    prog = loadProgram(path, dbOverride, extra)
+    prog = (if path in shared.loaded: shared.loaded[path]
+            else: loadProgram(path, dbOverride, extra, shared.known))
   except IOError:
     result.err = "cannot read " & path
     return
@@ -858,8 +877,9 @@ proc main() =
     for f in files: dumpIr(f, dbOverride, extra)
     return
   var results: seq[FileResult]
+  let shared = shareContracts(files, dbOverride, extra)
   for f in files:
-    results.add analyzeOne(f, dbOverride, extra)
+    results.add analyzeOne(f, dbOverride, extra, shared)
 
   # Files that state their side of a call separately (interchange descriptions) are compared
   # with the definitions the other files of this run have.

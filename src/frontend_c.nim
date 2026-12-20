@@ -167,52 +167,6 @@ proc advanceStep(ctx: Ctx, c: CXCursor): int =
       if v.known: return (if op == "-=": -int(v.value) else: int(v.value))
   offsetUnknown
 
-proc ownerTail(varName: string): string =
-  ## The last component of an owner path: `b->data` / `s.data` / `X::data` -> `data`. A `@mem`
-  ## declares the FIELD it owns (`owner: data`) above `b->data = malloc(…)`, so the declaration
-  ## and the allocation site spell the same object differently.
-  var t = varName
-  for sep in ["->", "::", "."]:
-    let at = t.rfind(sep)
-    if at >= 0: t = t[at + sep.len .. ^1]
-  t
-
-proc resourceFor(ctx: Ctx, varName: string, line: int, isNew = -1): string =
-  ## Resolve which declared resource an allocation belongs to: the nearest @mem ABOVE the line
-  ## whose `owner` names this variable — by its full spelling or by its last path component, so
-  ## `owner: data` covers `b->data = malloc(…)`. Nearest-above and not merely "any @mem naming
-  ## it", because the same owner name recurs in every function of a file (`data` in every Juliet
-  ## function) and picking the LAST one brought its deallocator with it: a false
-  ## WRONG_DEALLOCATOR. Else any @mem naming it.
-  ##
-  ## Else the nearest @mem above whatever it owns — one declaration per resource KIND, several
-  ## locals of that kind (`char *n = new char[8];` beside the member the class declares). That
-  ## last step is a guess about identity, so it is held to the one thing the site does state:
-  ## the allocation FLAVOUR. A `new` cannot belong to a resource released by `free`, nor a
-  ## `malloc` to one released by `delete`. Without that check `Base *obj = new Base;` next to an
-  ## unrelated `@mem … { free: free, owner: data }` took on THAT resource's identity and
-  ## `delete obj` read as WRONG_DEALLOCATOR against a resource it has nothing to do with.
-  ## An allocation nothing names at all resolves to "" — UNKNOWN_RESOURCE, declare it.
-  var best = ""
-  var bestLine = -1
-  let tail = ownerTail(varName)
-  for (l, name) in ctx.memByLine:
-    if l <= line and l > bestLine:
-      let owner = ctx.prog.resources.getOrDefault(name).ownerId
-      if owner == varName or owner == tail:
-        best = name; bestLine = l
-  if best.len > 0: return best
-  if varName in ctx.ownerRes: return ctx.ownerRes[varName]
-  bestLine = -1
-  for (l, name) in ctx.memByLine:
-    if l <= line and l > bestLine:
-      if isNew >= 0:
-        let f = ctx.prog.resources.getOrDefault(name).freeId
-        let byDelete = f.startsWith("delete")
-        if byDelete != (isNew == 1): continue
-      best = name; bestLine = l
-  best
-
 # --- statement lowering -----------------------------------------------------
 
 proc lowerBody(ctx: var Ctx, body: seq[CXCursor]): seq[Stmt]
@@ -2100,30 +2054,6 @@ proc lowerAssign(ctx: var Ctx, targetName, targetKey: string, value: CXCursor,
     # what the handle names is the engine's question now, and it answers it per path. Clearing
     # it here dropped the operand from a later `return blob`, and the resource the returned
     # handle carries out looked abandoned.
-
-const knownBorrowFns = [
-  ## libc functions that take a pointer but never take ownership of it (read /
-  ## write / format only — they borrow). Passing an owned pointer to one of these
-  ## is a use, not an escape. This is the seed of a builtin contract table: every
-  ## other uncontracted callee is treated as an escape boundary (default-red), so
-  ## user functions must declare @frees / @borrows / @moves (or the call is
-  ## @unsafe). Extend this list as more libc contracts are catalogued.
-  "printf", "fprintf", "sprintf", "snprintf", "vprintf", "vfprintf", "vsprintf",
-  "vsnprintf", "scanf", "fscanf", "sscanf", "puts", "fputs", "fputc", "putc",
-  "fwrite", "fread", "perror", "putchar",
-  "strlen", "strnlen", "strcmp", "strncmp", "strcasecmp", "strncasecmp",
-  "strcpy", "strncpy", "strcat", "strncat", "strchr", "strrchr", "strstr",
-  "strspn", "strcspn", "strpbrk", "strtok", "strtol", "strtoul", "strtoll",
-  "strtoull", "strtod", "strtof", "atoi", "atol", "atoll", "atof",
-  "memcpy", "memmove", "memset", "memcmp", "memchr",
-  # the wide-character mirrors (wchar.h): read / write / format only, like their char forms
-  "wcslen", "wcsnlen", "wcscmp", "wcsncmp", "wcscasecmp", "wcsncasecmp",
-  "wcscpy", "wcsncpy", "wcscat", "wcsncat", "wcschr", "wcsrchr", "wcsstr",
-  "wcsspn", "wcscspn", "wcspbrk", "wcstok", "wcstol", "wcstoul", "wcstoll", "wcstoull",
-  "wcstod", "wcstof", "wmemcpy", "wmemmove", "wmemset", "wmemcmp", "wmemchr",
-  "wprintf", "fwprintf", "swprintf", "vwprintf", "vfwprintf", "vswprintf",
-  "wscanf", "fwscanf", "swscanf", "fputws", "fputwc", "putwc", "putwchar", "fgetws",
-].toHashSet
 
 proc argContract(ctx: Ctx, callee: string, pos: int): tuple[has: bool, instr: InstrKind, accessor: string] =
   ## The declared callsite effect (@frees->ikFree, @moves->ikMove) on argument
@@ -7147,13 +7077,6 @@ proc unsignedIntParamKeys(c: CXCursor): HashSet[string] =
     if clang_getCursorKind(k) == ckParmDecl and isUnsignedInteger(k):
       result.incl usr(k)
 
-const annBindWindow = 6
-  ## How many lines below an annotation comment its function may start. Each resolver
-  ## binds an annotation to the NEAREST function below it (smallest fn.line >= site.line)
-  ## within this window — the window only caps an orphan annotation from binding to a
-  ## far-away function. 6 accommodates several STACKED annotations on one function (e.g.
-  ## `@counted_by` + two `@invariant` lines on jsmn-style code), which a tight window dropped.
-
 proc recordContractDecl(ctx: var Ctx, fn: FuncSig, fkey, kw, param: string,
                         viaOverlay: bool) =
   ## Keep the resolved contract in the program's publishable contract surface. The same
@@ -7167,8 +7090,11 @@ proc recordContractDecl(ctx: var Ctx, fn: FuncSig, fkey, kw, param: string,
         c.file = fn.file      # prefer the definition's site: that is what was checked
         c.line = fn.line
       return
-  ctx.prog.contracts.add ContractDecl(fn: fkey, effect: kw, param: param,
-                                      file: fn.file, line: fn.line,
+  var positions: seq[int]
+  for i, p in fn.params:
+    if param.len > 0 and (p.name == param or param == "$" & $(i + 1)): positions.add i
+  ctx.prog.contracts.add ContractDecl(fn: fkey, effect: kw, param: param, positions: positions,
+                                      file: fn.file, line: fn.line, external: not fn.isStatic,
                                       hasBody: fn.hasBody, viaOverlay: viaOverlay)
 
 proc applyContract(ctx: var Ctx, fn: FuncSig, kw, param: string,
@@ -8469,7 +8395,8 @@ proc contractVisitor(c, parent: CXCursor, client: CXClientData): CXChildVisitRes
     # ordered params so the generic resolver can bind cross-file contracts (e.g. a
     # `@arena_alloc` or `@moves` on a header prototype) to it by file + line window.
     ctx.funcSigs.add (fileOf(clang_getCursorLocation(c)), spelling(c),
-                      startLine(c), funcParams(c), funcHasBody(c), qualName(c))
+                      startLine(c), funcParams(c), funcHasBody(c), qualName(c),
+                      clang_Cursor_getStorageClass(c) == scStatic)
   cvrContinue
 
 proc scanFoldableStatics(ctx: var Ctx) =

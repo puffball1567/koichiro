@@ -6,13 +6,14 @@
 
 import std/[tables, sets]
 import ir, clang
-import annotations/declared
-export declared
+import annotations/declared, c_library
+export declared, c_library
 
 
 type
   FuncSig* = tuple[file, name: string, line: int,
-                   params: seq[tuple[name, key: string]], hasBody: bool, qual: string]
+                   params: seq[tuple[name, key: string]], hasBody: bool, qual: string,
+                   isStatic: bool]
     ## one function declaration with its ordered parameters. `hasBody` = false for a bare
     ## prototype; `qual` = `Class::method` for a member function ("" otherwise) — the key its
     ## contracts are stored under.
@@ -358,7 +359,6 @@ type Ctx* = object of Declared
                                     ## currently being lowered (reset per function in
                                     ## fnVisitor, then attached to its Func.calls)
 
-const allocators* = ["malloc", "calloc", "realloc", "aligned_alloc", "strdup", "wcsdup", "strndup"]
 
 const lockAcquirers* = ["pthread_mutex_lock", "pthread_spin_lock", "pthread_rwlock_wrlock",
                         "pthread_rwlock_rdlock", "mtx_lock"]

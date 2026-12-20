@@ -8,6 +8,15 @@ and the JSON output may change in any minor version.
 
 ## [Unreleased]
 
+### Added
+
+- **Comments and calls in the interchange format.** A front end can copy the comments of the source
+  (`comments`) and write each call as a call (`op: call`). koichiro reads the annotations, and takes
+  what a call does from what the callee declares: in the description, in the other files of the run,
+  the headers of a C file included, or in the C library. A function written in another language is
+  so checked against the contracts of the C functions it calls without stating them again. An
+  annotation that is not read in a description is refused.
+
 ## [0.5.1] - 2026-12-21
 
 ### Added
