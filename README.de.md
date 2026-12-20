@@ -6,7 +6,7 @@
 
 **Gebaut, um C/C++ mit KI-Agenten zu schreiben.** Über seinen [MCP-Server](#mit-ki-coding-agenten-mcp) prüft ein Agent das C/C++, das er gerade geschrieben hat, fragt, warum ein Befund auftritt und wie die Korrektur aussieht, und wiederholt das, bis die Prüfungen nichts mehr melden. Speichersicherheit wird so Teil der Schreibschleife des Agenten statt einer nachträglichen Review, und die Annotationen, die er schreibt, bleiben als Regeln im Code, die koichiro weiter prüft.
 
-> Status: **v0.5.0**, frühe Entwicklungsphase. Die Schnittstellen, das Annotationsvokabular und
+> Status: **v0.5.1**, frühe Entwicklungsphase. Die Schnittstellen, das Annotationsvokabular und
 > die JSON-Ausgabe können sich noch ändern.
 >
 > Früher unter dem Namen **kenbi** (bis 0.3.4).
@@ -135,7 +135,7 @@ Die Schleife an [`demo/quickstart.c`](demo/quickstart.c), mit den tatsächlichen
      - code the preprocessor excluded under these flags was not analysed
    ```
 
-[`integrations/agent/`](integrations/agent/) enthält passende Anweisungen für Claude Code (`SKILL.md`), Codex-artige Agenten (`AGENTS.md`) und GitHub Copilot.
+[`integrations/agent/`](integrations/agent/) enthält passende Anweisungen für Claude Code (`koichiro/SKILL.md`), Codex-artige Agenten (`AGENTS.md`) und GitHub Copilot.
 
 Die Einrichtung steht in [`mcp/README.md`](mcp/README.md#configure-in-an-mcp-client).
 
@@ -1071,6 +1071,11 @@ und Vertragsdateien und prüft den Quelltext dagegen:
 koichiro --format=json --safety=demo/safety/project.json
 ```
 
+Ein Profil kann Heap-Allokation, Blockieren, Warten und Rekursion verbieten sowie das, was über das
+Programm hinausreicht: `network`, `process` (ein anderes Programm starten), `file_write` und `output`.
+Die gängigen Funktionen der C-Bibliothek sind bekannt; `fopen(path, "r")` schreibt nichts,
+`fopen(path, mode)` ist nicht entschieden und besteht nicht.
+
 | Eigenschaft | Dokument |
 |---|---|
 | verbotene Effekte in einer Aufrufhülle (Allokation, Blockieren, Warten, Rekursion), pro Block oder Funktion | [Effekte](docs/configured_effects.md), [Rekursion](docs/configured_recursion.md), [Effekte pro Zustand](docs/configured_state_effects.md) |
@@ -1172,7 +1177,7 @@ Beschreibung ab, die es nicht vollständig versteht, und das Frontend schreibt, 
 
 `tests/*.mc` treiben die Engine direkt an (17 Fälle), `tests/ir/*.koir.json` über das
 IR-Austauschformat (96 Fälle). `tests/c/*.c` und `tests/cpp/*.cpp` tragen
-diese Szenarien plus die annotationsspezifischen Prüfungen in echtem C und C++ (410 Fälle); der
+diese Szenarien plus die annotationsspezifischen Prüfungen in echtem C und C++ (411 Fälle); der
 Runner überführt jedes über libclang und prüft die erzeugten Diagnosen — **einschließlich ihrer
 Quellzeile** — gegen die `//EXPECT CODE`-Marker in jeder Datei (in der Zeile selbst oder
 `//EXPECT CODE@LINE`). Eine falsche Zeile oder eine fehlende / überzählige

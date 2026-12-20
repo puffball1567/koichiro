@@ -8,6 +8,25 @@ and the JSON output may change in any minor version.
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-21
+
+### Added
+
+- **Effects outside the program.** A `--safety` profile can forbid `network`, `process` (starting
+  another program), `file_write` and `output`, in a function and everything it calls. The common
+  functions of the C library are known, and where the arguments decide (`fopen`, `open`, `fprintf`,
+  `write`) the constants of the call are read; a call they do not settle is `UNSETTLED_EFFECT`. A
+  contracts document speaks about these effects when it has `"effectVocabulary": 2`; a contract
+  from one without it is `UNSTATED_EFFECT` where a profile forbids one of them. Results of
+  profiles that name none of the four are unchanged.
+- Interchange format: `constantArguments` on a call of the effect facts.
+- **The agent skill, rewritten** (`integrations/agent/koichiro/`, in the release archives under
+  `skill/`). A short `SKILL.md` with the working loop, and references read when needed: every
+  annotation, every finding code with what resolves it, `--safety`, and how to bring koichiro to an
+  existing project. The test suite runs its examples through koichiro and fails when a code or an
+  annotation is missing. It replaces the single file `integrations/agent/SKILL.md`; the skill's
+  name is now `koichiro`.
+
 ## [0.5.0] - 2026-12-20
 
 ### Added
@@ -579,7 +598,8 @@ which checks ran on which functions, and what a result without findings rests on
 having checked it.
 
 [#48]: https://github.com/puffball1567/koichiro/issues/48
-[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/puffball1567/koichiro/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/puffball1567/koichiro/compare/v0.4.4...v0.5.0
 [0.4.4]: https://github.com/puffball1567/koichiro/compare/v0.4.3...v0.4.4
 [0.4.3]: https://github.com/puffball1567/koichiro/compare/v0.4.2...v0.4.3

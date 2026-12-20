@@ -4,6 +4,7 @@
   "id": "koichiro.c-library",
   "version": "1",
   "library": true,
+  "effectVocabulary": 2,
   "functions": [
     {"symbol": "c:@F@memcpy", "effects": [], "assumption": "c-library.string.no-effects"},
     {"symbol": "c:@F@memmove", "effects": [], "assumption": "c-library.string.no-effects"},
