@@ -1,6 +1,6 @@
 # Package
 
-version       = "0.5.0"
+version       = "0.5.1"
 author        = "puffball1567"
 description   = "Annotation-driven static memory-safety checker for C/C++"
 license       = "Apache-2.0"
@@ -40,6 +40,7 @@ task testsafety, "build and test configured effect and protocol verification":
   exec "python3 tests/run_tests_composition.py"
   exec "python3 tests/run_tests_blocks.py"
   exec "python3 tests/run_tests_safety_descriptions.py"
+  exec "python3 tests/run_tests_external_effects.py"
   exec "python3 tests/run_tests_arguments.py"
   exec "python3 tests/run_tests_recursion.py"
   exec "python3 tests/run_tests_state_effects.py"
@@ -125,6 +126,8 @@ task testall, "run every test suite":
   exec "python3 tests/run_tests_composition.py"
   exec "python3 tests/run_tests_blocks.py"
   exec "python3 tests/run_tests_safety_descriptions.py"
+  exec "python3 tests/run_tests_external_effects.py"
+  exec "python3 tests/run_tests_skill.py"
   exec "python3 tests/run_tests_arguments.py"
   exec "python3 tests/run_tests_recursion.py"
   exec "python3 tests/run_tests_state_effects.py"

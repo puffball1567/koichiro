@@ -129,6 +129,7 @@ const CXEval_Int* = 1.cint  ## CXEvalResultKind: the expression evaluated to an 
 # --- Cursor kinds we care about (CXCursorKind values are ABI-stable) ---
 const
   ckFieldDecl*      = 6
+  ckEnumConstantDecl* = 7
   ckFunctionDecl*   = 8
   # --- function-like definitions and the containers that nest them. Every one of these can
   # hold a body with dangerous operations; a collector that only looks at top-level

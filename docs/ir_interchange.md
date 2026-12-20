@@ -564,6 +564,7 @@ required. Paths in `effects` are relative to the description.
 | `indirect` | optional | `true`: a call through a pointer |
 | `pointer` | optional | the symbol of the field, variable or parameter an indirect call goes through |
 | `functionArguments` | optional | the arguments of function-pointer type: `{ "position", "kind", "symbol"? }` |
+| `constantArguments` | optional | arguments that are constants, where they say what a C library function does (the mode of `fopen`, the flags of `open`, the stream of `fprintf`): `{ "position" }` with one of `"string"`, `"integer"` and `"variable"` (a global such as `stdout`). One that is not given counts as not constant |
 
 A `kind` says what a function-pointer value is: `"function"` (a function named directly —
 `symbol` is that function), `"parameter"` (a function-pointer parameter of the enclosing

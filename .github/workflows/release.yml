@@ -88,6 +88,7 @@ jobs:
           cp LICENSE.md README.md CHANGELOG.md THIRD_PARTY_NOTICES.md "dist/$name/"
           cp licenses/Nim-copying.txt licenses/checksums-LICENSE.txt "dist/$name/licenses/"
           cp contracts/*.json "dist/$name/contracts/"
+          mkdir "dist/$name/skill" && cp -r integrations/agent/koichiro "dist/$name/skill/"
           cd dist
           if [ "$RUNNER_OS" = Windows ]; then
             objdump -p "$name/koichiro.exe" | grep "DLL Name" || true   # what the binary needs at run time

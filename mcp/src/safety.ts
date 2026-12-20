@@ -48,6 +48,15 @@ export const SAFETY_FIXES: Record<string, string> = {
     "contracts file: `{\"symbol\": \"c:@F@name\", \"effects\": [...], \"assumption\": \"id\"}` and " +
     "accept the assumption in the project file. For the C string functions and compiler " +
     "builtins, add the shipped `contracts/c-library.contracts.json`.",
+  UNSETTLED_EFFECT:
+    "A C library function whose arguments decide what it does, called with arguments that are " +
+    "not constants (a mode, flags, a stream or descriptor), or one that starts another program. " +
+    "Write the constant at the call (`fopen(path, \"r\")`), or declare what the call can do " +
+    "here in a contracts file with `\"effectVocabulary\": 2`.",
+  UNSTATED_EFFECT:
+    "The contract for this function comes from a document that says nothing about `network`, " +
+    "`process`, `file_write` and `output`. Check which of them each of its functions has, list " +
+    "them in `effects`, and add `\"effectVocabulary\": 2` to the document.",
   UNRESOLVED_EFFECT_CALL:
     "A call through a function pointer whose targets the source does not settle. The finding " +
     "names the pointer's symbol. If the pointer is a parameter, pass the function by name at " +

@@ -423,7 +423,7 @@ proc parseEffects(n: JsonNode, where, baseDir: string): EffectUnit =
     for j, e in list(f, "calls", w):
       let wc = w & ": calls[" & $j & "]"
       members(e, wc, ["line"], ["symbol", "name", "file", "indirect", "pointer",
-                               "functionArguments"])
+                               "functionArguments", "constantArguments"])
       var call = EffectCall(symbol: text(e, "symbol", wc), name: text(e, "name", wc),
                             line: count(e, "line", wc), indirect: flag(e, "indirect", wc),
                             pointer: text(e, "pointer", wc))
@@ -434,6 +434,16 @@ proc parseEffects(n: JsonNode, where, baseDir: string): EffectUnit =
         let wa = wc & ": functionArguments[" & $k & "]"
         members(a, wa, ["position", "kind"], ["symbol"])
         call.fnArgs.add (count(a, "position", wa), fnValueKind(a, wa), text(a, "symbol", wa))
+      for k, a in list(e, "constantArguments", wc):
+        let wa = wc & ": constantArguments[" & $k & "]"
+        members(a, wa, ["position"], ["string", "integer", "variable"])
+        if a.len != 2: fail(wa, "one of 'string', 'integer' and 'variable' says what it is")
+        let pos = count(a, "position", wa)
+        if "string" in a:
+          if a["string"].kind != JString: fail(wa, "'string' must be a string")
+          call.constants.add (pos, 's', a["string"].getStr)
+        elif "integer" in a: call.constants.add (pos, 'i', $num(a, "integer", wa))
+        else: call.constants.add (pos, 'v', str(a, "variable", wa))
       fn.calls.add call
     result.functions.add fn
 
@@ -497,6 +507,15 @@ proc effectsNode*(u: EffectUnit): JsonNode =
             let an = %*{"position": a.pos, "kind": kindWord(a.kind)}
             an.put("symbol", a.symbol)
             n["functionArguments"].add an
+        if c.constants.len > 0:
+          n["constantArguments"] = newJArray()
+          for a in c.constants:
+            let an = %*{"position": a.pos}
+            case a.kind
+            of 's': an["string"] = %a.value
+            of 'i': an["integer"] = %parseInt(a.value)
+            else: an["variable"] = %a.value
+            n["constantArguments"].add an
         f["calls"].add n
     result["functions"].add f
 

@@ -1,6 +1,6 @@
 <!--
   Copy this to .github/copilot-instructions.md in a repo that uses koichiro.
-  Thin grounding for GitHub Copilot; the full guidance is integrations/agent/SKILL.md.
+  Thin grounding for GitHub Copilot; the full guidance is integrations/agent/koichiro/SKILL.md.
 -->
 # Copilot instructions — koichiro memory safety (C/C++)
 
@@ -32,11 +32,11 @@ code and annotations that will *pass* `koichiro`; do not assert safety in commen
 else. These never fail the build; treat each as a directive to verify against the
 code (for `GUARDED_BY`, check every access holds the lock; `LOCK_ORDER_CONFLICT`
 is a declared deadlock). Report a concrete scenario if violated. Details in
-`integrations/agent/SKILL.md` §5.
+`integrations/agent/koichiro/references/findings.md`.
 
 **Fixing a finding.** Fix the code, or declare intent that is true. Do not add
 `@unsafe`, remove a marker, or declare something that does not hold to make a
 finding disappear; re-run koichiro after every change. The per-code fix table and
-the koichiro MCP procedure are in `integrations/agent/SKILL.md` §2–§3.
+the koichiro MCP procedure are in `integrations/agent/koichiro/`.
 
-Full guidance: `integrations/agent/SKILL.md`.
+Full guidance: `integrations/agent/koichiro/SKILL.md`.
