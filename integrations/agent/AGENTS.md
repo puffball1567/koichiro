@@ -2,7 +2,7 @@
 
 This project uses **koichiro**, an annotation-driven static memory-safety checker
 for C/C++. The full agent guidance is the canonical
-[SKILL.md](./SKILL.md) — read it. This file is a thin wrapper so Codex-style
+[SKILL.md](./koichiro/SKILL.md) — read it. This file is a thin wrapper so Codex-style
 agents pick the guidance up at the repo root convention.
 
 In short, when you write or review C/C++ that manages memory or acquire/release
@@ -32,5 +32,5 @@ the prose copy is not.
 Fix a finding in the code or with a declaration that is true — never by adding
 `@unsafe`, removing a marker, or declaring what does not hold.
 
-See [SKILL.md](./SKILL.md) for the annotation reference, the MCP procedure, the
+See [SKILL.md](./koichiro/SKILL.md) for the annotation reference, the MCP procedure, the
 per-code fix table, and the full residue catalogue.
