@@ -8,6 +8,8 @@ and the JSON output may change in any minor version.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-20
+
 ### Added
 
 - **The IR interchange format carries every check.** A description can now hold all the engine
@@ -41,8 +43,7 @@ and the JSON output may change in any minor version.
   holds something and the check did not run. `nothing left unchecked` gives the functions in
   the first two groups for every check. The counts add up across the files of a run. They
   report reach and never decide the result. A function read from an interchange description
-  counts as not checked for every check but ownership, since the format carries nothing of the
-  others. In the JSON output they are `coverage.functions`,
+  counts as not checked for the checks the description does not name. In the JSON output they are `coverage.functions`,
   `coverage.checks` and `coverage.nothingLeftUnchecked`; the MCP summary states them in one
   line.
 
@@ -576,7 +577,8 @@ which checks ran on which functions, and what a result without findings rests on
 having checked it.
 
 [#48]: https://github.com/puffball1567/koichiro/issues/48
-[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.4.4...HEAD
+[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/puffball1567/koichiro/compare/v0.4.4...v0.5.0
 [0.4.4]: https://github.com/puffball1567/koichiro/compare/v0.4.3...v0.4.4
 [0.4.3]: https://github.com/puffball1567/koichiro/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/puffball1567/koichiro/compare/v0.4.1...v0.4.2
