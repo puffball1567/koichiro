@@ -8,6 +8,8 @@ and the JSON output may change in any minor version.
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-21
+
 ### Added
 
 - **Effects outside the program.** A `--safety` profile can forbid `network`, `process` (starting
@@ -596,7 +598,8 @@ which checks ran on which functions, and what a result without findings rests on
 having checked it.
 
 [#48]: https://github.com/puffball1567/koichiro/issues/48
-[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/puffball1567/koichiro/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/puffball1567/koichiro/compare/v0.4.4...v0.5.0
 [0.4.4]: https://github.com/puffball1567/koichiro/compare/v0.4.3...v0.4.4
 [0.4.3]: https://github.com/puffball1567/koichiro/compare/v0.4.2...v0.4.3
