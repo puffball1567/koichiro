@@ -212,18 +212,19 @@ proc statement(sc: Scope, prog: var Program, n: JsonNode, where: string): Stmt =
     if result.off == offsetUnknown and "offset" in n:
       fail(w, "'offset' is out of range")
   of "pass":
-    members(n, w, ["op", "line", "var", "callee", "argument"],
-            ["parameter", "visiblyReleases"])
+    members(n, w, ["op", "line", "var", "argument"],
+            ["callee", "parameter", "visiblyReleases"])
     let v = sc.variable(n, "var", w)
     result = instr((if flag(n, "visiblyReleases", w): ikEscapeCallFrees else: ikEscapeCall),
-                   num(n, "line", w), v.disp, v.key, str(n, "callee", w),
+                   num(n, "line", w), v.disp, v.key,
+                   (if "callee" in n: str(n, "callee", w) else: ""),
                    (if "parameter" in n: str(n, "parameter", w) else: ""))
     result.off = num(n, "argument", w)
     if result.off < 0: fail(w, "'argument' must not be negative")
   of "mayThrow", "discarded":
-    members(n, w, ["op", "line", "callee"], [])
+    members(n, w, ["op", "line"], ["callee"])
     result = instr((if op == "mayThrow": ikMayThrow else: ikMustUse), num(n, "line", w),
-                   str(n, "callee", w))
+                   (if "callee" in n: str(n, "callee", w) else: ""))
   of "break":
     members(n, w, ["op", "line"], [])
     if not sc.canBreak: fail(w, "no loop or switch encloses this 'break'")
@@ -615,8 +616,9 @@ proc parseIr*(text, path: string): Program =
     fn.ownsReturn = flag(f, "ownsReturn", w)
     for j, c in list(f, "calls", w):
       let wc = w & ": calls[" & $j & "]"
-      members(c, wc, ["callee", "line", "kind"], [])
-      var edge = CallEdge(callee: str(c, "callee", wc), line: num(c, "line", wc))
+      members(c, wc, ["line", "kind"], ["callee"])
+      var edge = CallEdge(callee: (if "callee" in c: str(c, "callee", wc) else: ""),
+                          line: num(c, "line", wc))
       case str(c, "kind", wc)
       of "known": edge.kind = ckKnown
       of "contracted": edge.kind = ckContracted
@@ -739,19 +741,24 @@ proc stmtsNode(prog: Program, om: var Omitted, stmts: seq[Stmt]): JsonNode =
         if s.off != offsetUnknown: n["offset"] = %s.off
         result.add n
       of ikEscapeCall, ikEscapeCallFrees:
-        if s.cKey.len > 0 or s.off2 != 0 or s.off3 != 0 or s.off < 0 or s.b.len == 0:
+        if s.cKey.len > 0 or s.off2 != 0 or s.off3 != 0 or s.off < 0:
           cannot($s.ik & " in a form the format has no place for (line " & $s.line & ")")
-        var n = %*{"op": "pass", "line": s.line, "var": varNode(s.a, s.aKey), "callee": s.b,
+        var n = %*{"op": "pass", "line": s.line, "var": varNode(s.a, s.aKey),
                    "argument": s.off}
+        if s.b.len > 0: n["callee"] = %s.b
         if s.bKey.len > 0: n["parameter"] = %s.bKey
         if s.ik == ikEscapeCallFrees: n["visiblyReleases"] = %true
         result.add n
       of ikMayThrow, ikMustUse:
-        single(s)
-        if s.aKey.len > 0 or s.a.len == 0:
-          cannot($s.ik & " without a plain callee (line " & $s.line & ")")
-        result.add %*{"op": (if s.ik == ikMayThrow: "mayThrow" else: "discarded"),
-                      "line": s.line, "callee": s.a}
+        if s.aKey.len > 0: cannot($s.ik & " without a plain callee (line " & $s.line & ")")
+        var n = %*{"op": (if s.ik == ikMayThrow: "mayThrow" else: "discarded"), "line": s.line}
+        if s.a.len > 0:
+          single(s)
+          n["callee"] = %s.a
+        elif s.b.len > 0 or s.bKey.len > 0 or s.cKey.len > 0 or s.off != 0 or s.off2 != 0 or
+             s.off3 != 0:
+          cannot($s.ik & " with an operand but no callee (line " & $s.line & ")")
+        result.add n
       of ikBreak, ikContinue, ikUnsupportedGoto:
         single(s)
         if s.a.len > 0 or s.aKey.len > 0:
@@ -946,11 +953,12 @@ proc emitIr*(prog: Program, source: string): JsonNode =
     if fn.name in prog.coveredFuncs: f["adopted"] = %true
     var calls = newJArray()
     for c in fn.calls:
-      calls.add %*{"callee": c.callee, "line": c.line,
+      calls.add %*{"line": c.line,
                    "kind": (case c.kind
                             of ckKnown: "known"
                             of ckContracted: "contracted"
                             of ckUncontracted: "uncontracted")}
+      if c.callee.len > 0: calls.elems[^1]["callee"] = %c.callee
     if calls.len > 0: f["calls"] = calls
     f["body"] = stmtsNode(prog, om, fn.body[first .. ^1])
     functions.add f

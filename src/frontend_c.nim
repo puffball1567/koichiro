@@ -9450,6 +9450,9 @@ proc parseCFile*(path: string, extraArgs: seq[string] = @[], collectEffects = fa
   let isCpp = lower.endsWith(".cpp") or lower.endsWith(".cc") or
               lower.endsWith(".cxx") or lower.endsWith(".hpp") or lower.endsWith(".hh")
   var args = (if isCpp: @["-x", "c++", "-std=c++17"] else: @["-std=c11"]) & extraArgs
+  # Where the target is Windows, clang leaves the body of a template unparsed until it is used,
+  # and a body that is not in the tree cannot be checked. Last, so that no build option undoes it.
+  if isCpp: args.add "-fno-delayed-template-parsing"
   let compileLine = args                          # what the project compiles with
   # clang's builtin headers, when the compile line does not say where they are: where they
   # are is a matter of this libclang's installation, not of the project

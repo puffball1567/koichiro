@@ -62,6 +62,8 @@ and the JSON output may change in any minor version.
   `a[i] = malloc(n)`, a C++ member initializer and a default member initializer were accepted
   undeclared. They are now `UNKNOWN_RESOURCE` like any other undeclared allocation, and one stored
   where no tracked path leads is `ESCAPE_UNCHECKED` unless declared `@owns(*out)` or `@escapes`.
+- **Template bodies on Windows.** For Windows targets clang leaves the body of an unused template
+  unparsed, and koichiro passed over it. It is now always parsed.
 - **Initializer lists.** `struct S s = { make() };` and `T *a[2] = { p, make() };` are followed as
   the assignments they stand for, designators included: leaks, double frees and uses after free
   through such a member or element were not reported.

@@ -107,7 +107,7 @@ A resource is a kind of thing that is allocated and has to be released, as decla
 | `params` | optional | the parameters that carry a contract, each `{ "var": …, "contract": … }`, with an optional `"index"`: the parameter's position, counted from 0, which is what lets another file's view of the function be compared with it |
 | `ownsReturn` | optional | `true`: the caller takes over what the function returns (`@owns`) |
 | `adopted` | optional | `true`: this function is under koichiro's discipline, as with `// @koichiro` above it |
-| `calls` | optional | the calls through which the function hands a resource on, each `{ "callee": …, "line": …, "kind": … }`, for the [coverage figures](#calls) |
+| `calls` | optional | the calls through which the function hands a resource on, each `{ "callee": …, "line": …, "kind": … }` (`callee` is left out where it is not settled), for the [coverage figures](#calls) |
 
 A parameter's `contract` is one of:
 
@@ -149,7 +149,7 @@ Each statement is an object with an `op` and a `line`.
 | `free` | `var`, optional `by` | what `var` names is released; `by` is the releasing operation |
 | `move` | `var` | what `var` names is handed over, and `var` is dead afterwards |
 | `return` | optional `var` | the function returns here, handing back what `var` names if given |
-| `pass` | `var`, `callee`, `argument`, optional `parameter`, `visiblyReleases` | `var` is passed to a function about which nothing is declared. See [calls](#calls) |
+| `pass` | `var`, `argument`, optional `callee`, `parameter`, `visiblyReleases` | `var` is passed to a function about which nothing is declared. See [calls](#calls) |
 | `store` | `var`, optional `declared` | what `var` names is stored where the description does not follow it. See [stores](#stores) |
 | `adopt` | `var` | another owner takes over the release of what `var` names; `var` can still be used |
 | `interior` | `dst`, `src`, optional `offset` | `dst` points into what `src` names, `offset` bytes from its start; without `offset`, at an unknown place |
@@ -159,8 +159,8 @@ Each statement is an object with an `op` and a `line`.
 | `releaseUnaccounted` | `var` | `var` is released, and the front end cannot tell where its value comes from. Always reported. `var` is left out where the release is of an expression |
 | `nullable` | `var` | `var` may be null from here on: a `deref` needs a null test first |
 | `nonNull` | `var` | `var` is not null here, as the source asserts |
-| `mayThrow` | `callee` | a call that can leave the function by an exception. What is owned here leaks on that path |
-| `discarded` | `callee` | a call whose result has to be used, and is not |
+| `mayThrow` | optional `callee` | a call that can leave the function by an exception. What is owned here leaks on that path |
+| `discarded` | optional `callee` | a call whose result has to be used, and is not |
 | `if` | optional `then`, `else`, `nullTest`, `nonNull`, `sameValue` | a branch; `then` and `else` are statement lists. See [conditions](#conditions) |
 | `loop` | `body`, optional `step`, `atLeastOnce`, `continueExits`, `once` | `body` runs any number of times. See [loops](#loops) |
 | `try` | `body`, `handlers` | `body` runs, and an exception that leaves it enters one of `handlers`: each `{ "body": …, "catches": … }`. `catches` is the type, or `"..."` for any; without it the type is not known, and the exception may pass the handler by |
@@ -189,6 +189,7 @@ A resource handed to a function about which nothing is declared is a `pass`:
 { "op": "pass", "line": 7, "var": "p", "callee": "keep", "argument": 0, "parameter": "item" }
 ```
 
+`callee` is left out where the source does not settle which function is called.
 `argument` is the position of the argument, counted from 0, and `parameter` the name the function
 gives it. koichiro cannot tell who releases the resource afterwards, so it reports
 `UNCONTRACTED_ESCAPE`. With `"visiblyReleases": true` — the front end has seen the function
