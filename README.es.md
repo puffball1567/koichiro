@@ -135,7 +135,7 @@ El ciclo sobre [`demo/quickstart.c`](demo/quickstart.c), con las respuestas real
      - code the preprocessor excluded under these flags was not analysed
    ```
 
-[`integrations/agent/`](integrations/agent/) contiene instrucciones equivalentes para Claude Code (`SKILL.md`), agentes tipo Codex (`AGENTS.md`) y GitHub Copilot.
+[`integrations/agent/`](integrations/agent/) contiene instrucciones equivalentes para Claude Code (`koichiro/SKILL.md`), agentes tipo Codex (`AGENTS.md`) y GitHub Copilot.
 
 La configuración está en [`mcp/README.md`](mcp/README.md#configure-in-an-mcp-client).
 
@@ -1041,6 +1041,11 @@ archivo de proyecto y de archivos de contratos, y comprueba el código fuente fr
 koichiro --format=json --safety=demo/safety/project.json
 ```
 
+Un perfil puede prohibir la asignación en el heap, el bloqueo, la espera y la recursión, y lo que sale
+del programa: `network`, `process` (iniciar otro programa), `file_write` y `output`. Las funciones
+habituales de la biblioteca de C son conocidas; `fopen(path, "r")` no escribe nada, `fopen(path, mode)`
+no queda decidido y no pasa.
+
 | propiedad | documento |
 |---|---|
 | efectos prohibidos en un cierre de llamadas (asignación, bloqueo, espera, recursión), por bloque o función | [efectos](docs/configured_effects.md), [recursión](docs/configured_recursion.md), [efectos por estado](docs/configured_state_effects.md) |
@@ -1141,7 +1146,7 @@ inglés).
 
 `tests/*.mc` accionan el motor directamente (17 casos), y `tests/ir/*.koir.json` lo hacen a
 través del formato de intercambio de IR (96 casos). `tests/c/*.c` y `tests/cpp/*.cpp` llevan
-esos escenarios más las comprobaciones específicas de anotaciones en C y C++ reales (410 casos); el
+esos escenarios más las comprobaciones específicas de anotaciones en C y C++ reales (411 casos); el
 runner baja cada uno vía libclang y verifica los diagnósticos producidos — **incluida su línea de
 origen** — frente a los marcadores `//EXPECT CODE` de cada archivo (en la propia línea, o
 `//EXPECT CODE@LINE`). Una línea incorrecta o un diagnóstico faltante / sobrante hace fallar la

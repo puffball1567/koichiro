@@ -163,7 +163,7 @@ summary is followed by koichiro's full JSON document, left out here):
    ```
 
 [`integrations/agent/`](integrations/agent/) has matching instructions for Claude Code
-(`SKILL.md`), Codex-style agents (`AGENTS.md`) and GitHub Copilot.
+(`koichiro/SKILL.md`), Codex-style agents (`AGENTS.md`) and GitHub Copilot.
 
 Setup is in [`mcp/README.md`](mcp/README.md#configure-in-an-mcp-client).
 
@@ -1033,6 +1033,11 @@ source against them:
 koichiro --format=json --safety=demo/safety/project.json
 ```
 
+A profile can forbid heap allocation, blocking, waiting and recursion, and what reaches outside
+the program: `network`, `process` (starting another program), `file_write` and `output`. The
+common functions of the C library are known; `fopen(path, "r")` writes nothing, `fopen(path, mode)`
+is not settled and does not pass.
+
 | property | document |
 |---|---|
 | forbidden effects in a call closure (allocation, blocking, waiting, recursion), per block or function | [effects](docs/configured_effects.md), [recursion](docs/configured_recursion.md), [effects per state](docs/configured_state_effects.md) |
@@ -1128,7 +1133,7 @@ operation, which is reported. See [docs/ir_interchange.md](docs/ir_interchange.m
 
 `tests/*.mc` drive the engine directly (17 cases), and `tests/ir/*.koir.json` do so through
 the IR interchange format (96 cases). `tests/c/*.c` and `tests/cpp/*.cpp` carry
-those scenarios plus the annotation-specific checks in real C and C++ (410 cases); the runner
+those scenarios plus the annotation-specific checks in real C and C++ (411 cases); the runner
 lowers each through libclang and asserts the produced diagnostics — **including their source
 line** — against the `//EXPECT CODE` markers in each file (on the line itself, or
 `//EXPECT CODE@LINE`). A wrong line or a missing/extra

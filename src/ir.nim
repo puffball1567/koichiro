@@ -939,6 +939,9 @@ type
                                  ## directly (its symbol), `p` a function-pointer parameter of the
                                  ## calling function passed on (its symbol), `n` a null pointer
                                  ## constant, `o` anything else
+    constants*: seq[tuple[pos: int, kind: char, value: string]] ## its constant arguments, where
+                                  ## they say what the callee does: 's' a string, 'i' an integer,
+                                  ## 'v' a global variable by name (`stdout`)
 
   EffectFunction* = object
     protocolOwner*: string       ## enclosing definition for a required compound block

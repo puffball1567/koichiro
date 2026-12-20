@@ -1,7 +1,7 @@
 ## Strict, versioned configuration for source-level effect requirements.
 ## The parser rejects duplicate keys BEFORE constructing JSON objects.
 import std/[json, strutils, tables, sets, os, unicode, algorithm]
-import checksums/sha1
+import checksums/sha1, effect_model
 
 type
   SafetyConfigError* = object of CatchableError
@@ -72,6 +72,7 @@ type
     maxCallDepth*: int
     symbol*, assumption*, package*, version*, origin*: string
     effects*: seq[string]
+    vocabulary*: int                ## 1: says nothing about the external effects; 2: complete
     preservesProtocols*: bool
     library*: bool                  ## from a package marked `"library": true`: a general
                                     ## package, whose entries a project need not all use
@@ -199,7 +200,7 @@ proc variants*(op: ProtocolOperation): seq[ProtocolOperation] =
 const heapPrimitives* = ["c:@F@malloc", "c:@F@calloc", "c:@F@realloc",
   "c:@F@aligned_alloc", "c:@F@posix_memalign", "c:@F@strdup", "c:@F@strndup"]
 
-const supportedEffects* = ["heap_allocate", "block", "wait", "recurse"]
+const supportedEffects* = @callEffects & @externalEffects
 
 proc fail*(message: string) {.noreturn.} =
   raise newException(SafetyConfigError, message)
@@ -725,9 +726,14 @@ proc loadSafetyConfig*(path: string): SafetyConfig =
         cfg.regions[spec.id] = spec
   for path in contractPaths:
     let doc = read(path, "contracts")
-    keys(doc, ["schemaVersion", "kind", "id", "version", "library", "functions", "artifacts", "compilation", "target", "marks", "regions"], path)
+    keys(doc, ["schemaVersion", "kind", "id", "version", "library", "effectVocabulary", "functions", "artifacts", "compilation", "target", "marks", "regions"], path)
     if doc.hasKey("library") and doc["library"].kind != JBool: fail(path & ": library must be boolean")
     let library = doc.hasKey("library") and doc["library"].getBool
+    var vocabulary = 1
+    if doc.hasKey("effectVocabulary"):
+      if doc["effectVocabulary"].kind != JInt or doc["effectVocabulary"].getInt notin 1 .. 2:
+        fail(path & ": effectVocabulary must be 1 or 2")
+      vocabulary = doc["effectVocabulary"].getInt
     markDefinitions(doc, path)
     regionDefinitions(doc, path)
     artifacts(doc, path)
@@ -748,7 +754,13 @@ proc loadSafetyConfig*(path: string): SafetyConfig =
         fail(path & ": preservesProtocols must be boolean")
       var contract = EffectContract(preservesProtocols: fn.hasKey("preservesProtocols") and fn["preservesProtocols"].getBool, symbol: symbol, effects: effectList(fn, "effects", path),
         assumption: word(fn, "assumption", path), package: word(doc, "id", path),
-        version: version, origin: path, library: library)
+        version: version, origin: path, library: library, vocabulary: vocabulary)
+      if vocabulary < 2:
+        for effect in contract.effects:
+          if effect in externalEffects:
+            fail(path & ": effect '" & effect & "' needs \"effectVocabulary\": 2, with which " &
+              "every entry of the document says whether it has the effects " &
+              externalEffects.join(", "))
       if fn.hasKey("maxCallDepth"): contract.maxCallDepth = depthLimit(fn["maxCallDepth"], path)
       contract.maxStackBytes = -1
       if fn.hasKey("barrier"): contract.barrier = strings(fn, "barrier", path)
@@ -977,6 +989,9 @@ proc loadSafetyConfig*(path: string): SafetyConfig =
         for state, effects in machine["forbidWhile"]:
           if state notin spec.states: fail(path & ": unknown forbidWhile state '" & state & "'")
           let parsed = effectList(%*{"forbid": effects}, "forbid", path)
+          for effect in parsed:
+            if effect in externalEffects:
+              fail(path & ": forbidWhile cannot name '" & effect & "'; forbid it in a profile")
           if state == spec.initial and parsed.len > 0:
             fail(path & ": initial-state prohibitions require an established resource; use a transition into the guarded state")
           spec.forbidWhile[state] = parsed

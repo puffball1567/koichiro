@@ -21,6 +21,10 @@ koichiro --format=json --safety=demo/safety/project.json
 | `recurse` | ソースの呼び出しグラフに循環がある、または外部契約が再帰を宣言する |
 | `block` | ブロッキングを行い得る |
 | `wait` | 待機を行い得る |
+| `network` | 通信を行い得る（`socket`、`connect`、`send`、`getaddrinfo` など） |
+| `process` | 別のプログラムを起動し得る（`system`、`popen`、`fork`、`exec` 系、`posix_spawn` など） |
+| `file_write` | ファイルを作成・変更・削除し得る（書き込みモードの `fopen` / `open`、`unlink`、`rename` など） |
+| `output` | 標準出力・標準エラー・システムログへ出力し得る（`printf`、`puts`、`syslog` など） |
 
 設定した禁止集合と、呼び出し閉包の可能な効果集合の交わりが空であることを検査する。
 分岐・ループ中の呼び出しも集合に含める。再帰は呼び出し経路上の循環を検出し、
@@ -39,6 +43,29 @@ koichiro --format=json --safety=demo/safety/project.json
 所有権・寿命・排他借用・MMIO・DMA・スタック・WCETや、コンパイラが機械語に挿入する処理を
 含む低レベル安全性全体の保証は、まだこのコマンドに統合されていない。
 既存の所有権・空間・ロック等の検査は従来の CLI で実行する。
+
+### 外部への効果（`network`、`process`、`file_write`、`output`）
+
+C ライブラリの主な関数については、koichiro がこの 4 つの効果の有無を知っている。呼び出しの引数で決まる
+ものは、定数の引数から判定する。
+
+```c
+fopen(path, "r");                 /* ファイルを変更しない */
+fopen(path, "w");                 /* file_write */
+fopen(path, mode);                /* mode が定数でない: UNSETTLED_EFFECT（未検証） */
+fprintf(stderr, "...");           /* output */
+write(fd, buf, n);                /* fd の先が分からない: UNSETTLED_EFFECT */
+```
+
+- 起動した別のプログラムが何をするかは分からない。`system` は `process` であり、残りの 3 つは未検証になる。
+- 禁止していない効果について決まらないことがあっても、結果には影響しない。
+- 知らない関数は「何もしない」とはみなさない。本体も契約もなければ `MISSING_EFFECT_CONTRACT`。
+- 契約で、既知の効果をなかったことにはできない。決まらない呼び出し（上の `write` など）は契約で確定できる。
+
+契約ファイルがこの 4 つについて述べるには `"effectVocabulary": 2` を書く。書いたファイルでは、各関数の
+`effects` が 4 つについても完全な一覧になる。書いていないファイルは 4 つについて何も述べていないものと扱い、
+禁止した profile からその関数に届けば `UNSTATED_EFFECT`（未検証）になる。状態遷移の `forbidWhile` には
+この 4 つは指定できない。
 
 ## Project ファイル
 

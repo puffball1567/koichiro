@@ -135,7 +135,7 @@ demo/quickstart.c:8: error: leak: 'app::buf' allocated here is never freed or mo
      - code the preprocessor excluded under these flags was not analysed
    ```
 
-[`integrations/agent/`](integrations/agent/) には、Claude Code（`SKILL.md`）、Codex 系のエージェント（`AGENTS.md`）、GitHub Copilot 向けに同じ内容の指示ファイルがあります。
+[`integrations/agent/`](integrations/agent/) には、Claude Code（`koichiro/SKILL.md`）、Codex 系のエージェント（`AGENTS.md`）、GitHub Copilot 向けに同じ内容の指示ファイルがあります。
 
 設定方法は [`mcp/README.md`](mcp/README.md#configure-in-an-mcp-client) にあります。
 
@@ -991,6 +991,11 @@ RED のままです。それこそ koichiro が問うべき問いであり、フ
 koichiro --format=json --safety=demo/safety/project.json
 ```
 
+プロファイルで禁止できるのは、ヒープ確保・ブロッキング・待機・再帰と、プログラムの外に届く操作
+（`network` 通信、`process` 別プログラムの起動、`file_write` ファイルの変更、`output` 出力）です。C ライブラリの
+主な関数は把握しています。`fopen(path, "r")` は何も書き込まず、`fopen(path, mode)` は確定できないので
+合格になりません。
+
 | 性質 | ドキュメント |
 |---|---|
 | 呼び出し閉包内の禁止された効果（割り当て、ブロッキング、待機、再帰）、ブロック単位または関数単位 | [効果](docs/configured_effects.md)、[再帰](docs/configured_recursion.md)、[状態ごとの効果](docs/configured_state_effects.md) |
@@ -1086,7 +1091,7 @@ koichiro build/parser.koir.json
 
 `tests/*.mc` はエンジンを直接駆動し（17 ケース）、`tests/ir/*.koir.json` は IR 交換形式を
 通して駆動します（96 ケース）。`tests/c/*.c` と `tests/cpp/*.cpp` は、
-それらのシナリオに加えて注釈固有のチェックを実際の C / C++ で書いたものです（410 ケース）。ランナーは
+それらのシナリオに加えて注釈固有のチェックを実際の C / C++ で書いたものです（411 ケース）。ランナーは
 各ファイルを libclang で lowering し、生成された診断を —— **その発生行も含めて** —— 各ファイルの
 `//EXPECT CODE` マーカー（その行自体に書くか、`//EXPECT CODE@LINE`）と突き合わせて検証します。
 行が違っても、診断の過不足があっても suite は失敗します。`tests/run_tests_project.nim` は

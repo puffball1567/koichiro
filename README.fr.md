@@ -135,7 +135,7 @@ La boucle sur [`demo/quickstart.c`](demo/quickstart.c), avec les réponses réel
      - code the preprocessor excluded under these flags was not analysed
    ```
 
-[`integrations/agent/`](integrations/agent/) contient les instructions correspondantes pour Claude Code (`SKILL.md`), les agents de type Codex (`AGENTS.md`) et GitHub Copilot.
+[`integrations/agent/`](integrations/agent/) contient les instructions correspondantes pour Claude Code (`koichiro/SKILL.md`), les agents de type Codex (`AGENTS.md`) et GitHub Copilot.
 
 La configuration est décrite dans [`mcp/README.md`](mcp/README.md#configure-in-an-mcp-client).
 
@@ -1051,6 +1051,11 @@ vérifie le source par rapport à eux :
 koichiro --format=json --safety=demo/safety/project.json
 ```
 
+Un profil peut interdire l'allocation sur le tas, le blocage, l'attente et la récursion, ainsi que ce qui
+sort du programme : `network`, `process` (lancer un autre programme), `file_write` et `output`. Les
+fonctions courantes de la bibliothèque C sont connues ; `fopen(path, "r")` n'écrit rien,
+`fopen(path, mode)` n'est pas tranché et ne passe pas.
+
 | propriété | document |
 |---|---|
 | effets interdits dans une fermeture d'appels (allocation, blocage, attente, récursion), par bloc ou par fonction | [effets](docs/configured_effects.md), [récursion](docs/configured_recursion.md), [effets par état](docs/configured_state_effects.md) |
@@ -1153,7 +1158,7 @@ comme une opération `unsupported`, qui est signalée. Voir
 
 `tests/*.mc` pilotent directement le moteur (17 cas), et `tests/ir/*.koir.json` le font via le
 format d'échange d'IR (96 cas). `tests/c/*.c` et `tests/cpp/*.cpp` portent
-ces scénarios plus les contrôles spécifiques aux annotations en C et C++ réels (410 cas) ; le
+ces scénarios plus les contrôles spécifiques aux annotations en C et C++ réels (411 cas) ; le
 lanceur abaisse chacun via libclang et vérifie les diagnostics produits — **y compris leur ligne
 source** — par rapport aux marqueurs `//EXPECT CODE` de chaque fichier (sur la ligne elle-même,
 ou `//EXPECT CODE@LINE`). Une mauvaise ligne ou un diagnostic manquant / superflu fait échouer la

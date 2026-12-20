@@ -1,6 +1,6 @@
 ## Full call inventory, deliberately independent of ownership-relevant call edges.
 import std/[os, sets, algorithm, strutils]
-import checksums/sha1
+import checksums/sha1, effect_model
 import ir, clang, cfront_core, protocol_facts
 
 proc symbol(c: CXCursor): string =
@@ -204,6 +204,35 @@ proc localFieldValues(tu: CXTranslationUnit, body: CXCursor, local: string, fiel
   visit(body)
   (known, values)
 
+proc constantArgument(arg: CXCursor): tuple[kind: char, value: string] =
+  ## A literal string, an integer constant expression, or a global variable named as it is; '-'
+  ## for anything else.
+  let v = stripped(arg)
+  case clang_getCursorKind(v)
+  of ckStringLiteral:
+    let text = spelling(v)
+    if text.len >= 2 and text[0] == '"' and text[^1] == '"' and '\\' notin text:
+      return ('s', text[1 .. ^2])
+  of ckDeclRefExpr:
+    let decl = clang_getCursorReferenced(v)
+    if clang_getCursorKind(decl) == ckVarDecl and clang_getCursorLinkage(decl) == 4:  # external
+      return ('v', spelling(decl))
+  else: discard
+  # names of variables do not count: only what is constant by itself
+  var variable = false
+  proc look(c: CXCursor) =
+    if clang_getCursorKind(c) == ckDeclRefExpr and
+       clang_getCursorKind(clang_getCursorReferenced(c)) != ckEnumConstantDecl: variable = true
+    for part in collectChildren(c): look(part)
+  look(v)
+  if variable or clang_getCanonicalType(clang_getCursorType(v)).kind notin 3.cint .. 20.cint:
+    return ('-', "")
+  let evaluated = clang_Cursor_Evaluate(v)
+  if evaluated.isNil: return ('-', "")
+  defer: clang_EvalResult_dispose(evaluated)
+  if clang_EvalResult_getKind(evaluated) != CXEval_Int: return ('-', "")
+  ('i', $clang_EvalResult_getAsLongLong(evaluated))
+
 proc collectEffectFacts*(tu: CXTranslationUnit, cpp: bool,
                          args: seq[string], transformed: bool,
                          markers: seq[tuple[file, profile: string, line, after: int]],
@@ -276,6 +305,9 @@ proc collectEffectFacts*(tu: CXTranslationUnit, cpp: bool,
         if isFunctionPointer(clang_getCursorType(arg)):
           let a = functionArgument(tu, arg)
           call.fnArgs.add (ai, a.kind, a.symbol)
+        elif direct and dependsOnArguments(call.symbol):
+          let value = constantArgument(arg)
+          if value.kind != '-': call.constants.add (ai, value.kind, value.value)
       fn.calls.add call
     # a function-pointer parameter given a new value in the body, or exposed by `&param`
     if kind in [ckBinaryOperator, ckUnaryOperator]:

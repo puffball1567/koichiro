@@ -1,7 +1,7 @@
 ## Required source-effect checks. Every call is traversed, including scalar-only
 ## helpers. External contracts remain explicit assumptions, never proof badges.
 import std/[json, os, sets, tables, algorithm, strutils, sequtils]
-import version
+import version, effect_model
 import checksums/sha1
 import ir, ir_json, frontend_c, safety_config, clang, protocol_check
 
@@ -131,8 +131,29 @@ proc checkSafety*(cfg: SafetyConfig): tuple[report: JsonNode, exitCode: int] =
     for p in fn.params:
       if p.fn and p.symbol == symbol: return true
 
-  proc summarize(root: string, context = "", checkContext = true): Summary =
+  proc summarize(root: string, wanted: seq[string], context = "", checkContext = true): Summary =
+    ## The effects of everything `root` reaches. `wanted`: the effects the result is asked about.
+    ## What stays open about another one does not make the result unverified.
     var summary: Summary
+    let wantsCalls = wanted.len == 0 or wanted.anyIt(it in callEffects)
+    proc external(symbol: string, constants: seq[ArgConstant], site: Site, chain: seq[string]) =
+      ## Network, processes, files and output, at a function without a body here.
+      let model = modelOf(symbol, constants)
+      let stated = symbol in cfg.contracts and cfg.contracts[symbol].vocabulary >= 2
+      for effect in model.does:
+        summary.effects.incl effect
+        summary.witnesses[effect] = (site, chain)
+      for effect in externalEffects:
+        if effect notin wanted or stated or effect in model.does: continue
+        if effect in model.may:
+          summary.unverified = true
+          summary.findings.add finding("UNSETTLED_EFFECT", "unverified", "the call of " & symbol &
+            " may have the effect '" & effect & "': " & model.open, site, chain)
+        elif not model.known and symbol in cfg.contracts:
+          summary.unverified = true
+          summary.findings.add finding("UNSTATED_EFFECT", "unverified", "the contract for " &
+            symbol & " does not say whether it has the effect '" & effect & "': its document " &
+            "was written without \"effectVocabulary\": 2", site, chain)
     var visited, active = initHashSet[string]()
     # FUNCTION-POINTER PARAMETERS. A call through a parameter reaches whatever was passed for
     # that parameter on the path being walked. `Bound` is that, per parameter: the functions
@@ -141,7 +162,8 @@ proc checkSafety*(cfg: SafetyConfig): tuple[report: JsonNode, exitCode: int] =
     # parameter that was handed something other than a function, or one of a function reached
     # through a pointer. An origin is resolved only by an effect contract on that symbol.
     type Bound = Table[string, tuple[targets, origins: HashSet[string]]]
-    proc walk(symbol: string, site: Site, chain: seq[string], bound: Bound) =
+    proc walk(symbol: string, site: Site, chain: seq[string], bound: Bound,
+              constants: seq[ArgConstant] = @[]) =
       if symbol in active:
         summary.effects.incl "recurse"
         summary.witnesses["recurse"] = (site, chain)
@@ -156,6 +178,9 @@ proc checkSafety*(cfg: SafetyConfig): tuple[report: JsonNode, exitCode: int] =
             for o in bound[p.symbol].origins: parts.add "o" & o
             parts.sort()
             seen.add "\x1f" & p.symbol & "=" & parts.join(",")
+      # a library function whose constant arguments say what it does is asked again for others
+      if symbol notin functions:
+        for c in constants: seen.add "\x1f" & $c.pos & c.kind & c.value
       if seen in visited: return
       visited.incl seen
       active.incl symbol
@@ -256,8 +281,9 @@ proc checkSafety*(cfg: SafetyConfig): tuple[report: JsonNode, exitCode: int] =
                   else: item.origins.incl a.symbol
                 else: item.origins.incl p
                 passed[p] = item
-            walk(call.symbol, (call.file, call.line), next, passed)
+            walk(call.symbol, (call.file, call.line), next, passed, call.constants)
       elif symbol in heapPrimitives:
+        external(symbol, constants, site, chain)
         summary.effects.incl "heap_allocate"
         summary.witnesses["heap_allocate"] = (site, chain)
         # Primitive effects are part of the versioned C effect model. A supplied
@@ -270,18 +296,22 @@ proc checkSafety*(cfg: SafetyConfig): tuple[report: JsonNode, exitCode: int] =
           for effect in contract.effects:
             summary.effects.incl effect
             summary.witnesses[effect] = (site, chain)
-        else:
+        elif wantsCalls:
           summary.unverified = true
           summary.findings.add finding("INCOMPLETE_EFFECT_CONTRACT", "unverified",
             "allocation is known, but blocking/wait effects need an external contract for " & symbol,
             site, chain)
       elif symbol in cfg.contracts:
+        external(symbol, constants, site, chain)
         let contract = cfg.contracts[symbol]
         summary.assumptions.incl contract.assumption
         for effect in contract.effects:
           summary.effects.incl effect
           summary.witnesses[effect] = (site, chain)
+      elif modelOf(symbol, constants).known and not wantsCalls:
+        external(symbol, constants, site, chain)
       else:
+        external(symbol, constants, site, chain)
         summary.unverified = true
         summary.findings.add finding("MISSING_EFFECT_CONTRACT", "unverified",
           "no analyzed body or external effect contract for " & symbol, site, chain)
@@ -437,9 +467,10 @@ proc checkSafety*(cfg: SafetyConfig): tuple[report: JsonNode, exitCode: int] =
         contractFindings[symbol] = @[finding("CONTRACT_EFFECT_MISMATCH", "violation",
           "known allocation primitive cannot be declared nonallocating", (contract.origin, 0), @[symbol])]
     elif symbol in functions:
-      let summary = summarize(symbol, checkContext = false)
+      let says = @callEffects & (if contract.vocabulary >= 2: @externalEffects else: @[])
+      let summary = summarize(symbol, says, checkContext = false)
       for effect in ordered(summary.effects):
-        if effect notin contract.effects:
+        if effect notin contract.effects and effect in says:
           contractFindings.mgetOrPut(symbol, @[]).add finding("CONTRACT_EFFECT_MISMATCH", "violation",
             "implementation may perform undeclared effect '" & effect & "'",
             (functions[symbol].file, functions[symbol].first), @[symbol])
@@ -460,7 +491,8 @@ proc checkSafety*(cfg: SafetyConfig): tuple[report: JsonNode, exitCode: int] =
           var effects: HashSet[string]
           var unverified = false
           if store.symbol in functions:
-            let summary = summarize(store.symbol, checkContext = false)
+            let says = @callEffects & (if contract.vocabulary >= 2: @externalEffects else: @[])
+            let summary = summarize(store.symbol, says, checkContext = false)
             effects = summary.effects
             unverified = summary.unverified
           elif store.symbol in cfg.contracts:
@@ -483,7 +515,7 @@ proc checkSafety*(cfg: SafetyConfig): tuple[report: JsonNode, exitCode: int] =
   for symbol, contract in cfg.contracts:
     if symbol notin functions or not contract.contextsDeclared: continue
     for context in contract.contexts:
-      let summary = summarize(symbol, context)
+      let summary = summarize(symbol, cfg.contexts[context], context)
       for item in summary.findings:
         var detail = item.copy()
         detail["executionContext"] = %context
@@ -540,7 +572,9 @@ proc checkSafety*(cfg: SafetyConfig): tuple[report: JsonNode, exitCode: int] =
       fail(check.file & ": check must identify exactly one definition of '" & check.function & "'; got " & $matches.len)
     let root = matches[0]
     let context = cfg.profileContexts.getOrDefault(check.profile)
-    var summary = summarize(root, context)
+    var asked = cfg.profiles[check.profile]
+    if context.len > 0: asked.add cfg.contexts[context]
+    var summary = summarize(root, asked, context)
     var forbidden = cfg.profiles[check.profile]
     if context.len > 0:
       for effect in cfg.contexts[context]:
@@ -560,7 +594,7 @@ proc checkSafety*(cfg: SafetyConfig): tuple[report: JsonNode, exitCode: int] =
       if fn.protocolOwner.len > 0:
         # The state before/after the block depends on the whole owner. Include
         # every external premise and uncertainty without widening block effects.
-        let dependencies = summarize(owner, context)
+        let dependencies = summarize(owner, asked, context)
         for assumption in dependencies.assumptions: summary.assumptions.incl assumption
         summary.findings.add dependencies.findings
         summary.unverified = summary.unverified or dependencies.unverified
@@ -760,6 +794,11 @@ proc checkSafety*(cfg: SafetyConfig): tuple[report: JsonNode, exitCode: int] =
     protocols.add %*{"id": id, "package": spec.package, "versionDeclared": spec.version,
       "source": spec.origin, "initial": spec.initial, "terminal": spec.terminal, "forbidWhile": spec.forbidWhile}
   var capabilities = @[effectCapability, "source-recursion.c.v1", "source-call-depth.c.v1"]
+  block:
+    var external = false
+    for effects in cfg.profiles.values: external = external or effects.anyIt(it in externalEffects)
+    for effects in cfg.contexts.values: external = external or effects.anyIt(it in externalEffects)
+    if external: capabilities.add "source-external-effects.c.v1"
   if cfg.targetBindings.len > 0: capabilities.add "source-contract-target.v1"
   if cfg.compilationBindings.len > 0: capabilities.add "source-contract-compilation.v1"
   if cfg.artifacts.len > 0: capabilities.add "source-contract-artifacts.v1"

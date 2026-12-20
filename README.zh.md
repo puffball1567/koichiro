@@ -134,7 +134,7 @@ demo/quickstart.c:8: error: leak: 'app::buf' allocated here is never freed or mo
      - code the preprocessor excluded under these flags was not analysed
    ```
 
-[`integrations/agent/`](integrations/agent/) 为 Claude Code（`SKILL.md`）、Codex 类 agent（`AGENTS.md`）和 GitHub Copilot 提供了相应的说明。
+[`integrations/agent/`](integrations/agent/) 为 Claude Code（`koichiro/SKILL.md`）、Codex 类 agent（`AGENTS.md`）和 GitHub Copilot 提供了相应的说明。
 
 配置方法见 [`mcp/README.md`](mcp/README.md#configure-in-an-mcp-client)。
 
@@ -920,6 +920,10 @@ demo/list.c: ok — no findings from the checks that ran
 koichiro --format=json --safety=demo/safety/project.json
 ```
 
+配置可以禁止堆分配、阻塞、等待和递归，以及触及程序之外的操作：`network`（网络）、`process`（启动其他程序）、
+`file_write`（修改文件）和 `output`（输出）。koichiro 了解 C 库的常用函数；`fopen(path, "r")` 不写入任何内容，
+`fopen(path, mode)` 无法确定，因此不予通过。
+
 | 性质 | 文档 |
 |---|---|
 | 调用闭包中被禁止的效应（分配、阻塞、等待、递归），按代码块或函数 | [效应](docs/configured_effects.md)、[递归](docs/configured_recursion.md)、[按状态的效应](docs/configured_state_effects.md) |
@@ -1008,7 +1012,7 @@ koichiro build/parser.koir.json
 
 `tests/*.mc` 直接驱动引擎（17 个用例），`tests/ir/*.koir.json` 通过 IR 交换格式驱动引擎
 （96 个用例）。`tests/c/*.c` 与 `tests/cpp/*.cpp` 以真实
-C 和 C++ 承载这些场景外加注解专属的检查（410 个用例）；运行器通过 libclang 下降每个
+C 和 C++ 承载这些场景外加注解专属的检查（411 个用例）；运行器通过 libclang 下降每个
 文件，并将产生的诊断 —— **连同其源代码行号** —— 与各文件中的 `//EXPECT CODE` 标记进行
 核对（标记位于该行本身，或写作 `//EXPECT CODE@LINE`）。行号错误，或诊断缺失 / 多余，都会
 使测试集失败。`tests/run_tests_project.nim` 检查项目范围的覆盖率结果，`tests/run_tests_*.py`
