@@ -1,0 +1,36 @@
+{
+ "schemaVersion": 0,
+ "checks": {
+  "locks": true
+ },
+ "functions": [
+  {
+   "name": "f",
+   "line": 1,
+   "body": [
+    {
+     "op": "lock",
+     "line": 2,
+     "lock": "m"
+    },
+    {
+     "op": "guardedAccess",
+     "line": 3,
+     "field": "n",
+     "lock": "m"
+    },
+    {
+     "op": "unlock",
+     "line": 4,
+     "lock": "m"
+    },
+    {
+     "op": "guardedAccess",
+     "line": 5,
+     "field": "n",
+     "lock": "m"
+    }
+   ]
+  }
+ ]
+}

@@ -678,8 +678,8 @@ proc checkProtocols*(cfg: SafetyConfig, functions: Table[string, EffectFunction]
     var parameterOrigins: seq[string]
     for i in 0 ..< fn.protocol["parameters"].len:
       let parameter = fn.protocol["parameters"][i].getStr
-      let parameterKind = fn.protocol["parameterKinds"][i].getInt
-      if parameterKind in 3..20 or parameterKind == 106:
+      let parameterKind = fn.protocol["parameterKinds"][i].getStr
+      if parameterKind in ["int", "scalar"]:
         let origin = frame & "|parameter|" & parameter
         parameterOrigins.add origin
         path.env["&" & parameter] = origin
@@ -689,7 +689,7 @@ proc checkProtocols*(cfg: SafetyConfig, functions: Table[string, EffectFunction]
         path.values.del origin
         # Storage facts survive integer conversions, but numeric facts need
         # conversion-aware transfer (narrowing can turn nonzero into zero).
-        if parameterKind == 17 and i < values.len and values[i] in ["zero", "nonzero"]:
+        if parameterKind == "int" and i < values.len and values[i] in ["zero", "nonzero"]:
           path.values[origin] = values[i]
       else:
         path.env[parameter] = if i < args.len: args[i] else: ""

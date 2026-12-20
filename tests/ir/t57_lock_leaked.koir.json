@@ -1,0 +1,34 @@
+{
+ "schemaVersion": 0,
+ "checks": {
+  "locks": true
+ },
+ "functions": [
+  {
+   "name": "f",
+   "line": 1,
+   "body": [
+    {
+     "op": "lock",
+     "line": 2,
+     "lock": "m"
+    },
+    {
+     "op": "if",
+     "line": 3,
+     "then": [
+      {
+       "op": "return",
+       "line": 3
+      }
+     ]
+    },
+    {
+     "op": "unlock",
+     "line": 4,
+     "lock": "m"
+    }
+   ]
+  }
+ ]
+}

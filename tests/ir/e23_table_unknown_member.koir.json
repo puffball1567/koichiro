@@ -1,0 +1,17 @@
+{
+ "schemaVersion": 0,
+ "functions": [
+  {
+   "name": "f",
+   "line": 1,
+   "body": [
+    {
+     "op": "index",
+     "line": 2,
+     "value": "i",
+     "limit": 3
+    }
+   ]
+  }
+ ]
+}

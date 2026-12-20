@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 0,
+  "resources": [
+    {
+      "name": "demo::heap",
+      "free": [
+        "dealloc"
+      ]
+    }
+  ],
+  "functions": [
+    {
+      "name": "f",
+      "line": 1,
+      "body": [
+        {
+          "op": "alloc",
+          "line": 2,
+          "var": "p",
+          "resource": "demo::heap"
+        },
+        {
+          "op": "alloc",
+          "line": 2,
+          "var": "q",
+          "resource": "demo::heap"
+        },
+        {
+          "op": "store",
+          "line": 3,
+          "var": "p",
+          "declared": true
+        },
+        {
+          "op": "store",
+          "line": 3,
+          "var": "q"
+        }
+      ]
+    }
+  ]
+}

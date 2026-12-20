@@ -6,7 +6,7 @@
 
 **为与 AI agent 一起编写 C/C++ 而设计。** 通过它的 [MCP 服务器](#与-ai-编程-agent-一起使用-mcp)，agent 检查自己刚写的 C/C++，询问某个结果为何出现、修复应是什么样子，并反复进行，直到检查不再报告任何问题。内存安全由此成为 agent 编写循环的一部分，而不是事后的审查；agent 写下的注解留在代码中，作为 koichiro 持续检查的规则。
 
-> 状态：**v0.4.4**，早期开发阶段。接口、注解词汇以及 JSON 输出仍可能变化。
+> 状态：**v0.5.0**，早期开发阶段。接口、注解词汇以及 JSON 输出仍可能变化。
 >
 > 0.3.4 及之前的版本名为 **kenbi**。
 
@@ -33,16 +33,30 @@ char *dup_name(const char *s) {
 ```console
 $ ./koichiro demo/quickstart.c
 demo/quickstart.c:8: error: leak: 'app::buf' allocated here is never freed or moved [LEAK]
-  checked: ownership; not checked: bounds, locks, initialisation, tagged unions
+  checked: ownership; not checked: bounds, locks, initialisation, tagged unions, references
+── checks over all functions ───────────────────
+  functions analysed        : 1
+                    checked  nothing to check  not checked
+  ownership               1                 0            0
+  bounds                  0                 1            0
+  locks                   0                 1            0
+  initialisation          0                 1            0
+  tagged unions           0                 1            0
+  references              0                 1            0
+  nothing left unchecked    : 1 of 1  (100%)  ← every check ran or had nothing to look at
 ── koichiro coverage ───────────────────────────
   memory-relevant functions : 1
   GREEN (contracted)        : 0  (0%)  ← boundaries declared, modular-trust
   verified (no trust residue): 0  (0%)  ← whole closure covered
   adopted (@koichiro)       : 1  (100%)
   RED (needs fixing)        : 1  (separate from coverage — fix these)
+  flows needing work        : 1 of 1
+      dup_name  ← blocked by: its own findings
 ```
 
 `@koichiro` 让该文件接受所有权检查，`@mem` 声明一种资源及其分配与释放方式。把提前返回改为 `{ free(p); return NULL; }`，文件就会报告 `ok — no findings from the checks that ran`，退出码为 0。`checked:` 行出现在每个结果中：没有结果只针对它所列出的检查。
+
+表格针对每项检查统计每个函数：检查在该函数上运行了、该函数没有检查所关注的内容，或者有这样的内容而检查没有运行。`nothing left unchecked` 是对每项检查都属于前两类的函数所占的比例。它说明检查覆盖到了哪里，不决定结果；运行过检查的函数仍可能有结果被报告。
 
 ## 有何不同
 
@@ -77,6 +91,7 @@ demo/quickstart.c:8: error: leak: 'app::buf' allocated here is never freed or mo
    Scope — the result covers only this:
      - ownership, lifetime and null (`@koichiro`, or a file with no marker): checked in every function
      - NOT checked anywhere: bounds (`@spatial`); locks (`@threadsafe`); initialisation (`@initcheck`); tagged unions (`@typecheck`); references into managed storage (`@refcheck`)
+     - all 1 function(s): every check either ran or had nothing to look at
      - verified (nothing taken on trust): 0 of 1 adopted memory-relevant functions
      - code the preprocessor excluded under these flags was not analysed
    ```
@@ -114,6 +129,7 @@ demo/quickstart.c:8: error: leak: 'app::buf' allocated here is never freed or mo
    Scope — the result covers only this:
      - ownership, lifetime and null (`@koichiro`, or a file with no marker): checked in every function
      - NOT checked anywhere: bounds (`@spatial`); locks (`@threadsafe`); initialisation (`@initcheck`); tagged unions (`@typecheck`); references into managed storage (`@refcheck`)
+     - all 1 function(s): every check either ran or had nothing to look at
      - verified (nothing taken on trust): 1 of 1 adopted memory-relevant functions
      - code the preprocessor excluded under these flags was not analysed
    ```
@@ -267,6 +283,10 @@ koichiro --version
 - `*.mc` → 迷你格式。
 - 对 C/C++，解析标志来自 `compile_commands.json`：用 `--compile-commands=PATH`
   传入，或从源文件向上逐级目录自动查找。`--` 之后的所有内容都会追加到 clang 命令行。
+- 生成 `compile_commands.json` 时可能会运行项目自身的代码：CMake 的配置步骤会执行其
+  `CMakeLists.txt`，记录构建过程的工具会运行该构建。对于不受信任的代码，请在隔离环境中生成它，
+  或直接传入源文件，并在 `--` 之后给出所需的标志。直接传入的文件仍会使用在其上级目录中找到的
+  数据库；加上 `--compile-commands=/dev/null` 则不使用任何数据库。参见 [SECURITY.md](SECURITY.md)。
 - `--project[=compile_commands.json]` 分析数据库列出的每一个翻译单元。每个文件的结果
   仍只属于它自己（注解以文件为作用域，分析也是如此）—— 它所增加的是**闭包**：对一个定义在
   另一个被分析单元中的函数的契约化调用，会解析为该单元的判定结果，因此一个其整个依赖闭包
@@ -434,6 +454,8 @@ sink(p);  // @move demo::buf   — obligation transferred out; p is now moved-fr
 - **copy**：赋值上的 `// @copy <resource>` 标记一次*深*拷贝 —— 一个新的、独立的、
   拥有自身义务的被持有对象，而非单纯的别名。
 - **move**：带 `// @move` 的那一行上的调用会把义务转移出去。
+  在赋值或初始化上（`y = x;  // @move`），目标接管该对象，名字 `x` 被放弃：之后再使用它即为
+  `USE_AFTER_MOVE`。
 - **unsafe**：行上的 `// @unsafe` 将其隔离 —— 该处的结果被抑制（由你承担责任）。
   一个未覆盖任何内容的 `@unsafe` 会被报告为 `STALE_UNSAFE`，就像一个未使用的
   lint-disable。
@@ -586,7 +608,9 @@ void buf_release(Buf *b);       /* 归还一份；归零时释放 */
 ### C++
 
 `// @raii`（或 `// @raii(Name)`）标记一个其析构函数会释放其所拥有之物的类，koichiro 会检查
-析构函数确实这样做。在没有自己的拷贝操作的情况下拷贝这样的类，即为 `MISSING_COPY_CONTROL`；
+析构函数确实这样做：在构造函数体、其成员初始化列表或默认成员初始化器中分配的成员，若类自己的析构函数
+不释放它，即为 `LEAK`（不写析构函数或写成 `= default`，得到的是编译器生成的、什么也不释放的析构函数）。
+若类有在另一个文件中定义的构造函数，其析构函数即为 `RAII_CONSTRUCTOR_ELSEWHERE`：需要释放什么并不可见。在没有自己的拷贝操作的情况下拷贝这样的类，即为 `MISSING_COPY_CONTROL`；
 在读取其源对象之前就进行释放的 `operator=` 即为 `SELF_ASSIGN_UNSAFE`。通过没有虚析构函数的基类
 `delete` 派生类对象，即为 `DELETE_NONVIRTUAL_BASE`。`std::unique_ptr` /
 `std::shared_ptr`、`std::move`、`.get()` / `.release()` / `.reset()`、lambda，以及异常路径
@@ -640,7 +664,25 @@ case 是跳转的落点）。它可以位于函数的任意深度。每个可能
 - `// @guarded_by(<field>: <lock>)`（用于函数）或 `// @guarded_by(<lock>)`（用于结构体
   成员）：在无法证明持有该锁的情况下进行访问即为 `UNGUARDED_ACCESS`；获取受保护字段的地址
   即为 `GUARDED_ESCAPE`。
-- 锁平衡：`LOCK_LEAKED` / `DOUBLE_LOCK` / `UNLOCK_WITHOUT_LOCK`。
+- 若结构体同时持有锁，而其某个字段没有任何声明，则为 `UNDECLARED_SHARED_FIELD`。请声明
+  `@guarded_by`；若该字段在对象共享之前写入、之后只读，则声明 `// @set_once`（之后的写入为
+  `SET_ONCE_WRITTEN`）。锁、条件变量、原子类型和 `const` 字段无需声明。
+- 函数上的 `// @unshared(<参数>)`：调用期间其他线程无法访问该对象（正在初始化或销毁），因此其字段在
+  此处不需要锁。每个调用方都会被检查：传入可能已共享的对象为 `NOT_UNSHARED`。不凭信任：调用方自己创建的
+  对象在存储到别处或交给线程之前归它所有，拿到它的线程全部 join 之后又归它所有（`pthread_create` /
+  `pthread_join`，线程数组同样适用）。
+- 在拿到其地址的线程可能仍在运行时使用局部变量，或通过 `return` 离开，为 `LENT_TO_THREAD`。
+- 不持有锁的结构体，以及所有线程都能访问的变量，若没有声明则为 `UNDECLARED_SHARED_DATA`（每个类型和
+  函数一次）。把在锁下使用它的代码放在 `// @lock_start(<名称>: <锁>)` 与 `// @lock_end(<名称>)` 之间：
+  其中使用的数据即被声明为受该锁保护，在文件的其他位置同样检查。一起分析的文件会相互比对：同一数据用了
+  不同名称，或同一名称对应不同的锁，为 `LOCK_SECTION_MISMATCH`。省略名称时写
+  `// @lock_start(<锁>)` … `// @lock_end(<锁>)`。
+- 在这样的结构体或变量上声明 `// @confined`：同一时刻只有一个线程使用它。若对象在线程持有期间或存储到
+  他处之后被使用，或调用关系表明有多个线程会访问该变量，则为 `CONFINED_SHARED`。无法添加注解的结构体用
+  `// @confined(<名称>)` 指定。
+- 普通指针（`int *p`）受到与其来源相同的保护：取自 `@guarded_by` 字段时需要同一把锁，取自 `@set_once`
+  字段时只能读取。`@guarded_by` 中的锁也可以是全局变量或 `@lock_class`。
+- 锁平衡：`LOCK_LEAKED` / `DOUBLE_LOCK` / `UNLOCK_WITHOUT_LOCK` / `LOCK_NOT_FOLLOWED`。
 - `// @acquires(<lock>)` / `// @releases(<lock>)`：在函数体中验证（`LOCK_NOT_ACQUIRED`），
   并在调用点被使用；被调用者上的 `// @requires_lock(<lock>)`：`REQUIRED_LOCK_NOT_HELD`。
 - `// @lock_order(<a> < <b>)`：`LOCK_ORDER_VIOLATION`（AB-BA 死锁 —— 这是 Rust 不提供的
@@ -696,12 +738,13 @@ use <var> | free <var> | move <var> | if / else / endif
 `FREE_NONHEAP`（对指向栈或其他非堆存储的指针执行 `free`）、`BORROW_MOVED` /
 `UNCONTRACTED_MOVE`（从借用中移出，或移入一个未声明接收的被调用者）、
 `REALLOC_UNVERIFIED` / `REALLOC_SELF_REASSIGN`（一个在使用前结果未被确定的 `realloc`，或其
-唯一句柄被覆盖的 `realloc`）、`MISSING_COPY_CONTROL` / `SELF_ASSIGN_UNSAFE` / `DELETE_NONVIRTUAL_BASE`（C++）、
+唯一句柄被覆盖的 `realloc`）、`MISSING_COPY_CONTROL` / `SELF_ASSIGN_UNSAFE` / `DELETE_NONVIRTUAL_BASE` / `RAII_CONSTRUCTOR_ELSEWHERE`（C++）、
 `UNSUPPORTED_CONSTRUCT`（位于 koichiro 不建模的构造中的分配或释放：拒绝，而不是丢弃），
 外加 `UNKNOWN_RESOURCE` / `STALE_UNSAFE` 卫生检查。在选择加入的轴下：`UNVALIDATED_INDEX`、
 `UNVALIDATED_SIZE`、`INAPPROPRIATE_BOUND`、`INDEX_MAYBE_NEGATIVE`、
 `UNGUARDED_INVARIANT_WRITE`、`INVARIANT_NOT_MAINTAINED`（`@spatial`）、`USE_OF_UNINITIALIZED`
 （`@initcheck`）、`REF_INVALIDATED`、`REF_UNPROVEN`、`REF_RETURN_UNDECLARED`、`REF_NOT_PRESERVED`（`@refcheck`）、`TYPE_CONFUSION`（`@typecheck`），以及 `UNGUARDED_ACCESS`、`GUARDED_ESCAPE`、
+`UNDECLARED_SHARED_FIELD`、`SET_ONCE_WRITTEN`、`UNDECLARED_SHARED_DATA`、`CONFINED_SHARED`、`NOT_UNSHARED`、`LENT_TO_THREAD`、`LOCK_SECTION_MISMATCH`、`LOCK_NOT_FOLLOWED`、
 `LOCK_LEAKED`、`DOUBLE_LOCK`、`UNLOCK_WITHOUT_LOCK`、`LOCK_NOT_ACQUIRED`、
 `REQUIRED_LOCK_NOT_HELD`、`LOCK_ORDER_VIOLATION`、`SAME_CLASS_NO_ORDER`、
 `UNDECLARED_INDIRECT_CALL`、`UNDECLARED_FN_TARGET`（`@threadsafe`）。循环
@@ -956,16 +999,16 @@ koichiro 像分析 C 文件一样分析它：
 koichiro build/parser.koir.json
 ```
 
-该格式是实验性的（`schemaVersion` 0），覆盖所有权：分配、释放、使用、复制、移动、返回、
-分支和循环。它还携带每个函数所做的调用，因此被描述的单元可以列入 `--safety` 项目的
+该格式是实验性的（`schemaVersion` 0），承载引擎每项检查所读取的内容：所有权与控制流，以及边界、锁、
+初始化、带标签联合体和引用检查所需的事实（描述中会注明它包含哪些检查的事实）。它还携带每个函数所做的调用，因此被描述的单元可以列入 `--safety` 项目的
 `sources`，与它所调用的 C 代码一起检查。koichiro 会拒绝它不能完全理解的描述；前端把无法翻译的结构写成 `unsupported`
 操作，该操作会被报告。详见 [docs/ir_interchange.md](docs/ir_interchange.md)（英文）。
 
 ## 测试
 
 `tests/*.mc` 直接驱动引擎（17 个用例），`tests/ir/*.koir.json` 通过 IR 交换格式驱动引擎
-（32 个用例）。`tests/c/*.c` 与 `tests/cpp/*.cpp` 以真实
-C 和 C++ 承载这些场景外加注解专属的检查（392 个用例）；运行器通过 libclang 下降每个
+（96 个用例）。`tests/c/*.c` 与 `tests/cpp/*.cpp` 以真实
+C 和 C++ 承载这些场景外加注解专属的检查（410 个用例）；运行器通过 libclang 下降每个
 文件，并将产生的诊断 —— **连同其源代码行号** —— 与各文件中的 `//EXPECT CODE` 标记进行
 核对（标记位于该行本身，或写作 `//EXPECT CODE@LINE`）。行号错误，或诊断缺失 / 多余，都会
 使测试集失败。`tests/run_tests_project.nim` 检查项目范围的覆盖率结果，`tests/run_tests_*.py`

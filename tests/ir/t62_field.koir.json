@@ -1,0 +1,63 @@
+{
+ "schemaVersion": 0,
+ "resources": [
+  {
+   "name": "t::r",
+   "free": [
+    "drop"
+   ]
+  }
+ ],
+ "functions": [
+  {
+   "name": "f",
+   "line": 1,
+   "body": [
+    {
+     "op": "fieldAlloc",
+     "line": 2,
+     "field": {
+      "name": "s.p",
+      "id": "s::p"
+     },
+     "resource": "t::r",
+     "owner": "s",
+     "ownerIsLocal": true
+    }
+   ]
+  },
+  {
+   "name": "g",
+   "line": 1,
+   "body": [
+    {
+     "op": "fieldAlloc",
+     "line": 4,
+     "field": {
+      "name": "s.p",
+      "id": "s::p"
+     },
+     "resource": "t::r",
+     "owner": "s",
+     "ownerIsLocal": true
+    },
+    {
+     "op": "free",
+     "line": 5,
+     "var": {
+      "name": "s.p",
+      "id": "s::p"
+     }
+    },
+    {
+     "op": "use",
+     "line": 6,
+     "var": {
+      "name": "s.p",
+      "id": "s::p"
+     }
+    }
+   ]
+  }
+ ]
+}

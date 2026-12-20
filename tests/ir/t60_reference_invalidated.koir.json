@@ -1,0 +1,45 @@
+{
+ "schemaVersion": 0,
+ "checks": {
+  "references": true
+ },
+ "functions": [
+  {
+   "name": "f",
+   "line": 1,
+   "body": [
+    {
+     "op": "refer",
+     "line": 2,
+     "var": "p",
+     "into": [
+      {
+       "root": "v",
+       "steps": "",
+       "name": "v",
+       "storage": "a"
+      }
+     ]
+    },
+    {
+     "op": "referUsed",
+     "line": 3,
+     "var": "p"
+    },
+    {
+     "op": "invalidate",
+     "line": 4,
+     "what": "v",
+     "callee": "push",
+     "root": "v",
+     "how": "declared"
+    },
+    {
+     "op": "referUsed",
+     "line": 5,
+     "var": "p"
+    }
+   ]
+  }
+ ]
+}

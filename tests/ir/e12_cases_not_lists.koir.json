@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 0,
+  "language": "example",
+  "file": "example/src.ex",
+  "resources": [
+    {
+      "name": "demo::heap",
+      "alloc": [
+        "alloc"
+      ],
+      "free": [
+        "dealloc"
+      ]
+    }
+  ],
+  "functions": [
+    {
+      "name": "f",
+      "line": 1,
+      "adopted": true,
+      "body": [
+        {
+          "op": "switch",
+          "line": 2,
+          "cases": [
+            {
+              "op": "break",
+              "line": 3
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -52,6 +52,8 @@ Rules of thumb:
   only `free`); **`size:`** is the allocation size expression.
 - **`// @move <resource>`** on a call transfers the obligation out (into a
   channel, a sink, another owner). After a move the variable is moved-from.
+  On an assignment or initializer (`y = x;  // @move`) the target takes the object over and the
+  name `x` is given up: using, releasing or moving it afterwards is an error.
 - **`// @copy <resource>`** on an assignment marks a **deep copy** that produces
   a *new* independent owned object (a fresh free-once obligation), as opposed to
   a plain pointer alias `q = p` (same object, inferred automatically). Use it
@@ -177,7 +179,13 @@ per member: a member may be used only where its tag is proven
 **Locks — `// @threadsafe`.** Inside it the lock annotations are verified, not
 advisory: `// @guarded_by(<lock>)` on a field, `// @requires_lock(<lock>)`,
 `// @acquires(<lock>)` / `// @releases(<lock>)` on functions, and
-`// @lock_order(<a> < <b>)`.
+`// @lock_order(<a> < <b>)`. A field beside a lock with nothing declared is
+`UNDECLARED_SHARED_FIELD`: `@guarded_by`, or `// @set_once` if it is written only
+before the object is shared. Init and destroy functions declare
+`// @unshared(<parameter>)`; their callers are checked. Data whose struct holds
+no lock: `// @lock_start(<name>: <lock>)` … `// @lock_end(<name>)` around the
+code that uses it under the lock, or `// @confined` on a struct or variable only
+one thread at a time uses.
 
 **Rules that are not memory safety — `// @verify(profile)`.** An interrupt
 handler that must not allocate or block, a path that must not recurse: the

@@ -3,9 +3,9 @@
 ## program into this form and koichiro analyses it exactly as it analyses what the C/C++ front
 ## end lowers — the engine reads only the IR.
 ##
-## The format is EXPERIMENTAL (`schemaVersion` 0) and covers ownership only: allocation, release,
-## use, copies, moves, returns, branches and loops, with the `@mem` / `@frees` / `@borrows` /
-## `@owns` declarations. It is specified in `docs/ir_interchange.md`.
+## The format is EXPERIMENTAL (`schemaVersion` 0). It carries everything the engine reads. The
+## operations of ownership and control flow are read and written here one by one; those of the
+## other checks go by the table in `ir_ops.nim`. It is specified in `docs/ir_interchange.md`.
 ##
 ## Reading is strict. A version this reader does not know, a member it does not know, a missing
 ## member or a value of the wrong type is an error and nothing is analysed: a description
@@ -13,8 +13,8 @@
 ## could not translate is said in the file with the `unsupported` operation, which the engine
 ## reports.
 
-import std/[json, os, tables, sets, strutils]
-import ir
+import std/[json, os, tables, sets, strutils, algorithm, sequtils]
+import ir, protocol_tree
 
 type IrFormatError* = object of CatchableError
 
@@ -74,13 +74,42 @@ proc names(n: JsonNode, key, where: string): seq[string] =
       fail(where, "'" & key & "' must be an array of non-empty strings")
     result.add e.getStr
 
+proc cannot(what: string) {.noreturn.} =
+  raise newException(IrFormatError, "not expressible in schemaVersion " & $irSchemaVersion &
+                                    ": " & what)
+
+include ir_ops
+
+const
+  # the fields written under `facts`, by the statement or record they belong to
+  unionFacts = ["tagFacts"]
+  boundFacts = ["condBounds"]
+  lockFacts = ["condLockKey", "condLockDisp", "condLockOnThen", "condPtrL", "condPtrR",
+               "condPtrOp"]
+  ifFacts = ["landingId", "landingThen", "tagFacts", "condBounds", "condLockKey",
+             "condLockDisp", "condLockOnThen", "condPtrL", "condPtrR", "condPtrOp"]
+  switchFacts = ["switchKey", "switchDisp", "switchPredKey", "caseValues", "switchLandingId",
+                 "caseFirst", "caseLanding", "firstNoMatch", "landingNoMatch"]
+  functionFacts = ["mustUse", "isStatic", "paramContracts", "invariants", "lowInvariants",
+                   "copyGaps", "countRole", "countSubject", "countParams", "countScoped",
+                   "countEnded", "countEnd", "countTypes", "selfAssignCls", "acquiresLocks",
+                   "releasesLocks", "callsUnshared", "unsharedKeys", "requiresLocks"]
+  programFacts = ["noreturnLabels", "finallyLabels", "localPtrVars", "quarantined", "counted",
+                  "deepFrees", "escapesLines", "reallocLines", "declaredMoves", "advisories",
+                  "contractPackages", "contracts", "coveredBlocks", "lockOrder", "lockSections"]
+
 type Scope = object
   fn: string                    ## the function being read: variables are its own
   where: string
+  canBreak, canContinue: bool   ## a loop or switch / a loop encloses the statement
+  labels: ref HashSet[string]   ## the labels of the function so far
+  stores: ref Table[int, bool]  ## line of a `store` -> whether it is `declared`
 
 proc variable(sc: Scope, n: JsonNode, key, where: string): tuple[disp, key: string] =
   ## A variable is a name, or `{ "name": …, "id": … }` where two variables of one function
-  ## share a name (shadowing): `name` is what messages show, `id` tells them apart.
+  ## share a name (shadowing): `name` is what messages show, `id` tells them apart. The facts
+  ## given for the whole file name a variable by its id, so one they mention needs an id no
+  ## other variable of the file has.
   let v = n[key]
   var disp, id: string
   case v.kind
@@ -88,32 +117,36 @@ proc variable(sc: Scope, n: JsonNode, key, where: string): tuple[disp, key: stri
     disp = v.getStr
     id = disp
   of JObject:
-    members(v, where & "." & key, ["name", "id"], [])
-    disp = str(v, "name", where & "." & key)
-    id = str(v, "id", where & "." & key)
+    members(v, where & "." & key, ["id"], ["name"])     # a value with no name has only an id
+    id = readId(v["id"], where & "." & key)
+    if "name" in v: disp = str(v, "name", where & "." & key)
   else:
     fail(where, "'" & key & "' must be a variable: a name, or { \"name\", \"id\" }")
-  if disp.len == 0: fail(where, "'" & key & "' must not be empty")
-  (disp, "ir:" & sc.fn & ":" & id)
+  if id.len == 0: fail(where, "'" & key & "' must not be empty")
+  (disp, id)
 
 proc instr(ik: InstrKind, line: int, a = "", aKey = "", b = "", bKey = ""): Stmt =
   Stmt(line: line, kind: stInstr, ik: ik, a: a, aKey: aKey, b: b, bKey: bKey)
 
-proc body(sc: Scope, prog: Program, nodes: seq[JsonNode], where: string): seq[Stmt]
+proc body(sc: Scope, prog: var Program, nodes: seq[JsonNode], where: string): seq[Stmt]
 
-proc statement(sc: Scope, prog: Program, n: JsonNode, where: string): Stmt =
+proc statement(sc: Scope, prog: var Program, n: JsonNode, where: string): Stmt =
   if n.kind != JObject: fail(where, "expected an object, found " & kindName(n.kind))
   if "op" notin n: fail(where, "missing member 'op'")
   let op = str(n, "op", where)
   let w = where & " (" & op & ")"
   case op
   of "alloc":
-    members(n, w, ["op", "line", "var", "resource"], [])
+    members(n, w, ["op", "line", "var"], ["resource", "undeclared", "link"])
     let v = sc.variable(n, "var", w)
-    let res = str(n, "resource", w)
-    if res notin prog.resources:
-      fail(w, "resource '" & res & "' is not declared in 'resources'")
-    result = instr(ikAlloc, num(n, "line", w), v.disp, v.key, res)
+    result = instr(ikAlloc, num(n, "line", w), v.disp, v.key)
+    if flag(n, "undeclared", w) == ("resource" in n):
+      fail(w, "an allocation names its 'resource', or is marked 'undeclared'")
+    if "resource" in n:
+      result.b = str(n, "resource", w)
+      if result.b notin prog.resources:
+        fail(w, "resource '" & result.b & "' is not declared in 'resources'")
+    if "link" in n: result.cKey = str(n, "link", w)
   of "copy":
     members(n, w, ["op", "line", "dst", "src"], [])
     let d = sc.variable(n, "dst", w)
@@ -146,8 +179,103 @@ proc statement(sc: Scope, prog: Program, n: JsonNode, where: string): Stmt =
   of "unsupported":
     members(n, w, ["op", "line", "what"], [])
     result = instr(ikUnsupportedConstruct, num(n, "line", w), str(n, "what", w))
+  of "store":
+    members(n, w, ["op", "line", "var"], ["declared"])
+    let v = sc.variable(n, "var", w)
+    result = instr(ikEscape, num(n, "line", w), v.disp, v.key)
+    let declared = flag(n, "declared", w)
+    if sc.stores[].mgetOrPut(result.line, declared) != declared:
+      fail(w, "line " & $result.line & " holds a 'store' that is 'declared' and one that is " &
+              "not: the declaration covers a whole line")
+    if declared: prog.escapesLines.incl result.line
+  of "stackAddress", "setNull", "rebind", "nullable", "nonNull", "adopt",
+     "releaseUnaccounted":
+    let nameless = op == "releaseUnaccounted" and "var" notin n     # an expression, no variable
+    members(n, w, (if nameless: @["op", "line"] else: @["op", "line", "var"]), [])
+    let v = (if nameless: ("", "") else: sc.variable(n, "var", w))
+    let ik =
+      case op
+      of "stackAddress": ikLocalAddr
+      of "setNull": ikSetNull
+      of "rebind": ikRebind
+      of "nullable": ikNullable
+      of "nonNull": ikNonNull
+      of "adopt": ikAdopt
+      else: ikUnaccountedFree
+    result = instr(ik, num(n, "line", w), v[0], v[1])
+  of "interior":
+    members(n, w, ["op", "line", "dst", "src"], ["offset"])
+    let d = sc.variable(n, "dst", w)
+    let src = sc.variable(n, "src", w)
+    result = instr(ikInterior, num(n, "line", w), d.disp, d.key, src.disp, src.key)
+    result.off = (if "offset" in n: num(n, "offset", w) else: offsetUnknown)
+    if result.off == offsetUnknown and "offset" in n:
+      fail(w, "'offset' is out of range")
+  of "pass":
+    members(n, w, ["op", "line", "var", "argument"],
+            ["callee", "parameter", "visiblyReleases"])
+    let v = sc.variable(n, "var", w)
+    result = instr((if flag(n, "visiblyReleases", w): ikEscapeCallFrees else: ikEscapeCall),
+                   num(n, "line", w), v.disp, v.key,
+                   (if "callee" in n: str(n, "callee", w) else: ""),
+                   (if "parameter" in n: str(n, "parameter", w) else: ""))
+    result.off = num(n, "argument", w)
+    if result.off < 0: fail(w, "'argument' must not be negative")
+  of "mayThrow", "discarded":
+    members(n, w, ["op", "line"], ["callee"])
+    result = instr((if op == "mayThrow": ikMayThrow else: ikMustUse), num(n, "line", w),
+                   (if "callee" in n: str(n, "callee", w) else: ""))
+  of "break":
+    members(n, w, ["op", "line"], [])
+    if not sc.canBreak: fail(w, "no loop or switch encloses this 'break'")
+    result = instr(ikBreak, num(n, "line", w))
+  of "continue":
+    members(n, w, ["op", "line"], [])
+    if not sc.canContinue:
+      fail(w, "no loop encloses this 'continue', or one with 'once' and without 'continueExits'")
+    result = instr(ikContinue, num(n, "line", w))
+  of "goto":
+    members(n, w, ["op", "line", "label"], [])
+    result = instr(ikGoto, num(n, "line", w), str(n, "label", w))
+  of "unsupportedGoto":
+    members(n, w, ["op", "line"], [])
+    result = instr(ikUnsupportedGoto, num(n, "line", w))
+  of "label":
+    members(n, w, ["op", "line", "name"], [])
+    result = Stmt(line: num(n, "line", w), kind: stLabel, labelName: str(n, "name", w))
+    if sc.labels[].containsOrIncl(result.labelName):
+      fail(w, "the label '" & result.labelName & "' appears twice in the function")
+  of "switch":
+    members(n, w, ["op", "line", "cases"], ["hasDefault", "facts"])
+    result = Stmt(line: num(n, "line", w), kind: stSwitch)
+    var sc = sc
+    sc.canBreak = true
+    for i, c in list(n, "cases", w):
+      if c.kind != JArray:
+        fail(w, "'cases' must be an array of statement lists")
+      result.cases.add sc.body(prog, c.elems, w & ".cases[" & $i & "]")
+      result.caseValues.add low(int)
+    result.hasDefault = flag(n, "hasDefault", w)
+    if result.hasDefault and result.cases.len == 0:
+      fail(w, "'hasDefault' without any case: the default is one of 'cases'")
+    if "facts" in n:
+      if "caseValues" in n["facts"]: result.caseValues = @[]
+      n.readFields(result[], switchFacts, w)
+      for (name, len) in {"caseValues": result.caseValues.len, "caseFirst": result.caseFirst.len,
+                          "caseLanding": result.caseLanding.len}:
+        if name in n["facts"] and len != result.cases.len:
+          fail(w, "'" & name & "' must have one entry for each of 'cases'")
+  of "try":
+    members(n, w, ["op", "line", "body", "handlers"], [])
+    result = Stmt(line: num(n, "line", w), kind: stTry)
+    result.tryBody = sc.body(prog, list(n, "body", w), w & ".body")
+    for i, h in list(n, "handlers", w):
+      let wh = w & ".handlers[" & $i & "]"
+      members(h, wh, ["body"], ["catches"])
+      result.handlers.add sc.body(prog, list(h, "body", wh), wh & ".body")
+      result.handlerTypes.add(if "catches" in h: str(h, "catches", wh) else: "")
   of "if":
-    members(n, w, ["op", "line"], ["then", "else", "nullTest"])
+    members(n, w, ["op", "line"], ["then", "else", "nullTest", "nonNull", "sameValue", "facts"])
     result = Stmt(line: num(n, "line", w), kind: stIf)
     result.thenBody = sc.body(prog, list(n, "then", w), w & ".then")
     result.elseBody = sc.body(prog, list(n, "else", w), w & ".else")
@@ -161,16 +289,51 @@ proc statement(sc: Scope, prog: Program, n: JsonNode, where: string): Stmt =
       result.condKey = v.key
       result.condDisp = v.disp
       result.condThenNonNull = side == "then"
+    if "nonNull" in n:
+      let t = n["nonNull"]
+      members(t, w & ".nonNull", [], ["then", "else"])
+      for side in ["then", "else"]:
+        for i, e in list(t, side, w & ".nonNull"):
+          let holder = %*{"var": e}
+          let v = sc.variable(holder, "var", w & ".nonNull." & side & "[" & $i & "]")
+          if side == "then": result.nonNullThen.add (key: v.key, disp: v.disp)
+          else: result.nonNullElse.add (key: v.key, disp: v.disp)
+    if "sameValue" in n:
+      let t = n["sameValue"]
+      members(t, w & ".sameValue", ["var", "nonZeroIn"], [])
+      let v = sc.variable(t, "var", w & ".sameValue")
+      let side = str(t, "nonZeroIn", w & ".sameValue")
+      if side notin ["then", "else"]:
+        fail(w & ".sameValue", "'nonZeroIn' must be \"then\" or \"else\"")
+      result.predKey = v.key
+      result.predThenNonZero = side == "then"
+    n.readFields(result[], ifFacts, w)
   of "loop":
-    members(n, w, ["op", "line", "body"], ["atLeastOnce"])
+    members(n, w, ["op", "line", "body"], ["atLeastOnce", "step", "afterContinue", "continueExits", "once"])
     result = Stmt(line: num(n, "line", w), kind: stLoop)
-    result.loopBody = sc.body(prog, list(n, "body", w), w & ".body")
     result.doWhile = flag(n, "atLeastOnce", w)
-    result.headerAt = result.loopBody.len     # no statements of the loop's own after the body
+    result.contExits = flag(n, "continueExits", w)
+    result.noBackEdge = flag(n, "once", w)
+    var inner = sc
+    inner.canBreak = true
+    inner.canContinue = result.contExits or not result.noBackEdge
+    result.loopBody = inner.body(prog, list(n, "body", w), w & ".body")
+    result.headerAt = result.loopBody.len     # a `continue` jumps to the loop's own statements
+    inner.canBreak = false                    # the step is no place to leave the loop from
+    inner.canContinue = false
+    result.loopBody.add inner.body(prog, list(n, "step", w), w & ".step")
+    if "afterContinue" in n:
+      let k = num(n, "afterContinue", w)
+      if k notin 0 .. result.loopBody.len - result.headerAt:
+        fail(w, "'afterContinue' must count statements of 'step'")
+      result.tailAt = result.loopBody.len - k
+    if result.contExits and not result.doWhile:
+      fail(w, "'continueExits' needs 'atLeastOnce'")
   else:
-    fail(where, "unknown operation '" & op & "'")
+    result = readOp(op, n, w)
+    if result == nil: fail(where, "unknown operation '" & op & "'")
 
-proc body(sc: Scope, prog: Program, nodes: seq[JsonNode], where: string): seq[Stmt] =
+proc body(sc: Scope, prog: var Program, nodes: seq[JsonNode], where: string): seq[Stmt] =
   for i, n in nodes:
     result.add sc.statement(prog, n, where & "[" & $i & "]")
 
@@ -179,8 +342,6 @@ proc body(sc: Scope, prog: Program, nodes: seq[JsonNode], where: string): seq[St
 # What the configured checks (`--safety`) read: for each function, the calls it makes and what
 # it does with function pointers. A description that carries them can stand in a project's
 # `sources` next to C/C++ translation units.
-
-proc cannot(what: string) {.noreturn.}
 
 const fnValueKinds = {'f': "function", 'p': "parameter", 'n': "null", 'o': "other"}
 
@@ -235,13 +396,16 @@ proc parseEffects(n: JsonNode, where, baseDir: string): EffectUnit =
     var w = where & ": functions[" & $i & "]"
     members(f, w, ["symbol", "name", "file", "first", "last"],
             ["nameLine", "external", "blockOf", "params", "calls", "unsupported",
-             "addressTaken", "pointerStores"])
+             "addressTaken", "pointerStores", "order"])
     var fn = EffectFunction(symbol: str(f, "symbol", w), name: str(f, "name", w),
                             file: located(str(f, "file", w)), first: count(f, "first", w),
                             last: count(f, "last", w), external: flag(f, "external", w),
                             protocolOwner: text(f, "blockOf", w))
     w = where & ": function '" & fn.name & "'"
     if fn.last < fn.first: fail(w, "'last' is before 'first'")
+    if "order" in f:
+      try: fn.protocol = readTree(f["order"], w & ": order")
+      except TreeError as e: raise newException(IrFormatError, e.msg)
     if "nameLine" in f: fn.nameLine = count(f, "nameLine", w)
     fn.addressTaken = names(f, "addressTaken", w)
     for j, e in list(f, "params", w):
@@ -274,8 +438,7 @@ proc parseEffects(n: JsonNode, where, baseDir: string): EffectUnit =
     result.functions.add fn
 
 proc effectsNode*(u: EffectUnit): JsonNode =
-  ## The effect facts of a unit as the `effects` member of a description. The ordered protocol
-  ## tree of a function is not part of schemaVersion 0 and is not written.
+  ## The effect facts of a unit as the `effects` member of a description.
   proc kindWord(c: char): string =
     for (k, w) in fnValueKinds:
       if k == c: return w
@@ -302,6 +465,7 @@ proc effectsNode*(u: EffectUnit): JsonNode =
     let f = %*{"symbol": fn.symbol, "name": fn.name, "file": fn.file, "first": fn.first,
                "last": fn.last, "nameLine": fn.nameLine}
     if fn.external: f["external"] = %true
+    if not fn.protocol.isNil: f["order"] = treeNode(fn.protocol)
     f.put("blockOf", fn.protocolOwner)
     if fn.addressTaken.len > 0: f["addressTaken"] = %fn.addressTaken
     if fn.params.len > 0:
@@ -340,6 +504,7 @@ proc parseIr*(text, path: string): Program =
   ## The program an interchange file describes. `path` is the file's own path, the source file
   ## when the description names none.
   const top = "top level"
+  let storeLines = new Table[int, bool]
   var root: JsonNode
   try: root = parseJson(text)
   except JsonParsingError as e: fail(top, "not valid JSON: " & e.msg)
@@ -351,7 +516,7 @@ proc parseIr*(text, path: string): Program =
     fail(top, "schemaVersion " & $version & " is not supported (this koichiro reads " &
                $irSchemaVersion & ")")
   members(root, top, ["schemaVersion", "functions"],
-          ["language", "file", "adopted", "resources", "imports", "effects"])
+          ["language", "file", "adopted", "resources", "imports", "effects", "checks", "facts"])
   if "language" in root: discard str(root, "language", top)
   let source = (if "file" in root: str(root, "file", top) else: path)
 
@@ -361,7 +526,8 @@ proc parseIr*(text, path: string): Program =
   result.resources = initTable[string, Resource]()
   for i, r in list(root, "resources", top):
     let w = "resources[" & $i & "]"
-    members(r, w, ["name", "free"], ["alloc", "line", "owner", "size"])
+    members(r, w, ["name", "free"],
+            ["alloc", "line", "owner", "size", "link", "realloc", "nullingFree"])
     var res = Resource(name: str(r, "name", w))
     if res.name in result.resources: fail(w, "resource '" & res.name & "' is declared twice")
     res.freeIds = names(r, "free", w)
@@ -371,6 +537,9 @@ proc parseIr*(text, path: string): Program =
     if "line" in r: res.declLine = num(r, "line", w)
     if "owner" in r: res.ownerId = str(r, "owner", w)
     if "size" in r: res.sizeId = str(r, "size", w)
+    if "link" in r: res.linkId = str(r, "link", w)
+    res.reallocIds = names(r, "realloc", w)
+    res.nullingFreeIds = names(r, "nullingFree", w)
     result.resources[res.name] = res
 
   for i, m in list(root, "imports", top):
@@ -397,20 +566,39 @@ proc parseIr*(text, path: string): Program =
     result.allCovered = true
     result.hasKoichiroMarker = true
 
+  if "checks" in root:
+    let c = root["checks"]
+    members(c, "checks", [], ["bounds", "locks", "initialisation", "unions", "references"])
+    template check(name: string, all: var bool, some: var HashSet[string]) =
+      if name in c:
+        if c[name].kind == JBool: all = c[name].getBool
+        else: some = names(c, name, "checks").toHashSet
+    check("bounds", result.spatialAll, result.spatialFuncs)
+    check("locks", result.concurrentAll, result.concurrentFuncs)
+    check("initialisation", result.initAll, result.initFuncs)
+    check("unions", result.typecheckAll, result.typecheckFuncs)
+    check("references", result.refAll, result.refFuncs)
+  root.readFields(result, programFacts, top)
+  if result.coveredBlocks.len > 0: result.hasKoichiroMarker = true
+
   var seen: HashSet[string]
   for i, f in list(root, "functions", top):
     let w0 = "functions[" & $i & "]"
-    members(f, w0, ["name", "line", "body"], ["params", "ownsReturn", "adopted", "calls"])
-    var fn = Func(name: str(f, "name", w0), file: source, line: num(f, "line", w0))
+    members(f, w0, ["name", "line", "body"], ["params", "ownsReturn", "adopted", "calls", "file",
+            "overload", "countBody", "facts"])
+    var fn = Func(name: str(f, "name", w0), line: num(f, "line", w0),
+                  file: (if "file" in f: str(f, "file", w0) else: source))
     let w = "function '" & fn.name & "'"
-    if fn.name in seen: fail(w, "defined twice")
+    if fn.name in seen and not flag(f, "overload", w): fail(w, "defined twice")
+    f.readFields(fn, functionFacts, w)
     seen.incl fn.name
-    let sc = Scope(fn: fn.name, where: w)
+    let sc = Scope(fn: fn.name, where: w, labels: new HashSet[string], stores: storeLines)
     for j, p in list(f, "params", w):
       let wp = w & ": params[" & $j & "]"
-      members(p, wp, ["var", "contract"], ["index"])
-      let v = sc.variable(p, "var", wp)
+      members(p, wp, ["contract"], ["var", "index"])
       let contract = str(p, "contract", wp)
+      if "var" notin p and contract != "none": fail(wp, "missing member 'var'")
+      let v = (if "var" in p: sc.variable(p, "var", wp) else: (disp: "", key: ""))
       if "index" in p:
         let index = num(p, "index", wp)
         if index < 0: fail(wp, "'index' must not be negative")
@@ -428,14 +616,18 @@ proc parseIr*(text, path: string): Program =
     fn.ownsReturn = flag(f, "ownsReturn", w)
     for j, c in list(f, "calls", w):
       let wc = w & ": calls[" & $j & "]"
-      members(c, wc, ["callee", "line", "kind"], [])
-      var edge = CallEdge(callee: str(c, "callee", wc), line: num(c, "line", wc))
+      members(c, wc, ["line", "kind"], ["callee"])
+      var edge = CallEdge(callee: (if "callee" in c: str(c, "callee", wc) else: ""),
+                          line: num(c, "line", wc))
       case str(c, "kind", wc)
       of "known": edge.kind = ckKnown
       of "contracted": edge.kind = ckContracted
-      else: fail(wc, "'kind' must be \"known\" or \"contracted\"")
+      of "uncontracted": edge.kind = ckUncontracted
+      else: fail(wc, "'kind' must be \"known\", \"contracted\" or \"uncontracted\"")
       fn.calls.add edge
     fn.body.add sc.body(result, list(f, "body", w), w & ": body")
+    let counting = Scope(fn: fn.name, where: w, labels: new HashSet[string], stores: storeLines)
+    fn.countBody = counting.body(result, list(f, "countBody", w), w & ": countBody")
     if flag(f, "adopted", w):
       result.coveredFuncs.incl fn.name
       result.hasKoichiroMarker = true
@@ -456,32 +648,138 @@ proc irSourceFile*(prog: Program, path: string): string =
 # check the format against the engine — a program written out and read back has to draw the same
 # findings — and it refuses, rather than approximates, whatever version 0 cannot say.
 
-proc cannot(what: string) {.noreturn.} =
-  raise newException(IrFormatError, "not expressible in schemaVersion " & $irSchemaVersion &
-                                    ": " & what)
-
 proc varNode(disp, key: string): JsonNode =
-  if disp.len == 0: cannot("an operand without a name")
-  if key.len == 0 or key == disp: %disp else: %*{"name": disp, "id": key}
+  if disp.len == 0:
+    if key.len == 0: cannot("an operand with neither a name nor an id")
+    return %*{"id": idNode(key)}
+  if key.len == 0 or key == disp: %disp else: %*{"name": disp, "id": idNode(key)}
 
 proc plain(s: Stmt, needB = false) =
   ## The instruction carries nothing beyond the operands the format has a place for.
   if s.cKey.len > 0 or s.off != 0 or s.off2 != 0 or s.off3 != 0:
     cannot($s.ik & " with an offset or a third operand (line " & $s.line & ")")
+  if s.a.len == 0 and s.aKey.len == 0 and s.ik notin {ikReturn, ikBreak, ikContinue,
+     ikUnsupportedGoto, ikUnsupportedConstruct, ikUnaccountedFree}:
+    cannot($s.ik & " without an operand (line " & $s.line & ")")
   if not needB and s.bKey.len > 0:
     cannot($s.ik & " with a second operand (line " & $s.line & ")")
 
-proc stmtsNode(prog: Program, stmts: seq[Stmt]): JsonNode =
+type Omitted = object
+  ## What the description leaves out: the facts of a check that runs on no function of the
+  ## program. The ownership check reads none of them, so a description without them draws the
+  ## same findings.
+  instrs: set[InstrKind]
+  bounds, locks, unions: bool
+  declaredStores: HashSet[int]   ## the lines of the stores written as declared
+
+proc omitted(prog: Program): Omitted =
+  if not prog.spatialAll and prog.spatialFuncs.len == 0:
+    result.bounds = true
+    result.instrs.incl {ikIndex, ikValidate, ikTaint, ikValueCopy, ikLowBound, ikScalarStep}
+  # a function that calls an `@unshared` one is checked for that whatever it opted in to
+  var locks = prog.concurrentAll or prog.concurrentFuncs.len > 0
+  for fn in prog.funcs:
+    if fn.callsUnshared: locks = true
+  if not locks:
+    result.locks = true
+    result.instrs.incl {ikLockAcquire, ikLockRelease, ikIndirectCall, ikFnAssign,
+                          ikGuardedAccess, ikGuardedEscape, ikSharedUndeclared, ikSetOnceAccess,
+                          ikLockRebind, ikUnsharedStart, ikUnsharedEnd, ikRequiredLockCall,
+                          ikConfinedUse, ikConfinedShared, ikUnsharedCall, ikLockCall,
+                          ikLockUnknown, ikThreadStart, ikThreadJoin, ikLentUse,
+                          ikLentRound, ikPtrLoad, ikPtrUse, ikPtrTaken}
+  if not prog.initAll and prog.initFuncs.len == 0:
+    result.instrs.incl {ikInitWrite, ikInitRead}
+  if not prog.typecheckAll and prog.typecheckFuncs.len == 0:
+    result.unions = true
+  if not prog.refAll and prog.refFuncs.len == 0:
+    result.instrs.incl {ikRefDerive, ikRefUse, ikRefInvalidate}
+
+proc single(s: Stmt) =
+  ## The instruction names one variable and nothing else.
+  plain(s)
+  if s.b.len > 0: cannot($s.ik & " with a second operand (line " & $s.line & ")")
+
+proc without(facts: JsonNode, names: openArray[string]) =
+  for name in names:
+    if name in facts: facts.delete(name)
+
+proc stmtsNode(prog: Program, om: var Omitted, stmts: seq[Stmt]): JsonNode =
   result = newJArray()
   for s in stmts:
     case s.kind
     of stInstr:
+      if s.ik in om.instrs: continue
       case s.ik
+      of ikEscape:
+        single(s)
+        var n = %*{"op": "store", "line": s.line, "var": varNode(s.a, s.aKey)}
+        if s.line in prog.escapesLines:
+          n["declared"] = %true
+          om.declaredStores.incl s.line
+        result.add n
+      of ikLocalAddr, ikSetNull, ikRebind, ikNullable, ikNonNull, ikAdopt,
+         ikUnaccountedFree:
+        single(s)
+        let op =
+          case s.ik
+          of ikLocalAddr: "stackAddress"
+          of ikSetNull: "setNull"
+          of ikRebind: "rebind"
+          of ikNullable: "nullable"
+          of ikNonNull: "nonNull"
+          of ikAdopt: "adopt"
+          else: "releaseUnaccounted"
+        var n = %*{"op": op, "line": s.line}
+        if s.a.len > 0 or s.aKey.len > 0: n["var"] = varNode(s.a, s.aKey)
+        result.add n
+      of ikInterior:
+        if s.cKey.len > 0 or s.off2 != 0 or s.off3 != 0:
+          cannot("ikInterior with a third operand (line " & $s.line & ")")
+        var n = %*{"op": "interior", "line": s.line, "dst": varNode(s.a, s.aKey),
+                   "src": varNode(s.b, s.bKey)}
+        if s.off != offsetUnknown: n["offset"] = %s.off
+        result.add n
+      of ikEscapeCall, ikEscapeCallFrees:
+        if s.cKey.len > 0 or s.off2 != 0 or s.off3 != 0 or s.off < 0:
+          cannot($s.ik & " in a form the format has no place for (line " & $s.line & ")")
+        var n = %*{"op": "pass", "line": s.line, "var": varNode(s.a, s.aKey),
+                   "argument": s.off}
+        if s.b.len > 0: n["callee"] = %s.b
+        if s.bKey.len > 0: n["parameter"] = %s.bKey
+        if s.ik == ikEscapeCallFrees: n["visiblyReleases"] = %true
+        result.add n
+      of ikMayThrow, ikMustUse:
+        if s.aKey.len > 0: cannot($s.ik & " without a plain callee (line " & $s.line & ")")
+        var n = %*{"op": (if s.ik == ikMayThrow: "mayThrow" else: "discarded"), "line": s.line}
+        if s.a.len > 0:
+          single(s)
+          n["callee"] = %s.a
+        elif s.b.len > 0 or s.bKey.len > 0 or s.cKey.len > 0 or s.off != 0 or s.off2 != 0 or
+             s.off3 != 0:
+          cannot($s.ik & " with an operand but no callee (line " & $s.line & ")")
+        result.add n
+      of ikBreak, ikContinue, ikUnsupportedGoto:
+        single(s)
+        if s.a.len > 0 or s.aKey.len > 0:
+          cannot($s.ik & " with an operand (line " & $s.line & ")")
+        result.add %*{"op": (if s.ik == ikBreak: "break" elif s.ik == ikContinue: "continue"
+                             else: "unsupportedGoto"), "line": s.line}
+      of ikGoto:
+        single(s)
+        if s.aKey.len > 0 or s.a.len == 0:
+          cannot("ikGoto without a plain label (line " & $s.line & ")")
+        result.add %*{"op": "goto", "line": s.line, "label": s.a}
       of ikAlloc:
-        plain(s)
-        if s.b notin prog.resources:
-          cannot("an allocation of no declared resource (line " & $s.line & ")")
-        result.add %*{"op": "alloc", "line": s.line, "var": varNode(s.a, s.aKey), "resource": s.b}
+        if s.bKey.len > 0 or s.off != 0 or s.off2 != 0 or s.off3 != 0:
+          cannot("ikAlloc with another operand (line " & $s.line & ")")
+        var n = %*{"op": "alloc", "line": s.line, "var": varNode(s.a, s.aKey)}
+        if s.b.len == 0: n["undeclared"] = %true
+        elif s.b in prog.resources: n["resource"] = %s.b
+        else: cannot("an allocation of the undeclared resource '" & s.b & "' (line " &
+                     $s.line & ")")
+        if s.cKey.len > 0: n["link"] = %s.cKey
+        result.add n
       of ikCopy:
         plain(s, needB = true)
         result.add %*{"op": "copy", "line": s.line, "dst": varNode(s.a, s.aKey),
@@ -506,28 +804,75 @@ proc stmtsNode(prog: Program, stmts: seq[Stmt]): JsonNode =
         plain(s)
         result.add %*{"op": "unsupported", "line": s.line,
                       "what": (if s.a.len > 0: s.a else: "construct")}
-      else: cannot($s.ik & " (line " & $s.line & ")")
+      else: result.add writeOp(s)
     of stIf:
-      if s.landingId != 0 or s.nonNullThen.len > 0 or s.nonNullElse.len > 0 or
-         s.tagFacts.len > 0 or s.condBounds.len > 0 or s.predKey.len > 0 or
-         s.condLockKey.len > 0 or s.condPtrL.len > 0 or s.condPtrR.len > 0:
-        cannot("a condition that carries more than a null test (line " & $s.line & ")")
       var n = %*{"op": "if", "line": s.line}
-      if s.thenBody.len > 0: n["then"] = stmtsNode(prog, s.thenBody)
-      if s.elseBody.len > 0: n["else"] = stmtsNode(prog, s.elseBody)
+      for (side, body) in {"then": s.thenBody, "else": s.elseBody}:
+        let node = stmtsNode(prog, om, body)
+        if node.len > 0: n[side] = node
       if s.condKey.len > 0:
         n["nullTest"] = %*{"var": varNode(s.condDisp, s.condKey),
                            "nonNullIn": (if s.condThenNonNull: "then" else: "else")}
+      if s.nonNullThen.len > 0 or s.nonNullElse.len > 0:
+        var t = newJObject()
+        var thenVars, elseVars = newJArray()
+        for f in s.nonNullThen: thenVars.add varNode(f.disp, f.key)
+        for f in s.nonNullElse: elseVars.add varNode(f.disp, f.key)
+        if thenVars.len > 0: t["then"] = thenVars
+        if elseVars.len > 0: t["else"] = elseVars
+        n["nonNull"] = t
+      if s.predKey.len > 0:
+        n["sameValue"] = %*{"var": varNode(s.predKey, s.predKey),
+                            "nonZeroIn": (if s.predThenNonZero: "then" else: "else")}
+      n.writeFields(s[], ifFacts)
+      if "facts" in n:
+        let facts = n["facts"]
+        if om.unions: facts.without(unionFacts)
+        if om.bounds: facts.without(boundFacts)
+        if om.locks: facts.without(lockFacts)
+        if facts.len == 0: n.delete("facts")
       result.add n
     of stLoop:
-      if s.contExits or s.noBackEdge or s.headerAt != s.loopBody.len:
-        cannot("a loop with statements of its own after the body (line " & $s.line & ")")
-      var n = %*{"op": "loop", "line": s.line, "body": stmtsNode(prog, s.loopBody)}
+      if s.headerAt < 0 or s.headerAt > s.loopBody.len:
+        cannot("a loop whose own statements cannot be placed (line " & $s.line & ")")
+      if s.contExits and not s.doWhile:
+        cannot("a loop a `continue` may leave without running at least once (line " &
+               $s.line & ")")
+      var n = %*{"op": "loop", "line": s.line,
+                 "body": stmtsNode(prog, om, s.loopBody[0 ..< s.headerAt])}
+      let step = stmtsNode(prog, om, s.loopBody[s.headerAt .. ^1])
+      if step.len > 0: n["step"] = step
+      if s.tailAt > 0:
+        if s.tailAt notin s.headerAt .. s.loopBody.len or step.len != s.loopBody.len - s.headerAt:
+          cannot("a loop whose own statements cannot be placed (line " & $s.line & ")")
+        n["afterContinue"] = %(s.loopBody.len - s.tailAt)
       if s.doWhile: n["atLeastOnce"] = %true
+      if s.contExits: n["continueExits"] = %true
+      if s.noBackEdge: n["once"] = %true
       result.add n
-    of stSwitch: cannot("switch (line " & $s.line & ")")
-    of stLabel: cannot("a label (line " & $s.line & ")")
-    of stTry: cannot("try (line " & $s.line & ")")
+    of stSwitch:
+      var cases = newJArray()
+      for c in s.cases: cases.add stmtsNode(prog, om, c)
+      var n = %*{"op": "switch", "line": s.line, "cases": cases}
+      if s.hasDefault: n["hasDefault"] = %true
+      n.writeFields(s[], switchFacts)
+      if "facts" in n:
+        if om.unions: n["facts"].without(["switchKey", "switchDisp"])
+        if s.caseValues.allIt(it == low(int)): n["facts"].without(["caseValues"])
+        if n["facts"].len == 0: n.delete("facts")
+      result.add n
+    of stLabel:
+      if s.labelName.len == 0: cannot("a label without a name (line " & $s.line & ")")
+      result.add %*{"op": "label", "line": s.line, "name": s.labelName}
+    of stTry:
+      var handlers = newJArray()
+      for i, h in s.handlers:
+        var e = %*{"body": stmtsNode(prog, om, h)}
+        if i < s.handlerTypes.len and s.handlerTypes[i].len > 0:
+          e["catches"] = %s.handlerTypes[i]
+        handlers.add e
+      result.add %*{"op": "try", "line": s.line, "body": stmtsNode(prog, om, s.tryBody),
+                    "handlers": handlers}
 
 proc unset[T](v: T): bool =
   ## The field holds nothing: the value a freshly made object has.
@@ -537,55 +882,88 @@ proc emitIr*(prog: Program, source: string): JsonNode =
   ## The interchange description of `prog`. Raises `IrFormatError` when the program holds
   ## anything version 0 has no place for.
   for field, v in fieldPairs(prog):
-    when field in ["resources", "funcs", "allCovered", "coveredFuncs", "hasKoichiroMarker"]:
+    when field in programFacts or
+         field in ["resources", "funcs", "allCovered", "coveredFuncs", "hasKoichiroMarker",
+                   "spatialAll", "spatialFuncs", "concurrentAll", "concurrentFuncs", "initAll",
+                   "initFuncs", "typecheckAll", "typecheckFuncs", "refAll", "refFuncs"]:
       discard                                   # written below
-    elif field in ["effects", "effectMarkers", "contracts", "localPtrVars"]:
-      discard                                   # records the ownership analysis does not read
+    elif field in ["effects", "effectMarkers", "described"]:
+      discard        # `effects` is written by `effectsNode`; every description is `described`
     else:
       if not unset(v): cannot("the program's '" & field & "'")
   result = %*{"schemaVersion": irSchemaVersion, "file": source}
   if prog.allCovered: result["adopted"] = %true
+  var checks = newJObject()
+  for (name, all, some) in [("bounds", prog.spatialAll, prog.spatialFuncs),
+                            ("locks", prog.concurrentAll, prog.concurrentFuncs),
+                            ("initialisation", prog.initAll, prog.initFuncs),
+                            ("unions", prog.typecheckAll, prog.typecheckFuncs),
+                            ("references", prog.refAll, prog.refFuncs)]:
+    if all: checks[name] = %true
+    elif some.len > 0: checks[name] = writeFact(some)
+  if checks.len > 0: result["checks"] = checks
+  var om = omitted(prog)
   var resources = newJArray()
-  for name, r in prog.resources:
-    if r.linkId.len > 0 or r.reallocIds.len > 0 or r.nullingFreeIds.len > 0:
-      cannot("resource '" & name & "' with a link, realloc or nulling release")
+  var order: seq[string]
+  for name in prog.resources.keys: order.add name
+  order.sort()
+  for name in order:
+    let r = prog.resources[name]
     var n = %*{"name": name, "free": (if r.freeIds.len > 0: r.freeIds else: @[r.freeId])}
     if r.allocIds.len > 0: n["alloc"] = %r.allocIds
     if r.declLine != 0: n["line"] = %r.declLine
     if r.ownerId.len > 0: n["owner"] = %r.ownerId
     if r.sizeId.len > 0: n["size"] = %r.sizeId
+    if r.linkId.len > 0: n["link"] = %r.linkId
+    if r.reallocIds.len > 0: n["realloc"] = %r.reallocIds
+    if r.nullingFreeIds.len > 0: n["nullingFree"] = %r.nullingFreeIds
     resources.add n
   if resources.len > 0: result["resources"] = resources
   var functions = newJArray()
+  var defined: seq[string]
   for fn in prog.funcs:
     for field, v in fieldPairs(fn):
       when field in ["name", "file", "line", "body", "freesParams", "ownsReturn", "calls",
-                     "isStatic", "countEnd", "paramContracts"]:
+                     "countBody"] or field in functionFacts:
         discard
       else:
         if not unset(v): cannot("function '" & fn.name & "' with '" & field & "'")
     var f = %*{"name": fn.name, "line": fn.line}
+    if fn.name in defined: f["overload"] = %true
+    defined.add fn.name
+    if fn.file.len > 0 and fn.file != source: f["file"] = %fn.file
+    f.writeFields(fn, functionFacts)
+    if fn.countBody.len > 0: f["countBody"] = stmtsNode(prog, om, fn.countBody)
     # the contracts of the parameters are the instructions the body opens with
     var params = newJArray()
     var first = 0
     while first < fn.body.len and fn.body[first].kind == stInstr and
-          fn.body[first].ik in {ikObligation, ikBorrow, ikIncomingPtr}:
+          fn.body[first].ik in {ikObligation, ikBorrow, ikIncomingPtr} and
+          fn.body[first].b.len == 0 and fn.body[first].line == fn.line:
       let s = fn.body[first]
-      plain(s)
-      params.add %*{"var": varNode(s.a, s.aKey),
-                    "contract": (if s.ik == ikObligation: "frees"
-                                 elif s.ik == ikBorrow: "borrows" else: "none")}
+      var p = %*{"contract": (if s.ik == ikObligation: "frees"
+                              elif s.ik == ikBorrow: "borrows" else: "none")}
+      if s.ik != ikIncomingPtr or s.a.len > 0 or s.aKey.len > 0:      # ... or it has no name
+        single(s)
+        p["var"] = varNode(s.a, s.aKey)
+      params.add p
       inc first
     if params.len > 0: f["params"] = params
     if fn.ownsReturn: f["ownsReturn"] = %true
     if fn.name in prog.coveredFuncs: f["adopted"] = %true
     var calls = newJArray()
     for c in fn.calls:
-      if c.kind == ckUncontracted:
-        cannot("function '" & fn.name & "' with a call nothing is declared about")
-      calls.add %*{"callee": c.callee, "line": c.line,
-                   "kind": (if c.kind == ckKnown: "known" else: "contracted")}
+      calls.add %*{"line": c.line,
+                   "kind": (case c.kind
+                            of ckKnown: "known"
+                            of ckContracted: "contracted"
+                            of ckUncontracted: "uncontracted")}
+      if c.callee.len > 0: calls.elems[^1]["callee"] = %c.callee
     if calls.len > 0: f["calls"] = calls
-    f["body"] = stmtsNode(prog, fn.body[first .. ^1])
+    f["body"] = stmtsNode(prog, om, fn.body[first .. ^1])
     functions.add f
   result["functions"] = functions
+  # what the statements did not say already: a declared store carries its own line
+  var rest = prog
+  for line in om.declaredStores: rest.escapesLines.excl line
+  result.writeFields(rest, programFacts)

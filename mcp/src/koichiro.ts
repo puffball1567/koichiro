@@ -32,7 +32,17 @@ export interface FileScope {
   ownershipBlocks: { first: number; last: number }[];
 }
 
+export interface CheckCount {
+  checked: number;
+  nothingToCheck: number;
+  notChecked: number;
+}
+
 export interface Coverage {
+  /** Every function analysed; absent from a koichiro older than this field. */
+  functions?: number;
+  checks?: Record<string, CheckCount>;
+  nothingLeftUnchecked?: number;
   memoryFunctions: number;
   green: number;
   verified: number;

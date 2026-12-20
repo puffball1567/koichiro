@@ -1234,6 +1234,90 @@
    ],
    "file": "CWE911_Improper_Update_of_Reference_Count__undeclared_callee_04.c",
    "provenance": null
+  },
+  {
+   "id": "CWE362_Undeclared_Shared_Field__beside_lock_03",
+   "cwe": "CWE-362",
+   "class": [
+    "UNDECLARED_SHARED_FIELD",
+    "UNGUARDED_ACCESS"
+   ],
+   "axis": "concurrency",
+   "intent": "declare which lock protects a shared field",
+   "title": "A field beside a lock with nothing declared about it",
+   "contracts": [
+    "@threadsafe",
+    "@guarded_by"
+   ],
+   "file": "CWE362_Undeclared_Shared_Field__beside_lock_03.c",
+   "provenance": null
+  },
+  {
+   "id": "CWE362_Set_Once_Written__after_sharing_04",
+   "cwe": "CWE-362",
+   "class": [
+    "SET_ONCE_WRITTEN"
+   ],
+   "axis": "concurrency",
+   "intent": "write a field once before sharing the object, then read it without a lock",
+   "title": "A @set_once field written where the object may be shared",
+   "contracts": [
+    "@threadsafe",
+    "@set_once",
+    "@unshared"
+   ],
+   "file": "CWE362_Set_Once_Written__after_sharing_04.c",
+   "provenance": null
+  },
+  {
+   "id": "CWE362_Undeclared_Shared_Data__lock_elsewhere_05",
+   "cwe": "CWE-362",
+   "class": [
+    "UNDECLARED_SHARED_DATA",
+    "UNGUARDED_ACCESS"
+   ],
+   "axis": "concurrency",
+   "intent": "declare which lock protects data whose struct holds none",
+   "title": "Data protected by a lock kept elsewhere, used once without it",
+   "contracts": [
+    "@threadsafe",
+    "@lock_start",
+    "@lock_end"
+   ],
+   "file": "CWE362_Undeclared_Shared_Data__lock_elsewhere_05.c",
+   "provenance": null
+  },
+  {
+   "id": "CWE362_Not_Unshared__destroy_before_join_06",
+   "cwe": "CWE-362",
+   "class": [
+    "NOT_UNSHARED"
+   ],
+   "axis": "concurrency",
+   "intent": "tear an object down only once no other thread can reach it",
+   "title": "An object destroyed while a thread still uses it",
+   "contracts": [
+    "@threadsafe",
+    "@unshared",
+    "@guarded_by"
+   ],
+   "file": "CWE362_Not_Unshared__destroy_before_join_06.c",
+   "provenance": null
+  },
+  {
+   "id": "CWE362_Lent_To_Thread__loop_variable_07",
+   "cwe": "CWE-362",
+   "class": [
+    "LENT_TO_THREAD"
+   ],
+   "axis": "concurrency",
+   "intent": "give each thread its own argument and join before using it again",
+   "title": "The address of a loop variable given to every thread the loop starts",
+   "contracts": [
+    "@threadsafe"
+   ],
+   "file": "CWE362_Lent_To_Thread__loop_variable_07.c",
+   "provenance": null
   }
  ]
 }

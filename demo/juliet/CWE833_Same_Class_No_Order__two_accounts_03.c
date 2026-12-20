@@ -8,6 +8,7 @@ typedef struct { int dummy; } pthread_mutex_t;
 extern int pthread_mutex_lock(pthread_mutex_t *m);
 extern int pthread_mutex_unlock(pthread_mutex_t *m);
 typedef struct account { pthread_mutex_t lock;   // @lock_class(account_lock)
+                         // @guarded_by(lock)
                          int balance; } account;
 void CWE833_Same_Class_No_Order__two_accounts_03_bad(account *a, account *b, int amt) {
     pthread_mutex_lock(&a->lock);

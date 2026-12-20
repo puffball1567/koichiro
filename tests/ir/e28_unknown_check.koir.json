@@ -1,0 +1,13 @@
+{
+ "schemaVersion": 0,
+ "checks": {
+  "spelling": true
+ },
+ "functions": [
+  {
+   "name": "f",
+   "line": 1,
+   "body": []
+  }
+ ]
+}

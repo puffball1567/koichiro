@@ -6,7 +6,7 @@
 
 **Gebaut, um C/C++ mit KI-Agenten zu schreiben.** Über seinen [MCP-Server](#mit-ki-coding-agenten-mcp) prüft ein Agent das C/C++, das er gerade geschrieben hat, fragt, warum ein Befund auftritt und wie die Korrektur aussieht, und wiederholt das, bis die Prüfungen nichts mehr melden. Speichersicherheit wird so Teil der Schreibschleife des Agenten statt einer nachträglichen Review, und die Annotationen, die er schreibt, bleiben als Regeln im Code, die koichiro weiter prüft.
 
-> Status: **v0.4.4**, frühe Entwicklungsphase. Die Schnittstellen, das Annotationsvokabular und
+> Status: **v0.5.0**, frühe Entwicklungsphase. Die Schnittstellen, das Annotationsvokabular und
 > die JSON-Ausgabe können sich noch ändern.
 >
 > Früher unter dem Namen **kenbi** (bis 0.3.4).
@@ -34,16 +34,30 @@ char *dup_name(const char *s) {
 ```console
 $ ./koichiro demo/quickstart.c
 demo/quickstart.c:8: error: leak: 'app::buf' allocated here is never freed or moved [LEAK]
-  checked: ownership; not checked: bounds, locks, initialisation, tagged unions
+  checked: ownership; not checked: bounds, locks, initialisation, tagged unions, references
+── checks over all functions ───────────────────
+  functions analysed        : 1
+                    checked  nothing to check  not checked
+  ownership               1                 0            0
+  bounds                  0                 1            0
+  locks                   0                 1            0
+  initialisation          0                 1            0
+  tagged unions           0                 1            0
+  references              0                 1            0
+  nothing left unchecked    : 1 of 1  (100%)  ← every check ran or had nothing to look at
 ── koichiro coverage ───────────────────────────
   memory-relevant functions : 1
   GREEN (contracted)        : 0  (0%)  ← boundaries declared, modular-trust
   verified (no trust residue): 0  (0%)  ← whole closure covered
   adopted (@koichiro)       : 1  (100%)
   RED (needs fixing)        : 1  (separate from coverage — fix these)
+  flows needing work        : 1 of 1
+      dup_name  ← blocked by: its own findings
 ```
 
 `@koichiro` stellt die Datei unter die Ownership-Prüfung, und `@mem` deklariert eine Ressourcenart und wie sie belegt und freigegeben wird. Ändern Sie das frühe Return zu `{ free(p); return NULL; }`, und die Datei meldet `ok — no findings from the checks that ran` mit Exit-Code 0. Die Zeile `checked:` gehört zu jedem Ergebnis: keine Befunde gilt nur für die dort aufgeführten Prüfungen.
+
+Die Tabelle zählt jede Funktion für jede Prüfung: Die Prüfung lief auf ihr, die Funktion enthält nichts, was die Prüfung betrachtet, oder sie enthält etwas und die Prüfung lief nicht. `nothing left unchecked` ist der Anteil der Funktionen, die für jede Prüfung in den ersten beiden Gruppen liegen. Die Zahl zeigt, wie weit die Prüfungen reichten, entscheidet nicht über das Ergebnis, und eine gelaufene Prüfung kann trotzdem Befunde gemeldet haben.
 
 ## Was es unterscheidet
 
@@ -78,6 +92,7 @@ Die Schleife an [`demo/quickstart.c`](demo/quickstart.c), mit den tatsächlichen
    Scope — the result covers only this:
      - ownership, lifetime and null (`@koichiro`, or a file with no marker): checked in every function
      - NOT checked anywhere: bounds (`@spatial`); locks (`@threadsafe`); initialisation (`@initcheck`); tagged unions (`@typecheck`); references into managed storage (`@refcheck`)
+     - all 1 function(s): every check either ran or had nothing to look at
      - verified (nothing taken on trust): 0 of 1 adopted memory-relevant functions
      - code the preprocessor excluded under these flags was not analysed
    ```
@@ -115,6 +130,7 @@ Die Schleife an [`demo/quickstart.c`](demo/quickstart.c), mit den tatsächlichen
    Scope — the result covers only this:
      - ownership, lifetime and null (`@koichiro`, or a file with no marker): checked in every function
      - NOT checked anywhere: bounds (`@spatial`); locks (`@threadsafe`); initialisation (`@initcheck`); tagged unions (`@typecheck`); references into managed storage (`@refcheck`)
+     - all 1 function(s): every check either ran or had nothing to look at
      - verified (nothing taken on trust): 1 of 1 adopted memory-relevant functions
      - code the preprocessor excluded under these flags was not analysed
    ```
@@ -276,6 +292,12 @@ koichiro --version
   `--compile-commands=PATH` übergeben, oder sie wird durch Aufwärtssuche von der
   Quelldatei automatisch gefunden. Alles nach `--` wird an die clang-Kommandozeile
   angehängt.
+- Das Erzeugen von `compile_commands.json` kann Code des Projekts ausführen: Der
+  Konfigurationsschritt von CMake führt dessen `CMakeLists.txt` aus, und ein Werkzeug, das einen
+  Build aufzeichnet, führt diesen Build aus. Bei nicht vertrauenswürdigem Code erzeugen Sie die
+  Datei in einer isolierten Umgebung, oder übergeben Sie die Quelldateien direkt, mit den nötigen
+  Flags nach `--`. Auch dann wird eine Datenbank in einem übergeordneten Verzeichnis verwendet;
+  mit `--compile-commands=/dev/null` wird keine benutzt. Siehe [SECURITY.md](SECURITY.md).
 - `--project[=compile_commands.json]` analysiert jede Übersetzungseinheit, die die Datenbank
   auflistet. Die Befunde jeder Datei bleiben ihre eigenen (Annotationen gelten pro Datei, ebenso
   die Analyse) — was hinzukommt, ist die **Hülle**: ein vertraglich deklarierter Aufruf einer
@@ -464,6 +486,8 @@ sink(p);  // @move demo::buf   — obligation transferred out; p is now moved-fr
   ein neues, unabhängiges besessenes Objekt mit eigener Verpflichtung, kein bloßer
   Alias.
 - **move**: ein Aufruf in einer Zeile mit `// @move` überträgt die Verpflichtung.
+  Bei einer Zuweisung oder Initialisierung (`y = x;  // @move`) übernimmt das Ziel das Objekt und
+  der Name `x` ist aufgegeben: Ihn danach zu verwenden ist `USE_AFTER_MOVE`.
 - **unsafe**: `// @unsafe` an einer Zeile stellt sie unter Quarantäne — Befunde
   dort werden unterdrückt (Sie übernehmen die Verantwortung). Ein `@unsafe`, das
   nichts abdeckt, wird als `STALE_UNSAFE` gemeldet, wie ein ungenutztes
@@ -675,7 +699,11 @@ die Anteile, die diese Funktion hält:
 ### C++
 
 `// @raii` (oder `// @raii(Name)`) markiert eine Klasse, deren Destruktor freigibt, was sie
-besitzt, und koichiro prüft, dass der Destruktor das tut. Eine solche Klasse ohne eigene
+besitzt, und koichiro prüft, dass der Destruktor das tut: Ein Element, das ein Konstruktor, seine Initialisierungsliste
+oder ein Standard-Elementinitialisierer belegt und das kein eigener Destruktor der Klasse freigibt
+(keiner geschrieben oder `= default` ist der des Compilers, der nichts freigibt), ist ein `LEAK`. Ein
+Destruktor, dessen Klasse einen in einer anderen Datei definierten Konstruktor hat, ist
+`RAII_CONSTRUCTOR_ELSEWHERE`: Was freizugeben ist, ist nicht im Blick. Eine solche Klasse ohne eigene
 Kopieroperationen zu kopieren, ist `MISSING_COPY_CONTROL`, und ein `operator=`, der freigibt,
 bevor er seine Quelle liest, ist `SELF_ASSIGN_UNSAFE`. Ein abgeleitetes Objekt über eine Basisklasse ohne virtuellen
 Destruktor mit `delete` freizugeben, ist `DELETE_NONVIRTUAL_BASE`. `std::unique_ptr` / `std::shared_ptr`,
@@ -742,7 +770,33 @@ Lock-gehalten-Typestate-Durchlauf **verifiziert**, default-red:
 - `// @guarded_by(<field>: <lock>)` (an einer Funktion) oder `// @guarded_by(<lock>)` (an einem
   Struct-Member): Ein Zugriff, ohne dass der Lock nachweislich gehalten wird, ist
   `UNGUARDED_ACCESS`; die Adresse des geschützten Feldes zu nehmen, ist `GUARDED_ESCAPE`.
-- Lock-Ausgleich: `LOCK_LEAKED` / `DOUBLE_LOCK` / `UNLOCK_WITHOUT_LOCK`.
+- Ein Feld einer Struktur, die auch einen Lock enthält, ohne jede Deklaration ist
+  `UNDECLARED_SHARED_FIELD`. Deklarieren Sie es mit `@guarded_by` oder mit `// @set_once`, wenn es
+  vor dem Teilen des Objekts geschrieben und danach nur gelesen wird (ein späteres Schreiben ist
+  `SET_ONCE_WRITTEN`). Locks, Bedingungsvariablen, Atomics und `const`-Felder brauchen keine.
+- `// @unshared(<Parameter>)` an einer Funktion: Während des Aufrufs erreicht kein anderer Thread das
+  Objekt (es wird auf- oder abgebaut), seine Felder brauchen dort keinen Lock. Jeder Aufrufer wird
+  geprüft: mit einem möglicherweise geteilten Objekt ist der Aufruf `NOT_UNSHARED`. Nichts wird
+  geglaubt: Ein im Aufrufer erzeugtes Objekt gehört ihm, bis es gespeichert oder einem Thread
+  gegeben wird, und wieder, sobald alle diese Threads gejoint sind (`pthread_create` /
+  `pthread_join`, auch über ein Array von Threads).
+- Eine lokale Variable, die benutzt oder per `return` verlassen wird, während ein Thread mit ihrer
+  Adresse noch laufen kann, ist `LENT_TO_THREAD`.
+- Eine Struktur ohne Lock oder eine für alle Threads erreichbare Variable ohne Deklaration ist
+  `UNDECLARED_SHARED_DATA`, einmal je Typ und Funktion. Schließen Sie den Code, der sie unter einem
+  Lock benutzt, zwischen `// @lock_start(<Name>: <Lock>)` und `// @lock_end(<Name>)` ein: Was er
+  benutzt, gilt dann als durch diesen Lock geschützt, dort und überall sonst in der Datei. Gemeinsam
+  analysierte Dateien werden verglichen: andere Namen für dieselben Daten oder ein anderer Lock für
+  denselben Namen ist `LOCK_SECTION_MISMATCH`. Ohne Namen: `// @lock_start(<Lock>)` …
+  `// @lock_end(<Lock>)`.
+- `// @confined` an einer solchen Struktur oder Variable: Nur ein Thread zur selben Zeit benutzt sie.
+  `CONFINED_SHARED`, wenn ein Objekt benutzt wird, während ein Thread es hat oder nachdem es für
+  andere gespeichert wurde, oder wenn die Aufrufe zeigen, dass mehrere Threads die Variable
+  erreichen. `// @confined(<Name>)` nennt eine Struktur, die Sie nicht annotieren können.
+- Ein einfacher Zeiger (`int *p`) ist so geschützt wie das, woraus er stammt: aus einem
+  `@guarded_by`-Feld braucht er denselben Lock, aus einem `@set_once`-Feld darf nur gelesen werden.
+  Der Lock in `@guarded_by` kann auch global oder eine `@lock_class` sein.
+- Lock-Ausgleich: `LOCK_LEAKED` / `DOUBLE_LOCK` / `UNLOCK_WITHOUT_LOCK` / `LOCK_NOT_FOLLOWED`.
 - `// @acquires(<lock>)` / `// @releases(<lock>)`: im Rumpf verifiziert (`LOCK_NOT_ACQUIRED`)
   und an Aufrufstellen verbraucht; `// @requires_lock(<lock>)` an einem Callee:
   `REQUIRED_LOCK_NOT_HELD`.
@@ -809,12 +863,13 @@ Argument erreicht oder den der Rumpf behält),
 `BORROW_MOVED` / `UNCONTRACTED_MOVE` (ein Move aus einem Borrow heraus oder in einen Callee, der
 keine Übernahme deklariert), `REALLOC_UNVERIFIED` / `REALLOC_SELF_REASSIGN` (ein `realloc`, dessen
 Ergebnis vor der Verwendung nicht geklärt ist oder dessen einziges Handle überschrieben wird),
-`MISSING_COPY_CONTROL` / `SELF_ASSIGN_UNSAFE` / `DELETE_NONVIRTUAL_BASE` (C++), `UNSUPPORTED_CONSTRUCT` (eine Allokation oder
+`MISSING_COPY_CONTROL` / `SELF_ASSIGN_UNSAFE` / `DELETE_NONVIRTUAL_BASE` / `RAII_CONSTRUCTOR_ELSEWHERE` (C++), `UNSUPPORTED_CONSTRUCT` (eine Allokation oder
 Freigabe in einem Konstrukt, das koichiro nicht modelliert, abgelehnt statt verworfen), sowie die
 Hygieneprüfungen `UNKNOWN_RESOURCE` / `STALE_UNSAFE`. Unter den Opt-in-Achsen:
 `UNVALIDATED_INDEX`, `UNVALIDATED_SIZE`, `INAPPROPRIATE_BOUND`, `INDEX_MAYBE_NEGATIVE`,
 `UNGUARDED_INVARIANT_WRITE`, `INVARIANT_NOT_MAINTAINED` (`@spatial`), `USE_OF_UNINITIALIZED`
 (`@initcheck`), `REF_INVALIDATED`, `REF_UNPROVEN`, `REF_RETURN_UNDECLARED`, `REF_NOT_PRESERVED` (`@refcheck`), `TYPE_CONFUSION` (`@typecheck`) sowie `UNGUARDED_ACCESS`, `GUARDED_ESCAPE`,
+`UNDECLARED_SHARED_FIELD`, `SET_ONCE_WRITTEN`, `UNDECLARED_SHARED_DATA`, `CONFINED_SHARED`, `NOT_UNSHARED`, `LENT_TO_THREAD`, `LOCK_SECTION_MISMATCH`, `LOCK_NOT_FOLLOWED`,
 `LOCK_LEAKED`, `DOUBLE_LOCK`, `UNLOCK_WITHOUT_LOCK`, `LOCK_NOT_ACQUIRED`,
 `REQUIRED_LOCK_NOT_HELD`, `LOCK_ORDER_VIOLATION`, `SAME_CLASS_NO_ORDER`,
 `UNDECLARED_INDIRECT_CALL`, `UNDECLARED_FN_TARGET` (`@threadsafe`). Schleifen
@@ -1104,8 +1159,9 @@ JSON-Datei übergeben, die koichiro wie eine C-Datei analysiert:
 koichiro build/parser.koir.json
 ```
 
-Das Format ist experimentell (`schemaVersion` 0) und deckt Ownership ab: Allokation,
-Freigabe, Verwendung, Kopien, Moves, Rückgaben, Verzweigungen und Schleifen. Es trägt außerdem die
+Das Format ist experimentell (`schemaVersion` 0) und trägt, was jede Prüfung der Engine liest:
+Ownership und Kontrollfluss sowie die Fakten der Prüfungen von Grenzen, Sperren, Initialisierung,
+Tagged Unions und Referenzen, die eine Beschreibung nennt, wenn sie sie enthält. Es trägt außerdem die
 Aufrufe jeder Funktion, sodass eine beschriebene Einheit unter den `sources` eines
 `--safety`-Projekts stehen und zusammen mit dem C-Code geprüft werden kann, den sie aufruft. koichiro lehnt eine
 Beschreibung ab, die es nicht vollständig versteht, und das Frontend schreibt, was es nicht
@@ -1115,8 +1171,8 @@ Beschreibung ab, die es nicht vollständig versteht, und das Frontend schreibt, 
 ## Tests
 
 `tests/*.mc` treiben die Engine direkt an (17 Fälle), `tests/ir/*.koir.json` über das
-IR-Austauschformat (32 Fälle). `tests/c/*.c` und `tests/cpp/*.cpp` tragen
-diese Szenarien plus die annotationsspezifischen Prüfungen in echtem C und C++ (392 Fälle); der
+IR-Austauschformat (96 Fälle). `tests/c/*.c` und `tests/cpp/*.cpp` tragen
+diese Szenarien plus die annotationsspezifischen Prüfungen in echtem C und C++ (410 Fälle); der
 Runner überführt jedes über libclang und prüft die erzeugten Diagnosen — **einschließlich ihrer
 Quellzeile** — gegen die `//EXPECT CODE`-Marker in jeder Datei (in der Zeile selbst oder
 `//EXPECT CODE@LINE`). Eine falsche Zeile oder eine fehlende / überzählige

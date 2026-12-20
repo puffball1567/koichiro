@@ -6,7 +6,7 @@
 
 **AI エージェントと C/C++ を書くために作りました。** [MCP サーバ](#ai-コーディングエージェントと使う-mcp)を通して、エージェントは書いたばかりの C/C++ を検査し、指摘が出た理由と直し方を確かめ、検査が何も報告しなくなるまで繰り返します。メモリ安全性は、書いた後のレビューではなく、エージェントが書く流れの一部になります。エージェントが書いた注釈は、koichiro が検査し続ける規則としてコードに残ります。
 
-> ステータス: **v0.4.4**、開発初期段階です。インタフェース、注釈の語彙、
+> ステータス: **v0.5.0**、開発初期段階です。インタフェース、注釈の語彙、
 > JSON 出力は今後も変わる可能性があります。
 >
 > 0.3.4 までは **kenbi** という名前でした。
@@ -34,16 +34,30 @@ char *dup_name(const char *s) {
 ```console
 $ ./koichiro demo/quickstart.c
 demo/quickstart.c:8: error: leak: 'app::buf' allocated here is never freed or moved [LEAK]
-  checked: ownership; not checked: bounds, locks, initialisation, tagged unions
+  checked: ownership; not checked: bounds, locks, initialisation, tagged unions, references
+── checks over all functions ───────────────────
+  functions analysed        : 1
+                    checked  nothing to check  not checked
+  ownership               1                 0            0
+  bounds                  0                 1            0
+  locks                   0                 1            0
+  initialisation          0                 1            0
+  tagged unions           0                 1            0
+  references              0                 1            0
+  nothing left unchecked    : 1 of 1  (100%)  ← every check ran or had nothing to look at
 ── koichiro coverage ───────────────────────────
   memory-relevant functions : 1
   GREEN (contracted)        : 0  (0%)  ← boundaries declared, modular-trust
   verified (no trust residue): 0  (0%)  ← whole closure covered
   adopted (@koichiro)       : 1  (100%)
   RED (needs fixing)        : 1  (separate from coverage — fix these)
+  flows needing work        : 1 of 1
+      dup_name  ← blocked by: its own findings
 ```
 
 `@koichiro` はファイルを所有権の検査の対象にし、`@mem` は資源の種類とその確保・解放の方法を宣言します。早期 return を `{ free(p); return NULL; }` に直すと、`ok — no findings from the checks that ran` と出て、終了コードは 0 になります。`checked:` の行はすべての結果に付きます。指摘がないと言えるのは、そこに挙げた検査についてだけです。
+
+表は、すべての関数をすべての検査について数えたものです。検査がその関数で実行された、その関数に検査が見る対象がない、対象があるのに検査が実行されなかった、の 3 つに分けます。`nothing left unchecked` は、どの検査についても前の 2 つに入る関数の割合です。検査が届いた範囲を示す数字で、合否には使いません。検査が実行された関数にも、指摘が出ていることはあります。
 
 ## ほかのツールとの違い
 
@@ -78,6 +92,7 @@ demo/quickstart.c:8: error: leak: 'app::buf' allocated here is never freed or mo
    Scope — the result covers only this:
      - ownership, lifetime and null (`@koichiro`, or a file with no marker): checked in every function
      - NOT checked anywhere: bounds (`@spatial`); locks (`@threadsafe`); initialisation (`@initcheck`); tagged unions (`@typecheck`); references into managed storage (`@refcheck`)
+     - all 1 function(s): every check either ran or had nothing to look at
      - verified (nothing taken on trust): 0 of 1 adopted memory-relevant functions
      - code the preprocessor excluded under these flags was not analysed
    ```
@@ -115,6 +130,7 @@ demo/quickstart.c:8: error: leak: 'app::buf' allocated here is never freed or mo
    Scope — the result covers only this:
      - ownership, lifetime and null (`@koichiro`, or a file with no marker): checked in every function
      - NOT checked anywhere: bounds (`@spatial`); locks (`@threadsafe`); initialisation (`@initcheck`); tagged unions (`@typecheck`); references into managed storage (`@refcheck`)
+     - all 1 function(s): every check either ran or had nothing to look at
      - verified (nothing taken on trust): 1 of 1 adopted memory-relevant functions
      - code the preprocessor excluded under these flags was not analysed
    ```
@@ -274,6 +290,11 @@ koichiro --version
 - C/C++ ではパースフラグを `compile_commands.json` から取得します。
   `--compile-commands=PATH` で渡すか、ソースファイルから上方向に辿って自動検出します。
   `--` 以降は clang コマンドラインに追加されます。
+- `compile_commands.json` の作成時には、対象プロジェクトのコードが実行されることがあります。CMake の
+  configure は `CMakeLists.txt` を実行し、ビルドを記録するツールはそのビルドを実行します。信頼できない
+  コードを調べるときは、隔離した環境で作成するか、ソースファイルを直接渡して必要なフラグを `--` の後に
+  指定してください。直接渡した場合も、上位のディレクトリにデータベースがあれば使われます。使わせない
+  ときは `--compile-commands=/dev/null` を付けます。[SECURITY.md](SECURITY.md) も参照してください。
 - `--project[=compile_commands.json]` は、データベースに列挙されたすべての翻訳単位を解析します。
   各ファイルの findings はそのファイル固有のままです（注釈はファイルスコープで、解析も同様です）。
   これが加えるのは **閉包** です: 解析対象の別の単位で定義された関数へのコントラクト付き呼び出しは、
@@ -452,6 +473,8 @@ sink(p);  // @move demo::buf   — obligation transferred out; p is now moved-fr
 - **copy**: 代入上の `// @copy <resource>` は *ディープ* コピーを表す —— 単なる別名で
   はなく、独自の義務を持つ新たな独立した所有オブジェクト。
 - **move**: `// @move` を伴う行の呼び出しは義務を外へ移譲する。
+  代入や初期化（`y = x;  // @move`）では、代入先がオブジェクトを引き取り、`x` という名前は
+  手放される。その後 `x` を使うと `USE_AFTER_MOVE`。
 - **unsafe**: 行上の `// @unsafe` はその行を隔離する —— そこの findings は抑制される
   （あなたが責任を負う）。何もカバーしない `@unsafe` は、未使用の lint-disable のように
   `STALE_UNSAFE` として報告される。
@@ -627,7 +650,11 @@ void buf_release(Buf *b);       /* 1 つ返す。0 になれば解放 */
 ### C++
 
 `// @raii`（または `// @raii(Name)`）は、デストラクタが所有物を解放するクラスを示し、koichiro は
-デストラクタが実際に解放することを検査します。独自のコピー操作を持たないそのようなクラスをコピーすると
+デストラクタが実際に解放することを検査します。コンストラクタ本体、そのメンバ初期化子リスト、
+デフォルトメンバ初期化子のいずれかで確保したメンバを、クラス自身のデストラクタが解放しなければ
+`LEAK` です（デストラクタを書かない、または `= default` にすると、何も解放しないコンパイラ生成の
+ものになります）。別のファイルで定義されたコンストラクタを持つクラスのデストラクタは、解放すべき
+ものが見えないため `RAII_CONSTRUCTOR_ELSEWHERE` です。独自のコピー操作を持たないそのようなクラスをコピーすると
 `MISSING_COPY_CONTROL`、コピー元を読む前に解放する `operator=` は `SELF_ASSIGN_UNSAFE` です。
 派生クラスのオブジェクトを、仮想デストラクタを持たない基底クラス経由で `delete` すると `DELETE_NONVIRTUAL_BASE` です。
 `std::unique_ptr` / `std::shared_ptr`、`std::move`、`.get()` / `.release()` / `.reset()`、
@@ -691,7 +718,31 @@ default-red で **検証** されます:
 - `// @guarded_by(<field>: <lock>)`（関数に付ける）または `// @guarded_by(<lock>)`（構造体メンバに
   付ける）: ロックの保持が証明されないアクセスは `UNGUARDED_ACCESS`。ガードされたフィールドの
   アドレスを取ると `GUARDED_ESCAPE`。
-- ロックの釣り合い: `LOCK_LEAKED` / `DOUBLE_LOCK` / `UNLOCK_WITHOUT_LOCK`。
+- ロックも持つ構造体のフィールドで、何も宣言されていないものは `UNDECLARED_SHARED_FIELD`。
+  `@guarded_by` を宣言するか、共有前に書いて以後は読むだけなら `// @set_once` を宣言します
+  （以後の書き込みは `SET_ONCE_WRITTEN`）。ロック、条件変数、アトミック、`const` のフィールドに
+  宣言は要りません。
+- `// @unshared(<引数>)`（関数に付ける）: 呼び出しの間、他のスレッドはそのオブジェクトに到達できません
+  （初期化中、または破棄中）。そのためフィールドにロックは要りません。すべての呼び出し元を検査し、
+  共有されている可能性のあるオブジェクトを渡すと `NOT_UNSHARED` です。宣言を信用するのではなく追跡します。
+  呼び出し側で作ったオブジェクトは、どこかに格納するかスレッドに渡すまではその関数だけのもので、渡した
+  スレッドがすべて join されれば元に戻ります（`pthread_create` / `pthread_join`、スレッドの配列も可）。
+- アドレスを渡したスレッドがまだ動いている可能性があるうちに、ローカル変数を使うか `return` すると
+  `LENT_TO_THREAD` です。
+- ロックを持たない構造体と、どのスレッドからも届く変数は、宣言がなければ `UNDECLARED_SHARED_DATA`
+  です（型と関数ごとに1回）。ロック下で使うコードを `// @lock_start(<名前>: <ロック>)` と
+  `// @lock_end(<名前>)` で囲むと、そこで使うデータはそのロックで守ると宣言したことになり、ファイル内の
+  他の場所でも検査します。まとめて解析したファイル同士も照合し、同じデータに違う名前、または同じ名前に
+  違うロックがあれば `LOCK_SECTION_MISMATCH` です。名前を省くときは `// @lock_start(<ロック>)` …
+  `// @lock_end(<ロック>)` と書きます。
+- その構造体や変数に `// @confined` を付けると、一度に1つのスレッドだけが使うという宣言になります。
+  スレッドに渡している間や他から見える場所に格納した後に使った場合、また呼び出し関係から複数のスレッドが
+  変数に届くと分かる場合は `CONFINED_SHARED` です。注釈を付けられない構造体は `// @confined(<名前>)` で
+  指定します。
+- 単純なポインタ（`int *p`）は、取り出し元と同じ保護を受けます。`@guarded_by` のフィールドから取れば同じ
+  ロックが必要で、`@set_once` のフィールドから取れば読むだけです。`@guarded_by` のロックには、グローバル
+  変数や `@lock_class` も指定できます。
+- ロックの釣り合い: `LOCK_LEAKED` / `DOUBLE_LOCK` / `UNLOCK_WITHOUT_LOCK` / `LOCK_NOT_FOLLOWED`。
 - `// @acquires(<lock>)` / `// @releases(<lock>)`: 本体で検証され（`LOCK_NOT_ACQUIRED`）、
   呼び出し箇所で消費される。callee 上の `// @requires_lock(<lock>)`: `REQUIRED_LOCK_NOT_HELD`。
 - `// @lock_order(<a> < <b>)`: `LOCK_ORDER_VIOLATION`（AB-BA デッドロック —— Rust が与えない保証）。
@@ -750,12 +801,13 @@ use <var> | free <var> | move <var> | if / else / endif
 `FREE_NONHEAP`（スタックなどヒープ以外の記憶域を指すポインタの `free`）、`BORROW_MOVED` /
 `UNCONTRACTED_MOVE`（借用からの move、または受け取りを宣言しない callee への move）、
 `REALLOC_UNVERIFIED` / `REALLOC_SELF_REASSIGN`（結果が使用前に確定しない `realloc`、または唯一の
-ハンドルが上書きされる `realloc`）、`MISSING_COPY_CONTROL` / `SELF_ASSIGN_UNSAFE` / `DELETE_NONVIRTUAL_BASE`（C++）、
+ハンドルが上書きされる `realloc`）、`MISSING_COPY_CONTROL` / `SELF_ASSIGN_UNSAFE` / `DELETE_NONVIRTUAL_BASE` / `RAII_CONSTRUCTOR_ELSEWHERE`（C++）、
 `UNSUPPORTED_CONSTRUCT`（koichiro がモデル化しない構文内の確保や解放。捨てずに拒否する）、
 加えて `UNKNOWN_RESOURCE` / `STALE_UNSAFE` の衛生チェック。opt-in の軸の下では:
 `UNVALIDATED_INDEX`、`UNVALIDATED_SIZE`、`INAPPROPRIATE_BOUND`、`INDEX_MAYBE_NEGATIVE`、
 `UNGUARDED_INVARIANT_WRITE`、`INVARIANT_NOT_MAINTAINED`（`@spatial`）、`USE_OF_UNINITIALIZED`
 （`@initcheck`）、`REF_INVALIDATED`、`REF_UNPROVEN`、`REF_RETURN_UNDECLARED`、`REF_NOT_PRESERVED`（`@refcheck`）、`TYPE_CONFUSION`（`@typecheck`）、そして `UNGUARDED_ACCESS`、`GUARDED_ESCAPE`、
+`UNDECLARED_SHARED_FIELD`、`SET_ONCE_WRITTEN`、`UNDECLARED_SHARED_DATA`、`CONFINED_SHARED`、`NOT_UNSHARED`、`LENT_TO_THREAD`、`LOCK_SECTION_MISMATCH`、`LOCK_NOT_FOLLOWED`、
 `LOCK_LEAKED`、`DOUBLE_LOCK`、`UNLOCK_WITHOUT_LOCK`、`LOCK_NOT_ACQUIRED`、
 `REQUIRED_LOCK_NOT_HELD`、`LOCK_ORDER_VIOLATION`、`SAME_CLASS_NO_ORDER`、
 `UNDECLARED_INDIRECT_CALL`、`UNDECLARED_FN_TARGET`（`@threadsafe`）。ループ
@@ -1023,8 +1075,9 @@ koichiro はそれを C のファイルと同じように解析します。
 koichiro build/parser.koir.json
 ```
 
-この形式は実験的（`schemaVersion` 0）で、所有権を扱います（確保、解放、使用、コピー、
-移動、戻り、分岐、ループ）。各関数が行う呼び出しも記述できるので、記述した単位を `--safety` の
+この形式は実験的（`schemaVersion` 0）で、エンジンの検査が読む情報をすべて記述できます。所有権と
+制御の流れに加え、範囲・ロック・初期化・タグ付き共用体・参照の検査に必要な事実も書けます
+（どの検査の情報を含むかは記述の中で示します）。各関数が行う呼び出しも記述できるので、記述した単位を `--safety` の
 プロジェクトの `sources` に並べ、呼び出し先の C のコードと合わせて検査できます。koichiro は完全には理解できない記述を拒否し、フロントエンドは
 翻訳できなかった構文を `unsupported` という操作として書きます（これは報告されます）。
 詳しくは [docs/ir_interchange.md](docs/ir_interchange.md)（英語）を参照してください。
@@ -1032,8 +1085,8 @@ koichiro build/parser.koir.json
 ## テスト
 
 `tests/*.mc` はエンジンを直接駆動し（17 ケース）、`tests/ir/*.koir.json` は IR 交換形式を
-通して駆動します（32 ケース）。`tests/c/*.c` と `tests/cpp/*.cpp` は、
-それらのシナリオに加えて注釈固有のチェックを実際の C / C++ で書いたものです（392 ケース）。ランナーは
+通して駆動します（96 ケース）。`tests/c/*.c` と `tests/cpp/*.cpp` は、
+それらのシナリオに加えて注釈固有のチェックを実際の C / C++ で書いたものです（410 ケース）。ランナーは
 各ファイルを libclang で lowering し、生成された診断を —— **その発生行も含めて** —— 各ファイルの
 `//EXPECT CODE` マーカー（その行自体に書くか、`//EXPECT CODE@LINE`）と突き合わせて検証します。
 行が違っても、診断の過不足があっても suite は失敗します。`tests/run_tests_project.nim` は

@@ -9,7 +9,7 @@
 ## …): the reader of the finding wrote no such comment.
 
 import std/[os, strutils, algorithm]
-import "../src/ir_json", "../src/analyze"
+import "../src/ir_json", "../src/analyze", "../src/protocol_tree"
 
 let dir = currentSourcePath().parentDir() / "ir"
 var names: seq[string]
@@ -46,6 +46,33 @@ for path in names:
     echo "FAIL  ", extractFilename(path)
     echo "  expected: ", expected
     echo "  got:      ", got
+
+# every operation of the table is in the document, with every member it has
+let doc = readFile(dir.parentDir().parentDir() / "docs" / "ir_interchange.md").splitLines()
+for (op, members) in tableOperations():
+  inc ran
+  var row = ""
+  for line in doc:
+    if line.startsWith("| `" & op & "` |"): row = line
+  var missing: seq[string]
+  for m in members:
+    if "`" & m & "`" notin row: missing.add m
+  if row.len == 0 or missing.len > 0:
+    inc failed
+    echo "FAIL  docs/ir_interchange.md: the row of '", op, "' is missing, or lacks ", missing
+
+for (table, kind, members) in treeShapes():        # the nodes of `order` likewise
+  inc ran
+  var documented = false
+  for line in doc:
+    if line.startsWith("| `" & kind.replace("|", "\\|") & "` |"):
+      var all = true
+      for m in members:
+        if "`" & m & "`" notin line: all = false
+      if all: documented = true
+  if not documented:
+    inc failed
+    echo "FAIL  docs/ir_interchange.md: the ", table, " '", kind, "' is missing, or lacks a member"
 
 echo "---"
 echo ran - failed, "/", ran, " passed"

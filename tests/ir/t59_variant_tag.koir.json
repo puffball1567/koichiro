@@ -1,0 +1,43 @@
+{
+ "schemaVersion": 0,
+ "checks": {
+  "unions": true
+ },
+ "functions": [
+  {
+   "name": "f",
+   "line": 1,
+   "body": [
+    {
+     "op": "variant",
+     "line": 2,
+     "member": "u.a",
+     "tag": "tag",
+     "value": 1
+    },
+    {
+     "op": "if",
+     "line": 3,
+     "facts": {
+      "tagFacts": [
+       {
+        "key": "tag",
+        "value": 1,
+        "onThen": true
+       }
+      ]
+     },
+     "then": [
+      {
+       "op": "variant",
+       "line": 4,
+       "member": "u.a",
+       "tag": "tag",
+       "value": 1
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

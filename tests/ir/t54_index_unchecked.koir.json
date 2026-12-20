@@ -1,0 +1,26 @@
+{
+ "schemaVersion": 0,
+ "checks": {
+  "bounds": true
+ },
+ "functions": [
+  {
+   "name": "f",
+   "line": 1,
+   "body": [
+    {
+     "op": "unbounded",
+     "line": 2,
+     "value": "i"
+    },
+    {
+     "op": "index",
+     "line": 3,
+     "value": "i",
+     "size": 8,
+     "sign": "u"
+    }
+   ]
+  }
+ ]
+}

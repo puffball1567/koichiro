@@ -57,6 +57,21 @@ type
                           ## uncontracted escape boundary, an uncovered contracted
                           ## callee (trusted frontier), or a RED covered callee
 
+  Axis* = enum
+    ## The independent checks koichiro runs on a function, each opted into separately.
+    axOwnership = "ownership"       ## lifetime, ownership and null: `@koichiro`, or a file with no marker
+    axBounds = "bounds"             ## `@spatial`
+    axLocks = "locks"               ## `@threadsafe`
+    axInit = "initialisation"       ## `@initcheck`
+    axUnions = "taggedUnions"       ## `@typecheck`
+    axRefs = "references"           ## `@refcheck`
+
+  AxisCount* = tuple[checked, nothing, unchecked: int]
+    ## Where the functions stand for one check. `checked`: the check ran on the function and
+    ## the function holds something it looks at. `nothing`: the function holds nothing the
+    ## check looks at, so whether it ran makes no difference. `unchecked`: the function holds
+    ## something the check looks at and the check did not run there.
+
   CoverageStats* = object
     ## Adoption / safety coverage over memory-relevant functions. "Adopted" requires an explicit
     ## `@koichiro` marker — the no-marker convenience (a single file checked as
@@ -98,6 +113,13 @@ type
                        ## translation unit, the merge key (`file::name` for a `static`) across
                        ## a project, where two files may each define a different `static f`.
     flows*: seq[FlowInfo] ## per-entry-point flows, sorted by entry name
+    allFuncs*: int     ## every function analysed, memory-relevant or not: the denominator of
+                       ## `axes` and `settled`
+    axes*: array[Axis, AxisCount]
+                       ## per check, how the functions divide (see AxisCount). A report, never a
+                       ## gate: a function a check did not run on is not a finding.
+    settled*: int      ## functions no check left unchecked: for each check it either ran or the
+                       ## function holds nothing it looks at
 
   ProjectUnit* = object
     ## What one analysed translation unit contributes to PROJECT-level coverage: its
@@ -113,16 +135,20 @@ type
     blocks*: int            ## its block-level `@koichiro` adoptions
     contractPackages*: seq[ContractPackage]  ## the shipped contract sets it applied
     resources*: Table[string, Resource]  ## the resources it declares
+    lockSections*: typeof(Program().lockSections)  ## its `@lock_start` .. `@lock_end` sections
     returned*: Table[string, seq[string]]  ## function -> the resources whose objects it returns
     releases*: Table[string, seq[string]]  ## function -> what it releases the objects it is
                                            ## handed (its `frees` parameters) with
+    allFuncs*: int          ## how many functions it defines
+    axes*: array[Axis, AxisCount]  ## how they divide, per check
+    settled*: int           ## those no check left unchecked
 
   StateMap = Table[int, set[AllocState]]
   PathState = tuple[st: StateMap, nst: NullState,
                     vo: Table[string, int], iv: Table[string, bool],
                     io: Table[string, int], uo, amb: HashSet[string],
                     tie: Table[string, tuple[other: string, srcDisp: string, resDisp: string, line: int, isResult: bool]],
-                    stale: HashSet[string]]
+                    stale: HashSet[string], mv: Table[string, int]]
     ## A path diverted by `break` / `continue`: its ownership state, its null state AND its
     ## variable -> origin bindings. The bindings travel with it because what is live on THAT
     ## path decides which origins still matter at the join (see dropOrphanedFreed). `uo` is
@@ -134,7 +160,7 @@ type
   LabelDeposit = tuple[st: StateMap, nst: NullState,
                        tie: Table[string, tuple[other: string, srcDisp: string,
                                                 resDisp: string, line: int, isResult: bool]],
-                       stale: HashSet[string]]
+                       stale: HashSet[string], mv: Table[string, int]]
     ## a state deposited on a forward-goto's target label. The realloc facts ride along: a
     ## `goto` that leaves while a realloc pair is unsettled must not have that fact laundered
     ## by whichever edge happens to reach the label last.
@@ -181,6 +207,9 @@ type
                                      ## origin stands for the whole intrusive COLLECTION, not
                                      ## one object, so a release through a cursor removes an
                                      ## ELEMENT and only a declared `@drains` loop discharges it
+    leftover: Table[int, int]        ## a merge (conflatedOrigins) of two objects that were both
+                                     ## alive at the join -> the line the one left behind was
+                                     ## allocated at: ONE release of the merge leaves the other one owned
     conflatedOrigins: HashSet[int]   ## origins that are a MERGE of two distinct allocations,
                                      ## made because one handle could name either at a join
                                      ## while ANOTHER live handle still told them apart. A
@@ -324,6 +353,7 @@ type
     reallocTie: Table[string, tuple[other: string, srcDisp: string, resDisp: string, line: int, isResult: bool]]
     staleAfterRealloc: HashSet[string]
     predFacts: PredFacts
+    leftover: Table[int, int]
     listOrigins, listReleased, conflatedOrigins: HashSet[int]
     originLink: Table[int, string]
     localAddrVars: HashSet[string]
@@ -382,6 +412,14 @@ proc contractWord(a: Analyzer, name: string): string =
   ## an interchange description — by the name the description gives it.
   if a.prog.described: "`" & name & "`" else: "`@" & name & "`"
 
+proc cw(a: Analyzer, name: string): string =
+  ## A contract named inside a sentence: `@frees` for C, the description's own word otherwise.
+  if a.prog.described: "`" & name & "`" else: "@" & name
+
+proc orUnsafe(a: Analyzer, what: string): string =
+  ## The closing advice to vouch for a line, which only a C or C++ source can do.
+  if a.prog.described: "." else: ", or mark this " & what & " @unsafe."
+
 proc addDiag(a: var Analyzer, line: int, code, msg: string, sev = sevError) =
   if a.silent: return            # a loop-fixpoint dry run — only the final pass emits
   a.diags.add Diag(line: line, code: code, msg: msg, sev: sev)
@@ -394,7 +432,7 @@ proc captureWorld(a: Analyzer): OriginWorld =
     reallocTie: a.reallocTie, staleAfterRealloc: a.staleAfterRealloc,
     predFacts: a.predFacts,
     listOrigins: a.listOrigins, listReleased: a.listReleased, originLink: a.originLink,
-    conflatedOrigins: a.conflatedOrigins,
+    conflatedOrigins: a.conflatedOrigins, leftover: a.leftover,
     localAddrVars: a.localAddrVars,
     originRes: a.originRes, originDecl: a.originDecl, originDisp: a.originDisp,
     fieldBase: a.fieldBase, baseEscaped: a.baseEscaped,
@@ -417,6 +455,7 @@ proc restoreWorld(a: var Analyzer, w: OriginWorld) =
   a.predFacts = w.predFacts
   a.listOrigins = w.listOrigins; a.listReleased = w.listReleased
   a.originLink = w.originLink; a.conflatedOrigins = w.conflatedOrigins
+  a.leftover = w.leftover
   a.localAddrVars = w.localAddrVars
   a.originRes = w.originRes; a.originDecl = w.originDecl; a.originDisp = w.originDisp
   a.fieldBase = w.fieldBase; a.baseEscaped = w.baseEscaped
@@ -480,9 +519,30 @@ proc handleMoved(a: Analyzer, key: string): bool =
   ## Is this owner HANDLE moved-from (ikRaiiMove) while still bound to the origin it gave away?
   key in a.movedHandles and key in a.varOrigin and a.movedHandles[key] == a.varOrigin[key]
 
+proc undeclaredResource(a: var Analyzer, s: Stmt) =
+  ## Mandatory discipline: in a covered (`@koichiro`) function every allocation must
+  ## declare its intent with `@mem` — an un-declared resource is RED (you can't
+  ## reach GREEN by skipping the "obvious" annotation). Outside covered scope it
+  ## is only an advisory invitation (and is dropped with the rest anyway).
+  if s.b in a.prog.resources: return
+  if a.curCovered:
+    a.addDiag(s.line, "UNKNOWN_RESOURCE",
+      "allocation of undeclared resource '" & s.b & "' — declare it with @mem " &
+      "(free / owner) so its intent is checkable")
+  else:
+    a.addDiag(s.line, "UNKNOWN_RESOURCE",
+      "resource '" & s.b & "' is not declared with @mem", sevWarning)
+
 proc untrackedRelease(a: var Analyzer, line: int, disp: string) =
   ## A deallocator called on a pointer koichiro cannot place: the default-red question, asked
   ## the same way whether the handle was never tracked or was REBOUND to something unplaceable.
+  if a.prog.described:
+    a.addDiag(line, "UNCONTRACTED_RELEASE",
+      "'" & disp & "' is released here but nothing accounts for its ownership: it is not " &
+      "allocated here, not the result of a function that hands ownership to its caller " &
+      "(`ownsReturn`), and not a parameter with a contract. Describe where it comes from so " &
+      "the release can be checked.")
+    return
   a.addDiag(line, "UNCONTRACTED_RELEASE",
     "'" & disp & "' is freed here but koichiro cannot account for its ownership — its " &
     "origin is not tracked (not allocated here, not a declared @owns result, not a " &
@@ -581,18 +641,22 @@ proc scanThrowLeaks(a: var Analyzer, s: Stmt, st: StateMap) =
     if o in a.contractOrigins:
       a.throwReported.incl o
       a.addDiag(s.line, "LEAK_ON_THROW",
-        "'" & disp & "' is declared `@frees` but is still owned when '" & s.a & "' may throw — " &
+        "'" & disp & "' is declared " & a.contractWord("frees") & " but is still owned when '" &
+        s.a & "' may throw — " &
         "on that path it is never freed and the contract is not honoured. Release it before " &
-        "the call, or prove the callee cannot throw (`noexcept`, or vouch it `@nothrow`).")
+        "the call" & (if a.prog.described: "."
+                      else: ", or prove the callee cannot throw (`noexcept`, or vouch it `@nothrow`)."))
     else:
       let resName = a.originRes.getOrDefault(o, "")
       if resName notin a.prog.resources: continue   # undeclared: UNKNOWN_RESOURCE already said so
       a.throwReported.incl o
       a.addDiag(s.line, "LEAK_ON_THROW",
         "'" & resName & "' (" & disp & ") is owned here but '" & s.a & "' may throw — on that " &
-        "path it is never released. Hold it in an RAII owner (unique_ptr / an `@raii` class), " &
+        "path it is never released. " &
+        (if a.prog.described: "Release it before the call."
+         else: "Hold it in an RAII owner (unique_ptr / an `@raii` class), " &
         "release it before the call, or prove the callee cannot throw (`noexcept`, or vouch " &
-        "it `@nothrow`; `-fno-exceptions` turns the axis off for a no-exception build).")
+        "it `@nothrow`; `-fno-exceptions` turns the axis off for a no-exception build)."))
 
 proc reportSkippedDestructors(a: var Analyzer, s: Stmt, jumps: string, afterLine = 0)
 
@@ -618,7 +682,7 @@ proc scanLongjmp(a: var Analyzer, s: Stmt, st: StateMap, nst: NullState) =
       if f.len != 2: continue
       a.landingDeposits.mgetOrPut(parseInt(f[0]), @[]).add (st, nst, a.varOrigin,
         a.interiorVar, a.interiorOff, a.unknownOrigin, a.ambiguousHandles, a.reallocTie,
-        a.staleAfterRealloc)
+        a.staleAfterRealloc, a.movedHandles)
       a.reportSkippedDestructors(s, "'" & callee & "' may longjmp back to this function's setjmp",
                                  parseInt(f[1]))
     if (s.off and 32) == 0: return
@@ -795,6 +859,9 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
   of ikIndex, ikValidate, ikTaint, ikValueCopy, ikMaintainsCheck, ikEstablishCheck,
      ikLowBound, ikLowInvariantCheck, ikScalarStep, ikArgLowCheck, ikArgRelCheck,
      ikLockAcquire, ikLockRelease, ikGuardedAccess, ikRequiredLockCall, ikGuardedEscape,
+     ikSharedUndeclared, ikSetOnceAccess, ikLockRebind, ikUnsharedStart, ikUnsharedEnd,
+     ikConfinedUse, ikConfinedShared, ikUnsharedCall, ikLockCall, ikLockUnknown,
+     ikThreadStart, ikThreadJoin, ikLentUse, ikLentRound, ikPtrLoad, ikPtrUse, ikPtrTaken,
      ikIndirectCall, ikFnAssign,
      ikInitWrite, ikInitRead, ikVariantAccess,
      ikRefDerive, ikRefUse, ikRefInvalidate, ikRefNotPreserved, ikRefReturn, ikRefDistinct,
@@ -803,7 +870,8 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
     # the front-end emits this only at a statement-level call whose result is
     # discarded; the callee is declared `@must_use`, so dropping it is the bug.
     a.addDiag(s.line, "UNUSED_MUST_USE",
-      "result of '" & s.a & "' is discarded but it is declared `@must_use`")
+      "result of '" & s.a & "' is discarded but it is declared " &
+      (if a.prog.described: "as a result that has to be used" else: "`@must_use`"))
   of ikInvariantWrite:
     # the front-end emits this only for an UNANNOTATED write to a field declared under
     # an `@invariant`. Every write to a protected field must declare its effect, or the
@@ -835,9 +903,14 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
       st[o] = (st.getOrDefault(o) - {asOwned}) + {asEscaped}
       if o notin a.borrowedOrigins and s.line notin a.prog.escapesLines:
         a.addDiag(s.line, "ESCAPE_UNCHECKED",
+          (if a.prog.described:
+             "ownership of '" & s.a & "' is stored into a location that is not followed — from " &
+             "here its release is unchecked. If another owner takes it, mark the store " &
+             "`declared`; otherwise release it here."
+           else:
           "ownership of '" & s.a & "' is stored into a location koichiro cannot follow (a raw " &
           "field / `*p` / `arr[i]`) — from here its release is unchecked. If an external owner " &
-          "takes it, declare `@escapes` on this line; otherwise free it here (or `@unsafe`).")
+          "takes it, declare `@escapes` on this line; otherwise free it here (or `@unsafe`)."))
   of ikObligation:
     # a `@frees` parameter enters the function already owning an obligation to
     # free it; if the body doesn't, that's a contract violation (not a leak).
@@ -1266,12 +1339,14 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
     if s.keyA in a.varOrigin:
       let o = a.varOrigin[s.keyA]
       let cur = st.getOrDefault(o)
-      if o in a.conflatedOrigins:
+      if a.handleMoved(s.keyA):
+        a.addDiag(s.line, "USE_AFTER_MOVE", "dereference of '" & s.a & "' after move")
+      elif o in a.conflatedOrigins:
         if asFreed in cur:
           a.addDiag(s.line, "POSSIBLE_USE_AFTER_FREE",
             "'" & s.a & "' may already have been freed: two allocations reach this point " &
             "through one variable, so koichiro cannot tell which object this dereference " &
-            "touches. Give each allocation its own handle, or mark this use @unsafe.")
+            "touches. Give each allocation its own handle" & a.orUnsafe("use"))
       elif s.keyA in a.removedHandles:
         a.addDiag(s.line, "USE_AFTER_FREE",
           "dereference of '" & s.a & "' after its element was freed")
@@ -1281,9 +1356,7 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
           a.addDiag(s.line, "POSSIBLE_USE_AFTER_FREE",
             "'" & s.a & "' may already have been freed: it is reassigned on one path and not " &
             "on another, so koichiro cannot tell which object this dereference touches. Give the " &
-            "handle one identity (a separate variable per object), or mark this use @unsafe.")
-      elif a.handleMoved(s.keyA):
-        a.addDiag(s.line, "USE_AFTER_MOVE", "dereference of '" & s.a & "' after move")
+            "handle one identity (a separate variable per object)" & a.orUnsafe("use"))
       elif asFreed in cur:
         a.addDiag(s.line, "USE_AFTER_FREE", "dereference of '" & s.a & "' after free")
       elif asMoved in cur:
@@ -1295,9 +1368,11 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
         let mb = a.maybeFreedBy.getOrDefault(o)
         a.addDiag(s.line, "POSSIBLE_USE_AFTER_FREE",
           "use-after-free risk: '" & s.a & "' may already have been freed by '" &
-          mb.callee & "' at line " & $mb.line & " (its body frees it, but it declares no @frees " &
-          "contract, so the ownership transfer is unverifiable). Declare @frees there if it takes " &
-          "ownership (then this use is a confirmed bug to fix), or @borrows if it does not.")
+          mb.callee & "' at line " & $mb.line & " (its body frees it, but it declares no " & a.cw("frees") &
+          " contract, so the ownership transfer is unverifiable). Declare " & a.cw("frees") &
+          " there if it takes " &
+          "ownership (then this use is a confirmed bug to fix), or " & a.cw("borrows") &
+          " if it does not.")
   of ikAlloc:
     a.staleAfterRealloc.excl s.keyA
     nst.del s.keyA                  # rebound: no longer the null constant
@@ -1315,18 +1390,7 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
     if s.cKey.len > 0:
       a.listOrigins.incl o
       a.originLink[o] = s.cKey
-    if s.b notin a.prog.resources:
-      # Mandatory discipline: in a covered (`@koichiro`) function every allocation must
-      # declare its intent with `@mem` — an un-declared resource is RED (you can't
-      # reach GREEN by skipping the "obvious" annotation). Outside covered scope it
-      # is only an advisory invitation (and is dropped with the rest anyway).
-      if a.curCovered:
-        a.addDiag(s.line, "UNKNOWN_RESOURCE",
-          "allocation of undeclared resource '" & s.b & "' — declare it with @mem " &
-          "(free / owner) so its intent is checkable")
-      else:
-        a.addDiag(s.line, "UNKNOWN_RESOURCE",
-          "resource '" & s.b & "' is not declared with @mem", sevWarning)
+    a.undeclaredResource(s)
   of ikFieldAlloc:
     # a pointer allocated directly into a one-level field path `b->buf`. Tracked
     # for double-free / UAF through the field; excluded from the leak scan (the
@@ -1342,7 +1406,10 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
     a.fieldOrigins.incl o
     if s.cKey.len > 0 and s.off == 1: a.fieldBase[o] = s.cKey  # only a function-LOCAL container
     st[o] = {asOwned}
+    a.undeclaredResource(s)       # where the result is stored changes nothing about declaring it
   of ikFieldStore:
+    if a.handleMoved(s.keyA) and s.line notin a.prog.declaredMoves:
+      a.addDiag(s.line, "USE_AFTER_MOVE", "use of '" & s.a & "' after move")
     a.baseEscaped.incl s.keyA        # stored into a field: the container carries its own fields
     # `b->buf = p`: the field takes ownership of the tracked pointer `p` (keyA). Re-key its origin
     # to the field path (bKey) so a double-free / use-after-free THROUGH `b->buf` is checked (like
@@ -1358,6 +1425,9 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
         a.varOrigin[s.bKey] = o
         a.interiorVar[s.bKey] = false
   of ikCopy:
+    # a name given up by a declared move names nothing to copy (the move itself is checked as one)
+    if a.handleMoved(s.keyB) and s.line notin a.prog.declaredMoves:
+      a.addDiag(s.line, "USE_AFTER_MOVE", "use of '" & s.b & "' after move")
     a.staleAfterRealloc.excl s.keyA   # re-bound: `p = tmp` is the reconciliation itself
     nst.del s.keyA                  # rebound: no longer the null constant
     if nst.getOrDefault(s.keyB, nkNonNull) == nkNull:
@@ -1456,12 +1526,15 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
     if s.keyA in a.removedHandles:
       a.addDiag(s.line, "USE_AFTER_FREE", "use of '" & s.a & "' after its element was freed")
       return
+    if a.handleMoved(s.keyA):
+      a.addDiag(s.line, "USE_AFTER_MOVE", "use of '" & s.a & "' after move")
+      return
     if o in a.conflatedOrigins:
       if asFreed in st.getOrDefault(o):
         a.addDiag(s.line, "POSSIBLE_USE_AFTER_FREE",
           "'" & s.a & "' may already have been freed: two allocations reach this point through " &
           "one variable, so koichiro cannot tell which object this use touches. Give each " &
-          "allocation its own handle, or mark this use @unsafe.")
+          "allocation its own handle" & a.orUnsafe("use"))
       return
     if s.keyA in a.ambiguousHandles:
       # may be this origin, may be an object koichiro cannot place: a use is a risk to surface,
@@ -1470,10 +1543,7 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
         a.addDiag(s.line, "POSSIBLE_USE_AFTER_FREE",
           "'" & s.a & "' may already have been freed: it is reassigned on one path and not " &
           "on another, so koichiro cannot tell which object this use touches. Give the handle " &
-          "one identity (a separate variable per object), or mark this use @unsafe.")
-      return
-    if a.handleMoved(s.keyA):
-      a.addDiag(s.line, "USE_AFTER_MOVE", "use of '" & s.a & "' after move")
+          "one identity (a separate variable per object)" & a.orUnsafe("use"))
       return
     let cur = st.getOrDefault(o)
     if asFreed in cur:
@@ -1487,9 +1557,11 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
       let mb = a.maybeFreedBy.getOrDefault(o)
       a.addDiag(s.line, "POSSIBLE_USE_AFTER_FREE",
         "use-after-free risk of '" & s.a & "': it may already have been freed by '" &
-        mb.callee & "' at line " & $mb.line & " (its body frees it, but has no @frees " &
-        "contract, so the ownership transfer is unverifiable). Declare @frees there if it takes " &
-        "ownership (then this use is a confirmed bug to fix), or @borrows if it does not.")
+        mb.callee & "' at line " & $mb.line & " (its body frees it, but has no " & a.cw("frees") &
+        " contract, so the ownership transfer is unverifiable). Declare " & a.cw("frees") &
+        " there if it takes " &
+        "ownership (then this use is a confirmed bug to fix), or " & a.cw("borrows") &
+        " if it does not.")
   of ikEscapeCall, ikEscapeCallFrees:
     if a.reallocUnsettled(s.keyA, s.a, s.line, "passed on"): return
     a.baseEscaped.incl s.keyA        # a container handed to a callee carries its fields
@@ -1528,9 +1600,11 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
       let mb = a.maybeFreedBy.getOrDefault(o)
       a.addDiag(s.line, "POSSIBLE_USE_AFTER_FREE",
         "use-after-free risk of '" & s.a & "': it may already have been freed by '" &
-        mb.callee & "' at line " & $mb.line & " (its body frees it, but has no @frees " &
-        "contract, so the ownership transfer is unverifiable). Declare @frees there if it takes " &
-        "ownership (then this use is a confirmed bug to fix), or @borrows if it does not.")
+        mb.callee & "' at line " & $mb.line & " (its body frees it, but has no " & a.cw("frees") &
+        " contract, so the ownership transfer is unverifiable). Declare " & a.cw("frees") &
+        " there if it takes " &
+        "ownership (then this use is a confirmed bug to fix), or " & a.cw("borrows") &
+        " if it does not.")
       return
     if isOwnedResource:
       # Name precisely WHERE / WHAT is missing: the callee, the parameter that
@@ -1550,10 +1624,12 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
         # pointer maybe-freed so a later free / use is a POSSIBLE_* advisory.
         a.addDiag(s.line, "UNCONTRACTED_ESCAPE",
           "'" & s.a & "' is owned here and " & callee & " appears to free " &
-          paramShort & " (its body frees it) but declares no @frees contract — " &
-          "declare @frees on " & paramShort & " so the ownership transfer is " &
+          paramShort & " (its body frees it) but declares no " & a.cw("frees") &
+          " contract — " &
+          "declare " & a.cw("frees") & " on " & paramShort & " so the ownership transfer is " &
           "explicit and koichiro can confirm any later double-free / use-after-free " &
-          "(or @borrows / @moves / @arena / @unsafe).")
+          (if a.prog.described: "(or `borrows` if it does not take ownership)."
+           else: "(or @borrows / @moves / @arena / @unsafe)."))
         st[o] = st.getOrDefault(o) + {asMaybeFreed}
         a.maybeFreedBy[o] = (s.b, s.line)
       else:
@@ -1561,8 +1637,10 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
           "'" & s.a & "' is owned here but " & param & " has no ownership contract, " &
           "so koichiro cannot verify whether " & callee & " frees / borrows / stores it " &
           "— safety is undecidable at this boundary. Declare what " & callee &
-          " does with it (@frees / @borrows / @moves on " & paramShort & "); " &
-          "or put '" & s.a & "' under an @arena region; or mark this call @unsafe.")
+          " does with it " &
+          (if a.prog.described: "(`frees` or `borrows` on " & paramShort & ")."
+           else: "(@frees / @borrows / @moves on " & paramShort & "); " &
+          "or put '" & s.a & "' under an @arena region; or mark this call @unsafe."))
         # The obligation has crossed an unverifiable boundary — stop tracking it so
         # we don't also report a LEAK for it at exit (the escape is the finding; the
         # caller resolves it, after which the declared contract resumes tracking).
@@ -1591,6 +1669,9 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
         a.removedHandles.incl s.keyA
         a.listReleased.incl o
       return
+    if a.handleMoved(s.keyA):
+      a.addDiag(s.line, "FREE_AFTER_MOVE", "free of '" & s.a & "' after move")
+      return
     if o in a.conflatedOrigins:
       # this origin is koichiro's merge of two distinct allocations (see joinBindings): releasing
       # it discharges the merge, but which of the two objects this call frees is not something
@@ -1599,7 +1680,8 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
         a.addDiag(s.line, "POSSIBLE_DOUBLE_FREE",
           "'" & s.a & "' may already have been freed: two allocations reach this point through " &
           "one variable, so koichiro cannot tell which object this release frees. Give each " &
-          "allocation its own handle, or mark this release @unsafe.")
+          "allocation its own handle" & a.orUnsafe("release"))
+        a.leftover.del o       # the second of the two objects, as far as can be told
       st[o] = {asFreed}        # the merge is discharged: each object was released once
       return
     if s.keyA in a.ambiguousHandles:
@@ -1611,17 +1693,15 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
         a.addDiag(s.line, "POSSIBLE_DOUBLE_FREE",
           "'" & s.a & "' may already have been freed: it is reassigned on one path and not " &
           "on another, so koichiro cannot tell which object this release frees. Give the handle " &
-          "one identity (a separate variable per object, or release it before reassigning), " &
-          "or mark this release @unsafe.")
+          "one identity (a separate variable per object, or release it before reassigning)" &
+          a.orUnsafe("release"))
       st[o] = {asFreed}
-      return
-    if a.handleMoved(s.keyA):
-      a.addDiag(s.line, "FREE_AFTER_MOVE", "free of '" & s.a & "' after move")
       return
     if o in a.adoptedOrigins:
       a.addDiag(s.line, "DOUBLE_FREE",
         "double free of '" & s.a & "': it was handed to a consumer that took over its release " &
-        "(a declared `@adopts`), so releasing it here frees it a second time")
+        (if a.prog.described: "(an `adopt`)" else: "(a declared `@adopts`)") &
+        ", so releasing it here frees it a second time")
       return
     if a.interiorVar.getOrDefault(s.keyA, false) and
        a.interiorOff.getOrDefault(s.keyA, offsetUnknown) != 0:
@@ -1687,9 +1767,11 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
       let mb = a.maybeFreedBy.getOrDefault(o)
       a.addDiag(s.line, "POSSIBLE_DOUBLE_FREE",
         "double-free risk of '" & s.a & "': it may already have been freed by '" &
-        mb.callee & "' at line " & $mb.line & " (its body frees it, but has no @frees " &
-        "contract, so the ownership transfer is unverifiable). Declare @frees there if it takes " &
-        "ownership (then this free is a confirmed double free to fix), or @borrows if it does not.")
+        mb.callee & "' at line " & $mb.line & " (its body frees it, but has no " & a.cw("frees") &
+        " contract, so the ownership transfer is unverifiable). Declare " & a.cw("frees") &
+        " there if it takes " &
+        "ownership (then this free is a confirmed double free to fix), or " & a.cw("borrows") &
+        " if it does not.")
     st[o] = {asFreed}
     if asFreed notin cur and asMoved notin cur:
       # First clean release of the container: freeing `b` orphans any field `b->…` that
@@ -1766,10 +1848,11 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
       let mb = a.maybeFreedBy.getOrDefault(o)
       a.addDiag(s.line, "POSSIBLE_USE_AFTER_FREE",
         "use-after-free risk: '" & s.a & "' may already have been freed by '" &
-        mb.callee & "' at line " & $mb.line & " (its body frees it, but declares no @frees " &
-        "contract, so the ownership transfer is unverifiable) — moving it now hands a possibly-" &
-        "freed pointer to the sink. Declare @frees there if it takes ownership (then this is a " &
-        "confirmed bug to fix), or @borrows if it does not.")
+        mb.callee & "' at line " & $mb.line & " (its body frees it, but declares no " & a.cw("frees") &
+        " contract, so the ownership transfer is unverifiable) — moving it now hands a possibly-" &
+        "freed pointer to the sink. Declare " & a.cw("frees") &
+        " there if it takes ownership (then this is a " &
+        "confirmed bug to fix), or " & a.cw("borrows") & " if it does not.")
     st[o] = {asMoved}
   of ikAdopt:
     # A declared consumer TAKES OVER the release obligation while the object stays valid: the
@@ -1851,7 +1934,7 @@ proc fieldExitLeak(a: var Analyzer, o: int, st: StateMap) =
     # stack-value local container: no heap origin, it dies at scope exit. Derive its display
     # from the field path (`b->buf` -> `b`).
     let fd = a.originDisp.getOrDefault(o, "")
-    let arrow = fd.find("->")
+    let arrow = (if fd.find("->") > 0: fd.find("->") else: fd.find('['))   # `a[0]` -> `a`
     baseDisp = if arrow > 0: fd[0 ..< arrow] else: baseKey
   # At function EXIT every local handle dies — the base's field paths AND any out-of-struct
   # alias (`p` of `s.buf = p`) — so no alias could still free the field afterwards: every key
@@ -1862,6 +1945,22 @@ proc fieldExitLeak(a: var Analyzer, o: int, st: StateMap) =
     "when its container '" & baseDisp &
     "' goes out of scope still owning it — free the field before the container is lost")
 
+proc scanLeftover(a: var Analyzer, st: StateMap) =
+  ## `z` is one of two live objects (`if (c) z = x; else z = y;`) and the function ends after one
+  ## release, or one hand-over, of "whatever z is": the other object is still owned.
+  for o, line in a.leftover:
+    if o in a.leakedOrigins or o notin st or st[o] == {} or st[o] - {asFreed, asMoved} != {}:
+      continue
+    a.leakedOrigins.incl o
+    let resName = a.originRes.getOrDefault(o, "")
+    if o in a.contractOrigins:
+      a.addDiag(line, "CONTRACT_NOT_HONORED",
+        "one variable names either this object or '" & a.originDisp.getOrDefault(o, "?") &
+        "', and only one of the two is freed")
+    elif resName in a.prog.resources:
+      a.addDiag(line, "LEAK", "leak: '" & resName & "' allocated here is one of two objects that " &
+        "one variable may name, and only one of the two is released")
+
 proc scanLeaks(a: var Analyzer, st: StateMap) =
   ## Report every origin still Owned (neither freed nor transferred) at an exit
   ## point: a leak, or — for a `@frees` contract origin — CONTRACT_NOT_HONORED.
@@ -1869,6 +1968,7 @@ proc scanLeaks(a: var Analyzer, st: StateMap) =
   ## (each `return` and the fall-through end), so an early return that abandons an
   ## obligation is caught, not just one at function end. Deduped per origin
   ## (reported once, at its declaration line) so multiple exits don't double-report.
+  a.scanLeftover(st)
   for o in 0 ..< a.nextOrigin:
     if o in st and asOwned in st[o] and o notin a.leakedOrigins:
       if o in a.borrowedOrigins or
@@ -1957,9 +2057,10 @@ proc checkReturn(a: var Analyzer, s: Stmt, st: var StateMap, nst: NullState) =
       let mb = a.maybeFreedBy.getOrDefault(o)
       a.addDiag(s.line, "POSSIBLE_USE_AFTER_FREE",
         "use-after-free risk: returns '" & s.a & "' which may already have been freed by '" &
-        mb.callee & "' at line " & $mb.line & " (its body frees it, but declares no @frees " &
-        "contract, so the transfer is unverifiable). Declare @frees there if it takes ownership " &
-        "(then this is a confirmed bug to fix), or @borrows if it does not.")
+        mb.callee & "' at line " & $mb.line & " (its body frees it, but declares no " & a.cw("frees") &
+        " contract, so the transfer is unverifiable). Declare " & a.cw("frees") &
+        " there if it takes ownership " &
+        "(then this is a confirmed bug to fix), or " & a.cw("borrows") & " if it does not.")
       if asOwned in cur: st[o] = {asMoved}
     elif asOwned in cur:
       st[o] = {asMoved}                   # ownership transfers out to the caller
@@ -2011,7 +2112,8 @@ proc joinBindings(a: var Analyzer, st: var StateMap,
                   otherOff: Table[string, int],
                   otherUnknown, otherAmbiguous: HashSet[string],
                   otherTie: Table[string, tuple[other: string, srcDisp: string, resDisp: string, line: int, isResult: bool]] = initTable[string, tuple[other: string, srcDisp: string, resDisp: string, line: int, isResult: bool]](),
-                  otherStale: HashSet[string] = initHashSet[string]()) =
+                  otherStale: HashSet[string] = initHashSet[string](),
+                  otherMoved: Table[string, int] = initTable[string, int]()) =
   ## Reconcile the variable -> origin bindings of another path (`other`) into the current
   ## ones at a join. A variable bound to DIFFERENT origins on the two paths keeps the current
   ## binding, whose origin takes on the other origin's states too (a state possible on either
@@ -2022,6 +2124,10 @@ proc joinBindings(a: var Analyzer, st: var StateMap,
   ## vs an owner) stay separate (sound: a false leak at worst). A variable bound on the other
   ## path only keeps that binding.
   var unify = initTable[int, int]()
+  # A name given up by a move on either path is given up after the join, unless this path moved
+  # the object it holds here already (that record stands).
+  for k, o in otherMoved:
+    if not a.handleMoved(k) and other.getOrDefault(k, -1) == o: a.movedHandles[k] = o
   # INTERIOR-ness merges as a MAY-fact: a handle advanced off the start of its block on EITHER
   # incoming path is interior after the join, because the path that advanced it is one the
   # program can take. Letting the current path's value win instead lost the whole THEN branch —
@@ -2051,9 +2157,21 @@ proc joinBindings(a: var Analyzer, st: var StateMap,
         a.interiorVar[k] = otherInterior.getOrDefault(k, false)
     elif a.varOrigin[k] != o1 and o1 in st:
       let o2 = a.varOrigin[k]
+      let bothOwned = st.getOrDefault(o2) == {asOwned} and st[o1] == {asOwned}
       st[o2] = st.getOrDefault(o2) + st[o1]
       if a.sameOriginKind(o1, o2):
         unify[o1] = o2
+        # Where one of the paths still names BOTH objects, they exist side by side on it, and
+        # the variable is one of them: a single release leaves the other behind (scanLeftover).
+        if bothOwned and o2 notin a.borrowedOrigins and o2 notin a.arenaObjects and
+           o2 notin a.undeclaredParams and o2 notin a.raiiOrigins and o2 notin a.fieldOrigins and
+           o2 notin a.listOrigins and o1 notin a.listOrigins:
+          var behind = -1                    # the one another variable names beside `k`
+          for kk, oo in other:
+            if kk != k and oo == o2: behind = o2
+          for kk, oo in a.varOrigin:
+            if kk != k and oo == o1: behind = o1
+          if behind >= 0: a.leftover[o2] = a.originDecl.getOrDefault(behind, 0)
         # Folding two allocations into one is an APPROXIMATION, and it is only invisible while
         # `k` is the sole handle on them. When another live handle still tells them apart —
         # `scanline = x_vector;` then `if (…) scanline = malloc(…);`, with `x_vector` naming the
@@ -2067,6 +2185,8 @@ proc joinBindings(a: var Analyzer, st: var StateMap,
   if unify.len > 0:
     for kk, oo in a.varOrigin:
       if oo in unify: a.varOrigin[kk] = unify[oo]
+    for kk, oo in a.movedHandles.mpairs:
+      if oo in unify: oo = unify[oo]
     for o1 in unify.keys: st.del o1
   # A handle REBOUND on one path (`cur = cur->next`) and left alone on another is AMBIGUOUS
   # after the join: it may still be the origin the other path bound, and it may be an object
@@ -2093,6 +2213,8 @@ proc joinBindings(a: var Analyzer, st: var StateMap,
     a.varOrigin.del k
     a.interiorVar.del k
 
+proc analyzeIteration(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState): bool
+
 proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
                  nst: var NullState): bool =
   ## Returns true if control definitely leaves the function at the end of this body
@@ -2118,7 +2240,7 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
       # already gone) plus every forward-goto state deposited for this label.
       if a.gotoMode:
         var incoming: seq[LabelDeposit]
-        if not gone: incoming.add (st, nst, a.reallocTie, a.staleAfterRealloc)
+        if not gone: incoming.add (st, nst, a.reallocTie, a.staleAfterRealloc, a.movedHandles)
         if s.labelName in a.pendingLabels:
           for p in a.pendingLabels[s.labelName]: incoming.add p
           a.pendingLabels.del s.labelName
@@ -2135,6 +2257,7 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
             for k, v in inc.tie:
               if k notin a.reallocTie: a.reallocTie[k] = v
             for k in inc.stale: a.staleAfterRealloc.incl k
+            for k, o in inc.mv: a.movedHandles[k] = o
         # incoming.len == 0: a label nothing reaches (dead) — stay gone.
       # not gotoMode: the label is inert; its body was lowered inline after it.
       continue
@@ -2156,10 +2279,10 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
         a.scanLongjmp(s, st, nst)
         if (s.off and 1) != 0: gone = true   # `longjmp` itself: nothing after it runs
       elif s.ik == ikBreak:
-        a.breakStates.add (st, nst, a.varOrigin, a.interiorVar, a.interiorOff, a.unknownOrigin, a.ambiguousHandles, a.reallocTie, a.staleAfterRealloc)  # routed to the loop/switch exit join
+        a.breakStates.add (st, nst, a.varOrigin, a.interiorVar, a.interiorOff, a.unknownOrigin, a.ambiguousHandles, a.reallocTie, a.staleAfterRealloc, a.movedHandles)  # routed to the loop/switch exit join
         gone = true
       elif s.ik == ikContinue:
-        a.continueStates.add (st, nst, a.varOrigin, a.interiorVar, a.interiorOff, a.unknownOrigin, a.ambiguousHandles, a.reallocTie, a.staleAfterRealloc) # routed to the loop back edge
+        a.continueStates.add (st, nst, a.varOrigin, a.interiorVar, a.interiorOff, a.unknownOrigin, a.ambiguousHandles, a.reallocTie, a.staleAfterRealloc, a.movedHandles) # routed to the loop back edge
         gone = true
       elif s.ik == ikGoto:
         if s.a in a.prog.noreturnLabels:
@@ -2168,8 +2291,8 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
         elif a.gotoMode and cast[int](s) in a.modelledGotos:
           # deposit the current state at the target's join bucket; this path leaves here.
           if s.a in a.pendingLabels:
-            a.pendingLabels[s.a].add (st, nst, a.reallocTie, a.staleAfterRealloc)
-          else: a.pendingLabels[s.a] = @[(st, nst, a.reallocTie, a.staleAfterRealloc)]
+            a.pendingLabels[s.a].add (st, nst, a.reallocTie, a.staleAfterRealloc, a.movedHandles)
+          else: a.pendingLabels[s.a] = @[(st, nst, a.reallocTie, a.staleAfterRealloc, a.movedHandles)]
           gone = true
         elif a.curCovered:
           a.addDiag(s.line, "UNSTRUCTURED_GOTO", unstructuredGotoMsg)
@@ -2230,7 +2353,9 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
       let o0 = a.interiorOff
       let u0 = a.unknownOrigin
       let m0 = a.ambiguousHandles
+      let mv0 = a.movedHandles
       let thenDiv = a.analyzeBody(s.thenBody, thenSt, thenN)
+      let mv1 = a.movedHandles
       let v1 = a.varOrigin
       let i1 = a.interiorVar
       let o1 = a.interiorOff
@@ -2248,6 +2373,7 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
       a.interiorOff = o0
       a.unknownOrigin = u0
       a.ambiguousHandles = m0
+      a.movedHandles = mv0
       a.reallocTie = t0
       a.staleAfterRealloc = sl0
       a.predFacts = pf0
@@ -2279,6 +2405,7 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
         st = thenSt; nst = thenN
         a.varOrigin = v1; a.interiorVar = i1; a.interiorOff = o1   # only the then path reaches
         a.unknownOrigin = u1; a.ambiguousHandles = m1
+        a.movedHandles = mv1
         a.reallocTie = t1; a.staleAfterRealloc = sl1; a.predFacts = pf1
         a.baseEscaped = be1
       else:
@@ -2300,7 +2427,7 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
         for key in a.baseEscaped:
           if key in be1: both.incl key
         a.baseEscaped = both
-        a.joinBindings(st, v1, i1, o1, u1, m1, t1, sl1)  # reconcile the then path's bindings into the else path's
+        a.joinBindings(st, v1, i1, o1, u1, m1, t1, sl1, mv1)  # reconcile the then path's bindings into the else path's
     of stTry:
       # `try { B } catch ...`: every unwinding exit inside B — a throw, a call that may throw —
       # is deposited on this frame instead of leaving the function; the handlers are
@@ -2430,7 +2557,7 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
         var bodyN = headN
         let savedSilent = a.silent
         a.silent = true
-        let bodyDiverged = a.analyzeBody(s.loopBody, bodySt, bodyN)
+        let bodyDiverged = a.analyzeIteration(s, bodySt, bodyN)
         a.silent = savedSilent
         # back edges into the head: the fall-through body exit (unless every path left
         # via break/continue/return) AND every `continue`.
@@ -2470,7 +2597,7 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
           a.unknownOrigin = headUnknown
           a.ambiguousHandles = headAmbiguous
         for cs in a.continueStates:
-          a.joinBindings(newHead, cs.vo, cs.iv, cs.io, cs.uo, cs.amb, cs.tie, cs.stale)
+          a.joinBindings(newHead, cs.vo, cs.iv, cs.io, cs.uo, cs.amb, cs.tie, cs.stale, cs.mv)
         newUnknown = a.unknownOrigin
         newAmbiguous = a.ambiguousHandles
         let newBind = a.varOrigin
@@ -2511,7 +2638,7 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
       a.continueStates = @[]
       var ds = head
       var dn = headN
-      let diagDiverged = a.analyzeBody(s.loopBody, ds, dn)
+      let diagDiverged = a.analyzeIteration(s, ds, dn)
       # Post-loop state.
       var atLeastOnce: seq[PathState]
       if s.doWhile:
@@ -2521,7 +2648,7 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
         if not diagDiverged:
           atLeastOnce.add (ds, dn, a.varOrigin, a.interiorVar, a.interiorOff,
                            a.unknownOrigin, a.ambiguousHandles,
-                           a.reallocTie, a.staleAfterRealloc)
+                           a.reallocTie, a.staleAfterRealloc, a.movedHandles)
         for bs in a.breakStates: atLeastOnce.add bs
         # A `continue` in a BOTTOM-tested loop jumps to the test, which may be false: that is an
         # exit edge, not only a back edge, and dropping it lost the resource the continue path
@@ -2541,7 +2668,7 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
         # handle only one `break` path advanced off the start of its block would lose its
         # interior-ness and a later free of it would go unreported.
         for ps in atLeastOnce:
-          a.joinBindings(st, ps.vo, ps.iv, ps.io, ps.uo, ps.amb, ps.tie, ps.stale)
+          a.joinBindings(st, ps.vo, ps.iv, ps.io, ps.uo, ps.amb, ps.tie, ps.stale, ps.mv)
       else:
         # while/for (0+ trips, exit at the head; the 0-trip entry state is ⊆ head, a sound
         # over-approx) OR a break-less do-while (post-loop unreachable; head is a sound
@@ -2553,14 +2680,14 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
           dropOrphanedFreed(bst, bs.vo)
           mergeStateInto(st, bst)
           mergeNullInto(nst, bs.nst)
-          a.joinBindings(st, bs.vo, bs.iv, bs.io, bs.uo, bs.amb, bs.tie, bs.stale)
+          a.joinBindings(st, bs.vo, bs.iv, bs.io, bs.uo, bs.amb, bs.tie, bs.stale, bs.mv)
         # bindings: the loop exit is reached from the head, which joins the entry (0 trips —
         # a variable the body rebinds may still be what it was), the body's own end, and every
         # `continue`. Reconcile all of them, as at an if-join.
         a.joinBindings(st, base.varOrigin, base.interiorVar, base.interiorOff,
                      base.unknownOrigin, base.ambiguousHandles,
-                     base.reallocTie, base.staleAfterRealloc)
-        for cs in a.continueStates: a.joinBindings(st, cs.vo, cs.iv, cs.io, cs.uo, cs.amb, cs.tie, cs.stale)
+                     base.reallocTie, base.staleAfterRealloc, headMoved)
+        for cs in a.continueStates: a.joinBindings(st, cs.vo, cs.iv, cs.io, cs.uo, cs.amb, cs.tie, cs.stale, cs.mv)
       a.breakStates = savedBreak
       a.continueStates = savedCont
     of stSwitch:
@@ -2591,9 +2718,11 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
       let m0 = a.ambiguousHandles
       let t0 = a.reallocTie
       let sl0 = a.staleAfterRealloc
+      let mv0 = a.movedHandles
       var reached: seq[tuple[v: Table[string, int], i: Table[string, bool],
                             o: Table[string, int], u, m: HashSet[string],
-                            t: Table[string, tuple[other: string, srcDisp: string, resDisp: string, line: int, isResult: bool]], sl: HashSet[string]]]
+                            t: Table[string, tuple[other: string, srcDisp: string, resDisp: string, line: int, isResult: bool]], sl: HashSet[string],
+                            mv: Table[string, int]]]
       let mark = a.diags.len
       for caseBody in s.cases:
         let caseStart = a.diags.len
@@ -2604,6 +2733,7 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
         a.ambiguousHandles = m0
         a.reallocTie = t0
         a.staleAfterRealloc = sl0
+        a.movedHandles = mv0
         var cs = st
         var cn = nst
         let nBreaks = a.breakStates.len
@@ -2615,7 +2745,9 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
           for o, v in cs: merged[o] = merged.getOrDefault(o) + v
         if not d or a.breakStates.len > nBreaks:
           reached.add (a.varOrigin, a.interiorVar, a.interiorOff, a.unknownOrigin,
-                       a.ambiguousHandles, a.reallocTie, a.staleAfterRealloc)
+                       a.ambiguousHandles, a.reallocTie, a.staleAfterRealloc, a.movedHandles)
+          for b in nBreaks ..< a.breakStates.len:     # moved on the way to a `break`
+            for k, o in a.breakStates[b].mv: reached[^1].mv[k] = o
       for bs in a.breakStates:    # a `break` exits the switch to the post-switch join
         anyReach = true
         # liveness as it was on THAT path, like the fall-through exit above and like the loop's
@@ -2627,7 +2759,7 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
         dropOrphanedFreed(bst, bs.vo)
         for o, v in bst: merged[o] = merged.getOrDefault(o) + v
       a.breakStates = savedBreak
-      if not s.hasDefault: reached.add (v0, i0, o0, u0, m0, t0, sl0)  # no-match path: entry bindings
+      if not s.hasDefault: reached.add (v0, i0, o0, u0, m0, t0, sl0, mv0)  # no-match path: entry bindings
       if s.hasDefault and not anyReach:
         gone = true            # default present and every case diverges -> diverges
       else:
@@ -2639,9 +2771,10 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
           a.ambiguousHandles = reached[0].m
           a.reallocTie = reached[0].t
           a.staleAfterRealloc = reached[0].sl
+          a.movedHandles = reached[0].mv
           for r in 1 ..< reached.len:
             a.joinBindings(merged, reached[r].v, reached[r].i, reached[r].o,
-                           reached[r].u, reached[r].m, reached[r].t, reached[r].sl)
+                           reached[r].u, reached[r].m, reached[r].t, reached[r].sl, reached[r].mv)
         st = merged
   return gone
 
@@ -2704,7 +2837,7 @@ proc containsLanding(body: seq[Stmt], id: int): bool =
 
 proc currentPath(a: Analyzer, st: StateMap, nst: NullState): PathState =
   (st, nst, a.varOrigin, a.interiorVar, a.interiorOff, a.unknownOrigin, a.ambiguousHandles,
-   a.reallocTie, a.staleAfterRealloc)
+   a.reallocTie, a.staleAfterRealloc, a.movedHandles)
 
 proc enterJoin(a: var Analyzer, paths: seq[PathState], st: var StateMap, nst: var NullState) =
   ## Continue from the join of `paths` (at least one): states merged, bindings reconciled.
@@ -2713,16 +2846,60 @@ proc enterJoin(a: var Analyzer, paths: seq[PathState], st: var StateMap, nst: va
   a.varOrigin = paths[0].vo; a.interiorVar = paths[0].iv; a.interiorOff = paths[0].io
   a.unknownOrigin = paths[0].uo; a.ambiguousHandles = paths[0].amb
   a.reallocTie = paths[0].tie; a.staleAfterRealloc = paths[0].stale
+  a.movedHandles = paths[0].mv
   for k in 1 ..< paths.len:
     mergeStateInto(st, paths[k].st)
     mergeNullInto(nst, paths[k].nst)
     a.joinBindings(st, paths[k].vo, paths[k].iv, paths[k].io, paths[k].uo, paths[k].amb,
-                   paths[k].tie, paths[k].stale)
+                   paths[k].tie, paths[k].stale, paths[k].mv)
 
 proc settled(ps: PathState): PathState =
   ## A path at a join, with what it released and no longer names dropped (see dropOrphanedFreed).
   result = ps
   dropOrphanedFreed(result.st, result.vo)
+
+proc runLoopHeader(a: var Analyzer, s: Stmt, diverged: bool, st: var StateMap,
+                   nst: var NullState): bool =
+  ## The loop's own statements — a `for`'s increment, the effects of the condition — after the
+  ## part of the body before them has been analysed (`diverged`: no path reached its end). A
+  ## `continue` jumps to these statements, not past them, so they run on each such path too:
+  ## the states the `continue`s deposited are joined, taken through the statements, and
+  ## deposited again as what reaches the head. Without this a release in the increment was
+  ## never applied on a `continue` path, and a double free there went unreported. Returns true
+  ## when no path reaches the end of the iteration by falling through.
+  let header = s.loopBody[s.headerAt .. ^1]
+  let conts = a.continueStates
+  a.continueStates = @[]
+  var after: seq[PathState]
+  let mark = a.diags.len
+  if conts.len > 0:
+    let here = a.currentPath(st, nst)
+    var cs: StateMap
+    var cn: NullState
+    a.enterJoin(conts, cs, cn)
+    if not a.analyzeBody(header, cs, cn): after.add a.currentPath(cs, cn)
+    a.enterJoin(@[here], st, nst)
+  let viaContinue = a.diags.len
+  result = diverged or a.analyzeBody(header, st, nst)
+  # a finding both walks of the statements drew is one finding
+  var i = viaContinue
+  while i < a.diags.len:
+    var twice = false
+    for k in mark ..< viaContinue:
+      if a.diags[k].line == a.diags[i].line and a.diags[k].code == a.diags[i].code:
+        twice = true
+        break
+    if twice: a.diags.delete i else: inc i
+  # a `continue` inside the statements themselves cannot occur; what they deposited is kept
+  a.continueStates.add after
+
+proc analyzeIteration(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState): bool =
+  ## One iteration of the loop `s` from the head state. Returns true when no path reaches the
+  ## end of the iteration by falling through (as analyzeBody does).
+  if s.headerAt < 0 or s.headerAt >= s.loopBody.len:
+    return a.analyzeBody(s.loopBody, st, nst)      # no statements of the loop's own
+  let diverged = a.analyzeBody(s.loopBody[0 ..< s.headerAt], st, nst)
+  a.runLoopHeader(s, diverged, st, nst)
 
 proc analyzeFrom(a: var Analyzer, body: seq[Stmt], id: int, st: var StateMap,
                  nst: var NullState): bool =
@@ -2766,7 +2943,14 @@ proc analyzeFrom(a: var Analyzer, body: seq[Stmt], id: int, st: var StateMap,
     a.breakStates = @[]
     a.continueStates = @[]
     var heads, exits: seq[PathState]
-    let d = a.analyzeFrom(s.loopBody, id, st, nst)
+    var d: bool
+    if s.headerAt > 0 and s.headerAt < s.loopBody.len and
+       containsLanding(s.loopBody[0 ..< s.headerAt], id):
+      # the loop's own statements run after the rest of the body, on `continue` paths too
+      let bodyGone = a.analyzeFrom(s.loopBody[0 ..< s.headerAt], id, st, nst)
+      d = a.runLoopHeader(s, bodyGone, st, nst)
+    else:
+      d = a.analyzeFrom(s.loopBody, id, st, nst)
     let endPath = (if d: @[] else: @[settled(a.currentPath(st, nst))])
     var conts: seq[PathState]
     for cs in a.continueStates: conts.add settled(cs)
@@ -2889,6 +3073,21 @@ proc analyzeFunc(a: var Analyzer, fn: Func, covered: bool) =
         "member before it reads its source — so this assignment reads memory it just freed. " &
         "Guard the operator (`if (&other != this)`), or build the new value before releasing " &
         "the old one.")
+    elif g.what.startsWith("NO_DESTRUCTOR"):
+      let field = g.what.split(' ', 1)[1]
+      a.addDiag(g.line, "LEAK",
+        "'" & g.cls & "' is declared @raii and " &
+        (if g.what.startsWith("NO_DESTRUCTOR_INIT "): "its default member initializer allocates into '"
+         else: "this constructor allocates into '") & field &
+        "', but the class declares no destructor of its own (none, or `= default`) — the one " &
+        "the compiler generates releases nothing, so every instance leaks it. Write a " &
+        "destructor that releases '" & field & "'.")
+    elif g.what.startsWith("CTOR_ELSEWHERE "):
+      a.addDiag(g.line, "RAII_CONSTRUCTOR_ELSEWHERE",
+        "this destructor of the @raii class '" & g.cls & "' cannot be checked here: its " &
+        "constructor " & g.what["CTOR_ELSEWHERE ".len .. ^1] & " is defined in another file, so " &
+        "what the destructor has to release is not known in this one. Define the constructors " &
+        "and the destructor in the same file.")
     else:
       a.addDiag(g.line, "MISSING_COPY_CONTROL",
         "this copies '" & g.cls & "', which owns a resource its destructor releases and declares " &
@@ -2931,6 +3130,7 @@ proc analyzeFunc(a: var Analyzer, fn: Func, covered: bool) =
   a.listOrigins = initHashSet[int]()
   a.listReleased = initHashSet[int]()
   a.conflatedOrigins = initHashSet[int]()
+  a.leftover = initTable[int, int]()
   a.originLink = initTable[int, string]()
   a.nextOrigin = 0
   var st: StateMap = initTable[int, set[AllocState]]()
@@ -2991,6 +3191,73 @@ proc memRelevant(fn: Func): bool =
       of stLabel: discard
     false
   scan(fn.body)
+
+const
+  # What each opt-in check looks at. A function holding none of these has nothing for the
+  # check to decide.
+  axisSubject: array[axBounds .. axRefs, set[InstrKind]] = [
+    axBounds: {ikIndex, ikArgRelCheck, ikArgLowCheck, ikMaintainsCheck, ikInvariantWrite,
+               ikEstablishCheck, ikLowInvariantCheck},
+    axLocks: {ikLockAcquire, ikLockRelease, ikGuardedAccess, ikGuardedEscape,
+              ikSharedUndeclared, ikSetOnceAccess, ikConfinedUse, ikConfinedShared,
+              ikUnsharedCall, ikLockUnknown, ikLentUse, ikThreadStart, ikPtrUse, ikRequiredLockCall, ikIndirectCall, ikFnAssign},
+    axInit: {ikInitRead},
+    axUnions: {ikVariantAccess},
+    axRefs: {ikRefDerive, ikRefUse, ikRefInvalidate}]
+  # Instructions the ownership check decides nothing on: plain control flow, and what belongs
+  # to another check alone. Everything else counts as its subject, so an instruction missing
+  # from this list makes a function "checked" or "not checked", never wrongly "nothing to
+  # check".
+  notOwnershipSubject = {ikReturn, ikBreak, ikContinue, ikGoto,
+    ikValidate, ikTaint, ikScalarStep, ikLowBound, ikValueCopy, ikInitWrite, ikInitRead,
+    ikIndex, ikArgRelCheck, ikArgLowCheck, ikMaintainsCheck, ikInvariantWrite,
+    ikEstablishCheck, ikLowInvariantCheck, ikLockAcquire, ikLockRelease, ikGuardedAccess,
+    ikGuardedEscape, ikSharedUndeclared, ikSetOnceAccess, ikLockRebind, ikUnsharedStart,
+    ikUnsharedEnd, ikConfinedUse, ikConfinedShared, ikUnsharedCall, ikLockCall,
+    ikLockUnknown, ikThreadStart, ikThreadJoin, ikLentUse, ikLentRound,
+    ikPtrLoad, ikPtrUse, ikPtrTaken, ikRequiredLockCall, ikFnAssign, ikVariantAccess, ikRefDerive, ikRefUse,
+    ikRefInvalidate}
+
+proc holdsSubject(fn: Func, ax: Axis): bool =
+  ## Does `fn` hold anything the check `ax` looks at?
+  proc scan(stmts: seq[Stmt]): bool =
+    for s in stmts:
+      case s.kind
+      of stInstr:
+        if ax == axOwnership:
+          if s.ik notin notOwnershipSubject: return true
+        elif s.ik in axisSubject[ax]: return true
+      of stIf:
+        if scan(s.thenBody) or scan(s.elseBody): return true
+      of stLoop:
+        if scan(s.loopBody): return true
+      of stSwitch:
+        for c in s.cases:
+          if scan(c): return true
+      of stTry:
+        if scan(s.tryBody): return true
+        for h in s.handlers:
+          if scan(h): return true
+      of stLabel: discard
+    false
+  scan(fn.body)
+
+proc countAxes(fn: Func, ran: set[Axis], described: bool,
+               axes: var array[Axis, AxisCount], settled: var int) =
+  ## Enter `fn` into the per-check counts, given the checks that ran on it. An interchange
+  ## description says which checks it carries the facts of. For the others a described function
+  ## cannot be shown to hold nothing: it counts as not checked.
+  var left = false
+  for ax in Axis:
+    if described and ax != axOwnership and ax notin ran:
+      inc axes[ax].unchecked
+      left = true
+    elif not holdsSubject(fn, ax): inc axes[ax].nothing
+    elif ax in ran: inc axes[ax].checked
+    else:
+      inc axes[ax].unchecked
+      left = true
+  if not left: inc settled
 
 proc mergeKey(fn: Func): string =
   ## The name a function is known by when several files are merged: a `static` one is
@@ -3800,333 +4067,7 @@ proc analyzeSpatial(fn: Func): seq[Diag] =
   walk(fn.body, valid, low)
   diags
 
-proc analyzeConcurrency(fn: Func): seq[Diag] =
-  ## The lock-discipline axis. A read/write of a `@guarded_by(field: lock)` field
-  ## (ikGuardedAccess) must occur with `lock` provably HELD on the path — a MUST-analysis:
-  ## the held-set is the INTERSECTION across branches (a lock is held only if held on every
-  ## path), so an access koichiro cannot prove is locked is UNGUARDED_ACCESS (default-red, a
-  ## data race). Acquire/release toggle the set. koichiro confirms a lock is demonstrably held;
-  ## it never proves one unnecessary (the bounds axis treats checks the same way). Separate
-  ## flow pass, mirroring analyzeSpatial — the temporal/spatial passes no-op the lock
-  ## instructions.
-  var diags: seq[Diag]
-  proc diverges(stmts: seq[Stmt]): bool =
-    stmts.len > 0 and stmts[^1].kind == stInstr and stmts[^1].ik == ikReturn
-  proc inter(x, y: HashSet[string]): HashSet[string] =
-    for k in x:
-      if k in y: result.incl k
-  proc walk(stmts: seq[Stmt], held: var HashSet[string]) =
-    for s in stmts:
-      case s.kind
-      of stInstr:
-        case s.ik
-        of ikLockAcquire: held.incl s.aKey
-        of ikLockRelease: held.excl s.aKey
-        of ikGuardedAccess:
-          if s.bKey notin held:
-            diags.add Diag(line: s.line, code: "UNGUARDED_ACCESS",
-              msg: "'" & s.a & "' is declared `@guarded_by(" & s.b & ")`, but it is read/" &
-                   "written here without '" & s.b & "' provably held on this path — a data " &
-                   "race. Acquire '" & s.b & "' before the access (and release it after), or " &
-                   "mark the access @unsafe.",
-              sev: sevError)
-        of ikGuardedEscape:
-          # The address of a guarded field is taken: a pointer to the data escapes the lock's
-          # reach, so accesses through it cannot be verified (an alias can race after unlock).
-          # Unconditional (held or not) — holding the lock now does not protect later uses.
-          diags.add Diag(line: s.line, code: "GUARDED_ESCAPE",
-            msg: "the address of guarded field '" & s.a & "' is taken here — a pointer to it " &
-                 "escapes the lock's protection, so koichiro cannot verify accesses through it are " &
-                 "guarded (an alias can race after the lock is released). Keep the access inline " &
-                 "(`" & s.a & "`) under the lock, or restructure so the address does not escape.",
-            sev: sevError)
-        else: discard
-      of stIf:
-        var thenH = held
-        var elseH = held
-        if s.condLockKey.len > 0:                # trylock: held only on the success branch
-          if s.condLockOnThen: thenH.incl s.condLockKey
-          else: elseH.incl s.condLockKey
-        walk(s.thenBody, thenH)
-        walk(s.elseBody, elseH)
-        let td = diverges(s.thenBody)
-        let ed = diverges(s.elseBody)
-        if td and not ed: held = elseH
-        elif ed and not td: held = thenH
-        elif td and ed: discard
-        else: held = inter(thenH, elseH)        # held after iff held on BOTH branches
-      of stLoop:
-        var bodyH = held
-        walk(s.loopBody, bodyH)
-        held = inter(held, bodyH)               # held after iff held on the 0-trip AND a run
-      of stSwitch:
-        var acc = held                          # the no-match path keeps the entry held-set
-        let mark = diags.len
-        for c in s.cases:
-          var cv = held
-          let caseStart = diags.len
-          walk(c, cv)
-          dropRepeats(diags, mark, caseStart)
-          if diverges(c): continue              # a case that returns does not reach the join
-          acc = inter(acc, cv)
-        held = acc
-      of stTry:
-        var bodyH = held
-        walk(s.tryBody, bodyH)
-        var acc = bodyH                         # held after iff held on the body's completion
-        for h in s.handlers:                    # AND on every handler's — a handler is entered
-          var hv = held                         # from an unknown point: only the entry set is
-          walk(h, hv)                           # proven held there
-          acc = inter(acc, hv)
-        held = acc
-      of stLabel: discard
-  var held = initHashSet[string]()
-  walk(fn.body, held)
-  diags
-
-proc analyzeLockBalance(fn: Func, lockOrder: seq[tuple[before, after: string]]): seq[Diag] =
-  ## The held-set discipline pass for `@threadsafe` functions — leak, self-deadlock, AB-BA
-  ## deadlock, and bad-unlock. It threads BOTH a MAY held-set (union joins) and a MUST held-set
-  ## (intersection joins) and checks at lock toggles + exits:
-  ##  * LOCK_LEAKED — a lock acquired but still held (in MAY) at an exit. The leak analogue
-  ##    (`lock(); if(err) return; ...; unlock();`). MAY: a lock leaks if held on SOME path.
-  ##  * DOUBLE_LOCK — re-acquiring a lock already held (in MAY): self-deadlock on a non-recursive
-  ##    mutex (a recursive lock takes `@unsafe`). Rust's `Mutex::lock()` hangs at runtime here;
-  ##    koichiro refuses it statically — a guarantee Rust does NOT make.
-  ##  * LOCK_ORDER_VIOLATION — acquiring a lock declared (`@lock_order(a < b)`) to come BEFORE one
-  ##    already held: the classic AB-BA deadlock. Rust prevents data races, never this.
-  ##  * UNLOCK_WITHOUT_LOCK — releasing a lock not provably held on EVERY path (not in MUST): UB
-  ##    on an unlocked mutex / releasing another holder's lock.
-  ## The escapes are declared contracts, VERIFIED (not trusted): `@acquires(l)` hands `l` to the
-  ## caller held (suppresses the leak, and `l` must be provably held on EVERY exit else
-  ## LOCK_NOT_ACQUIRED); `@releases(l)` says the caller holds `l` at entry (seeded into the set)
-  ## and the function must release it before returning. A separate pass — temporal/spatial/the
-  ## concurrency MUST-pass no-op these instructions; this one only consumes the lock toggles.
-  var diags: seq[Diag]
-  var acquiresSet = initHashSet[string]()
-  for (k, _) in fn.acquiresLocks: acquiresSet.incl k
-  var dispOf = initTable[string, string]()           # lock key -> display name (for messages)
-  var releasesSet = initHashSet[string]()
-  for (k, d) in fn.releasesLocks: releasesSet.incl k; dispOf[k] = d
-  for (k, d) in fn.acquiresLocks: dispOf[k] = d
-  const osep = ""
-  var orderSet = initHashSet[string]()               # "before<after" pairs, matched on display
-  for pair in lockOrder: orderSet.incl(pair.before & osep & pair.after)
-  # v3 stage 3 (same-class canonical order): per held lock, its @lock_class and base-var USR;
-  # `lt` carries the established "smaller<bigger" base orderings on the current path (from an
-  # `if (a < b)` guard). Locking two instances of one class is legal only if the first-held base
-  # is provably the smaller (the address-ordering discipline) on this path.
-  let lsep = osep
-  var classOf = initTable[string, string]()          # lock key -> its @lock_class (field instances)
-  var baseOf = initTable[string, string]()           # lock key -> its base variable's USR
-  proc diverges(stmts: seq[Stmt]): bool =
-    stmts.len > 0 and stmts[^1].kind == stInstr and stmts[^1].ik == ikReturn
-  proc endDiverges(stmts: seq[Stmt]): bool =
-    # Can control NOT fall through to the end of `stmts`? (a trailing return, or an if whose
-    # both branches diverge). Used to skip the implicit end-of-body exit check when unreachable.
-    if stmts.len == 0: return false
-    let s = stmts[^1]
-    case s.kind
-    of stInstr: s.ik == ikReturn
-    of stIf: s.elseBody.len > 0 and endDiverges(s.thenBody) and endDiverges(s.elseBody)
-    else: false
-  proc uni(x, y: HashSet[string]): HashSet[string] =
-    result = x
-    for k in y: result.incl k
-  proc inter(x, y: HashSet[string]): HashSet[string] =
-    for k in x:
-      if k in y: result.incl k
-  proc checkExit(line: int, mayH, mustH: HashSet[string]) =
-    # leak: any held lock not handed to the caller via @acquires.
-    for k in mayH:
-      if k in acquiresSet: continue
-      let d = dispOf.getOrDefault(k, k)
-      if k in releasesSet:
-        diags.add Diag(line: line, code: "LOCK_LEAKED",
-          msg: "'" & d & "' is declared `@releases(" & d & ")` (held by the caller at entry), " &
-               "but it is still held at this exit — release it before returning.", sev: sevError)
-      else:
-        diags.add Diag(line: line, code: "LOCK_LEAKED",
-          msg: "'" & d & "' is acquired in this function but still held at this exit — a leaked " &
-               "lock (deadlock on the next acquire). Release it on every path, or declare " &
-               "`@acquires(" & d & ")` if the caller takes it held.", sev: sevError)
-    # contract: a lock declared @acquires must be provably held on EVERY path to this exit.
-    for (k, d) in fn.acquiresLocks:
-      if k notin mustH:
-        diags.add Diag(line: line, code: "LOCK_NOT_ACQUIRED",
-          msg: "'" & d & "' is declared `@acquires(" & d & ")` but it is not provably held on " &
-               "this exit path — acquire it on every path, or drop the `@acquires`.", sev: sevError)
-  proc walk(stmts: seq[Stmt], mayH, mustH: var HashSet[string], lt: HashSet[string]) =
-    for s in stmts:
-      case s.kind
-      of stInstr:
-        case s.ik
-        of ikLockAcquire:
-          # DOUBLE_LOCK: re-acquiring a lock already held on some path = self-deadlock on a
-          # non-recursive mutex (Rust's Mutex::lock() just hangs here; we refuse it statically).
-          if s.aKey in mayH:
-            diags.add Diag(line: s.line, code: "DOUBLE_LOCK",
-              msg: "'" & s.a & "' is already held on a path reaching here — re-acquiring it " &
-                   "self-deadlocks a non-recursive mutex. Acquire it once, or mark this " &
-                   "`@unsafe` if it is a recursive lock.", sev: sevError)
-          # LOCK_ORDER_VIOLATION: acquiring a lock declared to come BEFORE one already held is the
-          # AB-BA deadlock — held in the reverse of the declared order. (Rust cannot catch this.)
-          for hk in mayH:
-            if (s.a & osep & dispOf.getOrDefault(hk, hk)) in orderSet:
-              diags.add Diag(line: s.line, code: "LOCK_ORDER_VIOLATION",
-                msg: "'" & s.a & "' is declared `@lock_order(" & s.a & " < " &
-                     dispOf.getOrDefault(hk, hk) & ")` to be acquired BEFORE '" &
-                     dispOf.getOrDefault(hk, hk) & "', but '" & dispOf.getOrDefault(hk, hk) &
-                     "' is already held here — the reverse order, an AB-BA deadlock. Acquire " &
-                     "them in the declared order on every path.", sev: sevError)
-          # SAME_CLASS_NO_ORDER: holding TWO distinct instances of one `@lock_class` requires a
-          # canonical address order (lock the lower-addressed first). The already-held instance was
-          # acquired first, so it must be provably the smaller (`heldBase < thisBase` ∈ lt, from an
-          # `if (a < b)` guard). Without that proof, two threads can take them in opposite orders =
-          # an AB-BA deadlock within the class. Rust does not prevent this.
-          if s.b.len > 0:
-            classOf[s.aKey] = s.b; baseOf[s.aKey] = s.bKey
-            for hk in mayH:
-              if hk == s.aKey or classOf.getOrDefault(hk, "") != s.b: continue
-              let hb = baseOf.getOrDefault(hk, "")
-              if hb.len == 0 or s.bKey.len == 0 or (hb & lsep & s.bKey) notin lt:
-                diags.add Diag(line: s.line, code: "SAME_CLASS_NO_ORDER",
-                  msg: "'" & s.a & "' and the already-held '" & dispOf.getOrDefault(hk, hk) &
-                       "' are two instances of lock class `" & s.b & "` — acquiring both without a " &
-                       "canonical order risks an AB-BA deadlock (another thread may take them in the " &
-                       "opposite order). Acquire them lower-address-first under an `if (" &
-                       "<lower> < <higher>)` guard (or `@unsafe` if a fixed order is otherwise " &
-                       "guaranteed).", sev: sevError)
-          mayH.incl s.aKey; mustH.incl s.aKey
-          if s.aKey notin dispOf: dispOf[s.aKey] = s.a
-        of ikLockRelease:
-          # UNLOCK_WITHOUT_LOCK: releasing a lock not provably held on every path = UB on an
-          # unlocked mutex / a double-unlock (MUST: held on EVERY path, else refuse).
-          if s.aKey notin mustH:
-            diags.add Diag(line: s.line, code: "UNLOCK_WITHOUT_LOCK",
-              msg: "'" & s.a & "' is released here but it is not provably held on every path " &
-                   "reaching this point — undefined behaviour on an unlocked mutex (or a " &
-                   "double-unlock). Hold it unconditionally before releasing, or declare " &
-                   "`@releases(" & s.a & ")` if the caller holds it at entry.", sev: sevError)
-          mayH.excl s.aKey; mustH.excl s.aKey
-        of ikRequiredLockCall:
-          # the callee is declared `@requires_lock(s.b)`: that lock must be held on EVERY path
-          # reaching this call (MUST), else the callee races on data the caller should have locked.
-          # A resolved field lock matches by key (s.bKey); a global lock matches by display (s.b).
-          var held = false
-          if s.bKey.len > 0:
-            held = s.bKey in mustH
-          else:
-            for hk in mustH:
-              if dispOf.getOrDefault(hk, hk) == s.b: held = true; break
-          if not held:
-            diags.add Diag(line: s.line, code: "REQUIRED_LOCK_NOT_HELD",
-              msg: "'" & s.a & "' is declared `@requires_lock(" & s.b & ")`, but '" & s.b &
-                   "' is not provably held on every path to this call — the callee accesses " &
-                   "state the caller must have locked (a data race). Acquire '" & s.b &
-                   "' before calling, or mark the call `@unsafe`.", sev: sevError)
-        of ikIndirectCall:
-          # v3 stage 4: a call through a function pointer.
-          if s.aKey != "T":
-            # no declared `@calls` targets: the callee's lock behaviour is unverifiable. Holding any
-            # lock across it cannot be proven deadlock-free — refuse (resolve by declaring targets,
-            # not by @unsafe). A lock-free indirect call is fine (nothing to deadlock against).
-            if mayH.len > 0:
-              diags.add Diag(line: s.line, code: "UNDECLARED_INDIRECT_CALL",
-                msg: "the call through '" & s.a & "' has no declared `@calls(...)` targets, so its " &
-                     "lock behaviour is unknown — calling it while holding a lock can deadlock " &
-                     "(the callee may take a lock in a conflicting order). Declare the callable " &
-                     "targets with `@calls(...)`; do not silence this with @unsafe.", sev: sevError)
-          else:
-            # declared targets: acquiring one of THEIR locks in the reverse of a declared order is an
-            # AB-BA deadlock via the callback (the same order check as a direct acquire).
-            for la in s.b.split(';'):
-              if la.len == 0: continue
-              for hk in mayH:
-                if (la & osep & dispOf.getOrDefault(hk, hk)) in orderSet:
-                  diags.add Diag(line: s.line, code: "LOCK_ORDER_VIOLATION",
-                    msg: "the call through '" & s.a & "' may acquire '" & la &
-                         "', declared `@lock_order(" & la & " < " & dispOf.getOrDefault(hk, hk) &
-                         ")` to precede the already-held '" & dispOf.getOrDefault(hk, hk) &
-                         "' — an AB-BA deadlock via the callback. Reorder so the callback's lock " &
-                         "is taken first, or split the call out from the held region.", sev: sevError)
-        of ikFnAssign:
-          # v3 stage 4: `fp` (declared `@calls`) is assigned a function OUTSIDE its target set — the
-          # front-end emits this only on the violation (annotation-vs-implementation check).
-          diags.add Diag(line: s.line, code: "UNDECLARED_FN_TARGET",
-            msg: "'" & s.a & "' is declared `@calls(...)` but it is assigned '" & s.b &
-                 "', which is not in its declared target set — an indirect call through it could " &
-                 "then reach an unverified function. Add '" & s.b & "' to `@calls(...)`, or do not " &
-                 "assign it here.", sev: sevError)
-        of ikReturn:
-          checkExit(s.line, mayH, mustH)
-        else: discard
-      of stIf:
-        var thenMay = mayH; var thenMust = mustH
-        var elseMay = mayH; var elseMust = mustH
-        if s.condLockKey.len > 0:                # trylock: held (MAY & MUST) on the success branch
-          if s.condLockOnThen: thenMay.incl s.condLockKey; thenMust.incl s.condLockKey
-          else: elseMay.incl s.condLockKey; elseMust.incl s.condLockKey
-          if s.condLockKey notin dispOf: dispOf[s.condLockKey] = s.condLockDisp
-        var thenLt = lt; var elseLt = lt        # establish the address ordering each branch proves
-        if s.condPtrOp.len > 0 and s.condPtrL.len > 0 and s.condPtrR.len > 0:
-          let lessLR = s.condPtrL & lsep & s.condPtrR   # "L < R"
-          let lessRL = s.condPtrR & lsep & s.condPtrL   # "R < L"
-          # `<`/`<=` THEN ⇒ L<R, ELSE (distinct) ⇒ R<L; `>`/`>=` is the mirror.
-          if s.condPtrOp in ["<", "<="]: thenLt.incl lessLR; elseLt.incl lessRL
-          else: thenLt.incl lessRL; elseLt.incl lessLR
-        walk(s.thenBody, thenMay, thenMust, thenLt)
-        walk(s.elseBody, elseMay, elseMust, elseLt)
-        let td = diverges(s.thenBody)
-        let ed = diverges(s.elseBody)
-        if td and not ed: mayH = elseMay; mustH = elseMust
-        elif ed and not td: mayH = thenMay; mustH = thenMust
-        elif td and ed: discard                       # both exit: fall-through unreachable
-        else:
-          mayH = uni(thenMay, elseMay)                # leaks if held on EITHER branch (MAY)
-          mustH = inter(thenMust, elseMust)           # held-for-contract iff on BOTH (MUST)
-      of stLoop:
-        var bMay = mayH; var bMust = mustH
-        walk(s.loopBody, bMay, bMust, lt)
-        mayH = uni(mayH, bMay)                         # a lock the body leaves held may persist
-        mustH = inter(mustH, bMust)                    # held-after iff on the 0-trip AND a run
-      of stSwitch:
-        var accMay = mayH                              # no-match path keeps the entry set
-        var accMust = mayH
-        var firstMust = true
-        let mark = diags.len
-        for c in s.cases:
-          var cMay = mayH; var cMust = mustH
-          let caseStart = diags.len
-          walk(c, cMay, cMust, lt)
-          dropRepeats(diags, mark, caseStart)
-          if diverges(c): continue                     # a case that returns does not reach the join
-          accMay = uni(accMay, cMay)
-          accMust = (if firstMust: cMust else: inter(accMust, cMust)); firstMust = false
-        mayH = accMay
-        mustH = inter(mustH, accMust)                  # incl. the no-match (entry) path
-      of stTry:
-        var bMay = mayH; var bMust = mustH
-        walk(s.tryBody, bMay, bMust, lt)
-        var accMay = bMay
-        var accMust = bMust
-        for h in s.handlers:
-          # entered from an unknown point of the body: any lock the body MAY hold may be held
-          # (leak check), nothing beyond the entry set is certainly held (contract check)
-          var hMay = uni(mayH, bMay); var hMust = mustH
-          walk(h, hMay, hMust, lt)
-          accMay = uni(accMay, hMay)
-          accMust = inter(accMust, hMust)
-        mayH = accMay
-        mustH = accMust
-      of stLabel: discard
-  # Entry: the caller's @releases contract hands these locks in held; they must be released.
-  var mayH = releasesSet
-  var mustH = releasesSet
-  walk(fn.body, mayH, mustH, initHashSet[string]())
-  if not endDiverges(fn.body):
-    checkExit(fn.line, mayH, mustH)                    # implicit fall-through return
-  diags
+include analyze_locks
 
 proc analyzeInit(fn: Func): seq[Diag] =
   ## Definite-assignment. A local READ (ikInitRead) must be in the ASSIGNED set on every path
@@ -4518,16 +4459,6 @@ proc analyzeRefs(fn: Func, axisOn: bool): seq[Diag] =
     walk(fn.body, st, breaks, conts)
   diags
 
-type
-  Axis* = enum
-    ## The independent checks koichiro runs on a function, each opted into separately.
-    axOwnership = "ownership"       ## lifetime, ownership and null: `@koichiro`, or a file with no marker
-    axBounds = "bounds"             ## `@spatial`
-    axLocks = "locks"               ## `@threadsafe`
-    axInit = "initialisation"       ## `@initcheck`
-    axUnions = "taggedUnions"       ## `@typecheck`
-    axRefs = "references"           ## `@refcheck`
-
 include analyze_counts
 
 proc axesOf*(prog: Program, fn: Func): set[Axis] =
@@ -4575,8 +4506,11 @@ proc analyzeFull*(prog: Program): tuple[diags: seq[Diag], cov: CoverageStats, un
         for d in analyzeSpatial(fn): a.diags.add d
       # CONCURRENCY (lock discipline) axis — independent opt-in (`@threadsafe`).
       if axLocks in axes:
-        for d in analyzeConcurrency(fn): a.diags.add d
-        for d in analyzeLockBalance(fn, prog.lockOrder): a.diags.add d
+        for d in analyzeLocks(fn, prog.lockOrder, prog.quarantined): a.diags.add d
+      elif fn.callsUnshared:
+        # what such a function relies on is for every caller to keep, opted in or not
+        for d in analyzeLocks(fn, prog.lockOrder, prog.quarantined):
+          if d.code == "NOT_UNSHARED": a.diags.add d
       # INIT (definite-assignment) axis — independent opt-in (`@initcheck`).
       if axInit in axes:
         for d in analyzeInit(fn): a.diags.add d
@@ -4603,16 +4537,22 @@ proc analyzeFull*(prog: Program): tuple[diags: seq[Diag], cov: CoverageStats, un
       if fn.name.len > 0:
         status[fn.name] = (adopted, adopted and not hasRed, vouched)
         unit.status[mergeKey(fn)] = (adopted, adopted and not hasRed, vouched)
+      inc cov.allFuncs
+      countAxes(fn, axes, prog.described, cov.axes, cov.settled)
       if memRelevant(fn):
         inc cov.totalMem
         if adopted:
           inc cov.adopted
           if hasRed: inc cov.red else: inc cov.green
     computeFlowCoverage(prog, status, cov)
+    unit.allFuncs = cov.allFuncs
+    unit.axes = cov.axes
+    unit.settled = cov.settled
     cov.blocks = prog.coveredBlocks.len
     unit.flows = cov.flows
     unit.unsafeVouches = cov.unsafeVouches
     unit.imports = prog.imports
+    unit.lockSections = prog.lockSections
     unit.blocks = cov.blocks
     unit.contractPackages = prog.contractPackages
   else:
@@ -4655,6 +4595,9 @@ proc analyzeFull*(prog: Program): tuple[diags: seq[Diag], cov: CoverageStats, un
   for adv in prog.advisories:
     a.diags.add Diag(line: adv.line, code: adv.code, msg: adv.msg, sev: sevAdvisory)
 
+  if prog.described:
+    # the contracts go by their names: the source described has no C comments to write them in
+    for d in a.diags.mitems: d.msg = d.msg.replace("@", "")
   a.diags.sort(proc (x, y: Diag): int =
     result = cmp(x.line, y.line)
     if result == 0: result = cmp(x.code, y.code))
@@ -4801,6 +4744,32 @@ proc boundaryFindings*(units: seq[ProjectUnit]):
                  ", but " & origin & " that is released with " & listed(required) &
                  " — releasing it any other way is undefined behaviour"))
 
+proc sectionFindings*(units: seq[ProjectUnit]): seq[tuple[unit: int, diag: Diag]] =
+  ## LOCK SECTIONS across files. Each file was checked against its own sections; here they are
+  ## compared: the same data has to be under sections of one name everywhere, and one name has to
+  ## mean one lock.
+  type Said = tuple[unit: int, name, lock, file: string, line: int]
+  var lockOf, nameOf = initTable[string, Said]()
+  for ui, u in units:
+    for s in u.lockSections:
+      let here: Said = (ui, s.name, s.lock, s.file, s.line)
+      if s.name notin lockOf: lockOf[s.name] = here
+      elif lockOf[s.name].lock != s.lock:
+        let o = lockOf[s.name]
+        result.add (ui, Diag(line: s.line, code: "LOCK_SECTION_MISMATCH", sev: sevError,
+          msg: "the section '" & s.name & "' names another lock here than at " & o.file & ":" &
+               $o.line & ": threads that hold one do not keep out those that hold the other. " &
+               "Give them different names, or declare `@lock_class` on the lock when it is one " &
+               "lock reached in two ways."))
+      if s.data.len == 0: continue
+      if s.data notin nameOf: nameOf[s.data] = here
+      elif nameOf[s.data].name != s.name:
+        let o = nameOf[s.data]
+        result.add (ui, Diag(line: s.line, code: "LOCK_SECTION_MISMATCH", sev: sevError,
+          msg: "'" & s.disp & "' is used here in the section '" & s.name & "', and at " & o.file &
+               ":" & $o.line & " in the section '" & o.name & "': two locks for the same data " &
+               "protect it from neither side."))
+
 proc projectCoverage*(units: seq[ProjectUnit]): CoverageStats =
   ## PROJECT coverage over several analysed translation units. Each file's verdicts are its
   ## own (annotations are file-scoped, and so is the analysis); what this adds is the
@@ -4818,6 +4787,12 @@ proc projectCoverage*(units: seq[ProjectUnit]): CoverageStats =
     for k, v in u.status: status[k] = v
     for v in u.unsafeVouches: result.unsafeVouches.add v
     result.blocks += u.blocks
+    result.allFuncs += u.allFuncs
+    result.settled += u.settled
+    for ax in Axis:
+      result.axes[ax].checked += u.axes[ax].checked
+      result.axes[ax].nothing += u.axes[ax].nothing
+      result.axes[ax].unchecked += u.axes[ax].unchecked
     for pk in u.contractPackages:      # the same package reaches every file that includes it
       var seen = false
       for have in result.contractPackages:

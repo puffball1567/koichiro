@@ -50,7 +50,8 @@ proc extraArgs(src: string): seq[string] =
 proc covExpectations(src: string): seq[(string, string)] =
   ## `//COV key=value ...` directives assert CoverageStats fields (Phase 3 per-flow
   ## / trusted-frontier). Keys: green, verified, adopted, totalMem, red, blocks,
-  ## unsafeVouches (int) and frontier (comma-separated sorted names, or `-` for none).
+  ## unsafeVouches (int) and frontier (comma-separated sorted names, or `-` for none);
+  ## functions, settled and `check.<name>` for the counts over every function.
   ## A file with no //COV line skips the coverage assertion.
   for line in src.splitLines():
     let s = line.strip()
@@ -79,8 +80,21 @@ proc covMatches(exp: seq[(string, string)], cov: CoverageStats): (bool, string) 
                   parts[2] & " got " & vs & "/" & bl)
       if not found: return (false, "no flow with entry '" & parts[0] & "'")
       continue
+    if k.startsWith("check."):
+      # `check.<name>=<checked>/<nothing to check>/<not checked>` over every function
+      var found = false
+      for ax in Axis:
+        if $ax != k[6 .. ^1]: continue
+        found = true
+        let c = cov.axes[ax]
+        let got = $c.checked & "/" & $c.nothing & "/" & $c.unchecked
+        if got != v: return (false, k & " expected " & v & " got " & got)
+      if not found: return (false, "unknown check '" & k & "'")
+      continue
     let got =
       case k
+      of "functions": $cov.allFuncs
+      of "settled": $cov.settled
       of "green": $cov.green
       of "verified": $cov.verified
       of "adopted": $cov.adopted
@@ -114,16 +128,25 @@ proc fmt(exp: seq[Expect]): seq[string] =
 
 let root = currentSourcePath().parentDir()
 var names: seq[string]
-for sub in ["c", "cpp"]:
-  let dir = root / sub
-  if dirExists(dir):
-    for _, path in walkDir(dir):
+if paramCount() > 0:
+  # directories under tests/ given on the command line, searched with their subdirectories
+  for i in 1 .. paramCount():
+    for path in walkDirRec(root / paramStr(i)):
       if path.endsWith(".c") or path.endsWith(".cpp") or path.endsWith(".cc"):
         names.add path
+else:
+  for sub in ["c", "cpp"]:
+    let dir = root / sub
+    if dirExists(dir):
+      for _, path in walkDir(dir):
+        if path.endsWith(".c") or path.endsWith(".cpp") or path.endsWith(".cc"):
+          names.add path
 names.sort()
 
 var ran, failed = 0
-for path in names:
+let shard = getEnv("KOICHIRO_SHARD", "1/1").split('/')   # k/n: run the k-th of n parts
+for at, path in names:
+  if at mod parseInt(shard[1]) != parseInt(shard[0]) - 1: continue
   inc ran
   let src = readFile(path)
   let exp = expectations(src)
@@ -134,17 +157,17 @@ for path in names:
   except CFrontError as e:
     # a file the front end refuses is a failed test, and the rest still run
     inc failed
-    echo "FAIL  ", extractFilename(path)
+    echo "FAIL  ", (if paramCount() > 0: relativePath(path, root) else: extractFilename(path))
     echo "  not analysed: ", e.msg
     continue
   var got: seq[string]
   for d in full.diags: got.add d.code & "@" & $d.line
   let (covOk, covDetail) = covMatches(covExp, full.cov)
   if matches(exp, got) and covOk:
-    echo "PASS  ", extractFilename(path)
+    echo "PASS  ", (if paramCount() > 0: relativePath(path, root) else: extractFilename(path))
   else:
     inc failed
-    echo "FAIL  ", extractFilename(path)
+    echo "FAIL  ", (if paramCount() > 0: relativePath(path, root) else: extractFilename(path))
     if not matches(exp, got):
       echo "  expected: ", fmt(exp)
       echo "  got:      ", got.sorted()

@@ -215,6 +215,11 @@ type Ctx* = object  ## module-local state during a single parse (all fields publ
                                      ## an `@raii` class's destructor must release each (else LEAK).
                                      ## `freed`: the constructor itself already released it (then
                                      ## the destructor's release is a DOUBLE_FREE)
+  initAddrTaken*: ref Table[string, string] ## INIT: uninitialised locals whose address was taken,
+                                     ## not yet passed a call or a store through a pointer
+  ctorAllocSites*: Table[string, seq[tuple[ctor: string,
+                   found: seq[tuple[field: string, line: int, freed: bool]]]]] ## class -> each
+                                     ## constructor (USR) and the members it allocates into
   copyGapClasses*: Table[string, seq[string]] ## `@raii` class -> the copy operations it owes
                                      ## but does not have ("copy constructor" / "copy assignment
                                      ## operator"), from scanRaiiCopySafety
@@ -282,6 +287,32 @@ type Ctx* = object  ## module-local state during a single parse (all fields publ
                                     ## lock `base->lock` must be held (the per-instance, type-bound
                                     ## version of the two-arg form). In a `@threadsafe` scope it GATES
                                     ## (UNGUARDED_ACCESS); otherwise it stays advisory.
+  setOnceSites*: seq[tuple[file: string, line: int]] ## `@set_once` on a struct member
+  setOnceMember*: HashSet[string]   ## ... the USRs of the members so declared
+  unsharedSites*: seq[tuple[file: string, line: int, names: string]] ## `@unshared(a, b)`
+  unshared*: Table[string, seq[string]] ## ... function name -> the variable names
+  curUnshared*: HashSet[string]     ## ... the keys of this function's own
+  threadGiven*: HashSet[string]     ## the variables of this function some thread is given
+  threadVar*: string                ## the `std::thread` variable being initialised
+  loopHeads*: seq[tuple[index, text, id: string]] ## the enclosing loops that count through a range
+  confinedSites*: seq[tuple[file: string, line: int]] ## `@confined` on a struct or a variable
+  confined*: HashSet[string]        ## ... the USRs so declared
+  confinedNames*: HashSet[string]   ## ... the struct names of `@confined(A, B)`
+  sectionSites*: seq[tuple[file: string, line: int, name, lock: string, start: bool]]
+                                    ## `@lock_start(name: lock)` / `@lock_end(name)`
+  sections*: seq[tuple[file: string, first, last: int, name, lock: string]] ## ... paired
+  confinedBad*: Table[string, string] ## `@confined` variable -> why more than one thread uses it
+  sectionData*: Table[string, seq[tuple[lock, key: string]]] ## field or variable USR -> the locks
+                                    ## of the sections it is used in (`key` "" = not a global)
+  curLockNames*: Table[string, string] ## name -> key of what a lock operand can name here
+  addressKept*: HashSet[string]     ## pointers and integers of this function whose address is kept
+                                    ## in another variable: they can change at any later point
+  threadScope*: bool                ## the function being lowered is under `@threadsafe`
+  globalVars*: Table[string, string] ## file-scope variable name -> USR
+  lockRecords*: ref Table[string, string] ## record USR -> the name of the lock it holds ("" = none)
+  lockSeen*: ref HashSet[string]    ## the field accesses the lock check has been given, so that
+                                    ## one the lowering never reached is reported, not dropped
+  deadRanges*: seq[tuple[first, last: int]] ## source ranges dropped as unreachable (`if (0)`)
   guardedMember*: Table[string, string] ## field-decl USR -> the sibling lock field's NAME, from a
                                     ## single-arg `@guarded_by(lock)`. scanGuardedAccess looks up the
                                     ## accessed field's decl USR here and synthesises `base->lock`.

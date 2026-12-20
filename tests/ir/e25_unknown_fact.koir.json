@@ -1,0 +1,23 @@
+{
+ "schemaVersion": 0,
+ "functions": [
+  {
+   "name": "f",
+   "line": 1,
+   "body": [
+    {
+     "op": "if",
+     "line": 2,
+     "facts": {
+      "condBounds": [
+       {
+        "key": "i",
+        "limit": 4
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}
