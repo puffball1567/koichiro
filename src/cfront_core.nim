@@ -4,23 +4,13 @@
 ## these utilities here lets the front-end be split by responsibility without
 ## circular imports — see frontend_c.nim for the driver.
 
-import std/[tables, strutils, sets]
+import std/[tables, sets]
 import ir, clang
+import annotations/declared
+export declared
 
-type CFrontError* = object of CatchableError
 
 type
-  ReturnKind* = enum
-    ## What a `return`-value contract makes the call result at the assignment.
-    rcOwned        ## `@owns`: the call returns a fresh owned obligation (factory)
-    rcArenaFromArg ## `@arena_alloc`: the result borrows from the arena passed as arg 1
-
-  ReturnContract* = object
-    kind*: ReturnKind
-
-  RawSite* = tuple[file: string, line: int, param: string]
-    ## one raw annotation site, before binding to a function (collectors append these)
-
   FuncSig* = tuple[file, name: string, line: int,
                    params: seq[tuple[name, key: string]], hasBody: bool, qual: string]
     ## one function declaration with its ordered parameters. `hasBody` = false for a bare
@@ -54,8 +44,9 @@ type
                             ## can enter (`dual`: the first return can enter it too), followed
                             ## by the groups it falls through into
 
-type Ctx* = object  ## module-local state during a single parse (all fields public
-                    ## so the responsibility-split modules can populate them)
+type Ctx* = object of Declared
+  ## Module-local state during a single parse (all fields public so the responsibility-split
+  ## modules can populate them). What the annotations declare is in `Declared`.
   tu*: CXTranslationUnit
   exceptionsOn*: bool               ## C++ with exceptions enabled (not C, not `-fno-exceptions`):
                                     ## a call without a nothrow guarantee is an unwinding exit
@@ -94,39 +85,16 @@ type Ctx* = object  ## module-local state during a single parse (all fields publ
                                     ## `y = *dataPtr` copies it. Dropped on any other assignment.
   throwEmitted*: bool               ## lowerCallCore already emitted this call's ikMayThrow (an
                                     ## `@owns(p)` out-param: the exit precedes the new obligation)
-  prog*: Program
-  ownerRes*: Table[string, string]  ## owner var name -> resource name (from @mem)
-  memByLine*: seq[(int, string)]    ## (decl line, resource name) for nearest-above fallback
-  moveLines*: seq[int]              ## lines carrying a `@move` annotation
-  copyLines*: Table[int, string]    ## line carrying `@copy` -> resource name ("" if unspecified)
-  drainLines*: Table[int, string]   ## line carrying `@drains(head)` -> the head handle's NAME:
-                                    ## the loop at (or just below) that line releases every
-                                    ## element of the intrusive collection rooted there
-  namedContracts*: seq[tuple[fn, kw, param: string]]
-                                    ## `@contract <Fn> { frees: p, borrows: q }` — an ownership
-                                    ## contract declared BY NAME instead of above a declaration,
-                                    ## so a project you may not edit can be contracted from a
-                                    ## comment-only overlay header. Each entry is one (function,
-                                    ## keyword, parameter) triple; the resolver binds them to
-                                    ## every matching signature exactly as the inline form does,
-                                    ## body obligation included — so it is checked, not trusted.
   linkFields*: HashSet[string]      ## every field name some resource / type declares as `link:`
-  listTypes*: Table[string, string] ## record type name -> its `link:` field, from
-                                    ## `@list <Type> { link: <field> }`: the collection is a
-                                    ## property of the TYPE, so it reaches allocations made
-                                    ## through a project's own `@allocator` family too
   varTypes*: Table[string, string]  ## local / parameter key -> the RECORD NAME its pointer
                                     ## type points at ("Cluster" for `Cluster *c`), so an
                                     ## allocation can be recognised as a collection node
   varKeys*: Table[string, string]   ## local / parameter display name -> its identity key, so a
                                     ## by-NAME annotation (`@drains(head)`) reaches the handle
-  declMarkers*: Table[int, InstrKind] ## decl line -> IR to emit on that decl (generic
-                                      ## decl-marker store: @nullable -> ikNullable, etc.)
   # --- generic annotation-contract stores (plugin registry, annotations/) ----
   # Raw sites are appended by the generic collector; the resolver (frontend_c)
   # binds each site to its function, populating the resolved stores below. No
   # per-annotation field/case: adding a contract is a one-line registration.
-  rawAnn*: Table[string, seq[RawSite]]  ## keyword -> raw annotation sites
   argContracts*: Table[string, seq[tuple[idx: int, instr: InstrKind, accessor: string]]] ## funcname -> callsite arg effect per arg index (@frees->ikFree, @moves->ikMove). `accessor` names WHAT the callee acts on relative to the arg: "" = the arg itself (`@frees(p)`); "*" = the POINTEE (`@frees(*p)`, so a `&var` arg transfers `var` — cross-file `T**`); a field name = that field (`@frees(p.f)`, so a struct-var arg transfers `arg.f` — cross-file struct source/sink).
   bodyContracts*: Table[string, seq[tuple[idx: int, instr: InstrKind, accessor: string]]]
     ## funcname -> body param seed per param index (@frees->ikObligation, @borrows->ikBorrow).
@@ -154,18 +122,6 @@ type Ctx* = object  ## module-local state during a single parse (all fields publ
   localVars*: HashSet[string]       ## USRs of automatic-storage locals (stack vars)
   localArrayVars*: HashSet[string]  ## USRs of local array vars (name decays to a stack pointer)
   localAddrVars*: HashSet[string]   ## USRs of pointer vars currently holding a pointer into a local
-  customAllocRes*: Table[string, string] ## `@allocator` alloc-fn name -> the resource its
-                                    ## result owns. A project's own malloc wrappers declared
-                                    ## ONCE become vocabulary: every call site is a tracked
-                                    ## allocation of a DECLARED resource (so an unreleased one
-                                    ## is a definite LEAK, and releasing it with the wrong
-                                    ## function is WRONG_DEALLOCATOR) — no per-site `@mem`.
-  customRealloc*: HashSet[string]   ## `@allocator ... { realloc: f }` — continues an obligation
-  freeReturnsNull*: HashSet[string] ## release functions DECLARED to return NULL, so the
-                                    ## `p = release(p)` idiom leaves p null (owning nothing,
-                                    ## and releasing it again is the defined no-op)
-  arenaCreate*: Table[string, string] ## arena create-fn name -> arena resource name (`@arena`)
-  arenaAlloc*: HashSet[string]      ## arena alloc-fn names (`p = alloc(R,...)` borrows from R)
   tracked*: Table[string, bool]     ## decl USRs that currently carry an obligation
   fieldBaseVars*: HashSet[string]   ## USRs of LOCAL vars used as a field-path container (`b` of
                                     ## `b->buf = malloc()`): a whole-struct `return b` of one is a
@@ -183,18 +139,12 @@ type Ctx* = object  ## module-local state during a single parse (all fields publ
                                     ## stays inert; only RELEASING it emits an ikFree, so a
                                     ## pure reader/forwarder is not memory-relevant. Freeing
                                     ## it is UNCONTRACTED_RELEASE (intake-side default-red).
-  deallocators*: HashSet[string]    ## callee names that count as a release (free + declared free:)
   returnsFreed*: HashSet[string]    ## funcnames whose VISIBLE body frees a local it then returns
                                     ## (a dangling result): `x = f()` is a maybe-freed handle
   bodyFreesParam*: Table[string, HashSet[int]] ## funcname -> param indices its VISIBLE body
                                     ## frees (directly by name). Drives the "possible
                                     ## double-free" advisory at uncontracted callsites
                                     ## whose callee visibly frees but has no @frees.
-  lockOrders*: seq[tuple[line: int, a, b: string]]  ## `@lock_order(a < b)` declarations
-  initSites*: seq[tuple[file: string, line: int]] ## `@initcheck` opt-in marker locations
-  raiiNames*: HashSet[string]        ## `@raii(Name)`: owner classes declared by NAME
-  validAfterMoveNames*: HashSet[string] ## `@valid_after_move(Name)`: classes declared by NAME
-  validAfterMoveSites*: seq[tuple[file: string, line: int]] ## `@valid_after_move` marker locations
   validAfterMoveTypes*: HashSet[string] ## the classes that DEFINE the state a moved-from object
                                      ## is left in (bare names): reading one after a move is
                                      ## reading a defined value, so it is not followed
@@ -230,10 +180,6 @@ type Ctx* = object  ## module-local state during a single parse (all fields publ
   selfAssign*: Table[string, string] ## USR of an `operator=` that releases a member and then
                                      ## reads the source, with no `this`-vs-source guard -> its
                                      ## class. `x = x` reads freed memory. See scanSelfAssignSafety.
-  raiiSites*: seq[tuple[file: string, line: int]] ## `@raii` marker locations: the class / struct /
-                                     ## class template declared just below each is an RAII OWNER
-                                     ## type (unique_ptr / kir_owned_scalar) whose instances own a
-                                     ## resource their destructor releases at scope exit
   moveCandidates*: HashSet[string]   ## decl USRs of the class-type VALUES (`std::string`, a
                                      ## container, a class of the program) that some `std::move`
                                      ## in their function names: each is followed as a movable
@@ -252,11 +198,6 @@ type Ctx* = object  ## module-local state during a single parse (all fields publ
   structOwnerVars*: Table[string, seq[tuple[key, disp: string]]] ## struct variable USR -> the field-
                                      ## path keys of its owner fields, so `std::move(h)` moves them all
                                     ## (definite-assignment axis; resolved like spatialSites).
-  typecheckSites*: seq[tuple[file: string, line: int]] ## `@typecheck` opt-in marker locations
-                                    ## (tagged-union type-confusion axis; resolved like spatialSites).
-  variantSites*: seq[tuple[file: string, line: int, spec: string]] ## `@variant(member : tag ==
-                                    ## value)` sites — a union member is the active variant only when
-                                    ## the discriminant `tag == value`. Resolved per function.
   variants*: Table[string, seq[tuple[memberExpr, tagExpr: string, value: int]]] ## funcname -> the
                                     ## RAW operand exprs of each `@variant`, resolved to keys in
                                     ## fnVisitor against the defining function's params (cross-file).
@@ -272,34 +213,13 @@ type Ctx* = object  ## module-local state during a single parse (all fields publ
   uninitLocals*: HashSet[string]    ## USRs of local scalar/pointer vars DECLARED without an
                                     ## initializer in the function being lowered — the reads of
                                     ## these are instrumented (ikInitRead) for the init pass.
-  concurrentSites*: seq[tuple[file: string, line: int]] ## `@threadsafe` opt-in marker locations
-                                    ## (lock-discipline axis; resolved like spatialSites — to a
-                                    ## function below, or file-level). Gates `@guarded_by` access.
-  guardedBySites*: seq[tuple[file: string, line: int, spec: string]] ## `@guarded_by(field: lock)`
-                                    ## sites in the GATING form (a `:` present): the field is a data
-                                    ## race unless `lock` is held at every access. Resolved per
-                                    ## function. The single-arg form (`@guarded_by(lock)` on a struct
-                                    ## member) is collected in guardedMemberSites and bound by type.
-  guardedMemberSites*: seq[tuple[file: string, line: int, lockName: string]] ## single-arg
-                                    ## `@guarded_by(lock)` sites — on a STRUCT MEMBER declaration, the
-                                    ## sibling field `lock` guards it. resolveGuardedMembers binds each
-                                    ## to the nearest field's decl USR; at an access `base->field` the
-                                    ## lock `base->lock` must be held (the per-instance, type-bound
-                                    ## version of the two-arg form). In a `@threadsafe` scope it GATES
-                                    ## (UNGUARDED_ACCESS); otherwise it stays advisory.
-  setOnceSites*: seq[tuple[file: string, line: int]] ## `@set_once` on a struct member
   setOnceMember*: HashSet[string]   ## ... the USRs of the members so declared
-  unsharedSites*: seq[tuple[file: string, line: int, names: string]] ## `@unshared(a, b)`
   unshared*: Table[string, seq[string]] ## ... function name -> the variable names
   curUnshared*: HashSet[string]     ## ... the keys of this function's own
   threadGiven*: HashSet[string]     ## the variables of this function some thread is given
   threadVar*: string                ## the `std::thread` variable being initialised
   loopHeads*: seq[tuple[index, text, id: string]] ## the enclosing loops that count through a range
-  confinedSites*: seq[tuple[file: string, line: int]] ## `@confined` on a struct or a variable
   confined*: HashSet[string]        ## ... the USRs so declared
-  confinedNames*: HashSet[string]   ## ... the struct names of `@confined(A, B)`
-  sectionSites*: seq[tuple[file: string, line: int, name, lock: string, start: bool]]
-                                    ## `@lock_start(name: lock)` / `@lock_end(name)`
   sections*: seq[tuple[file: string, first, last: int, name, lock: string]] ## ... paired
   confinedBad*: Table[string, string] ## `@confined` variable -> why more than one thread uses it
   sectionData*: Table[string, seq[tuple[lock, key: string]]] ## field or variable USR -> the locks
@@ -316,18 +236,11 @@ type Ctx* = object  ## module-local state during a single parse (all fields publ
   guardedMember*: Table[string, string] ## field-decl USR -> the sibling lock field's NAME, from a
                                     ## single-arg `@guarded_by(lock)`. scanGuardedAccess looks up the
                                     ## accessed field's decl USR here and synthesises `base->lock`.
-  lockClassSites*: seq[tuple[file: string, line: int, name: string]] ## `@lock_class(X)` sites — on a
-                                    ## lock DECLARATION (a global var), naming the lock's identity
-                                    ## CLASS. Resolves the USR<->class so every acquire/contract keys
-                                    ## by the author's class string (no USR / no same-name collision).
   varClass*: Table[string, string] ## lock var DECL USR -> its `@lock_class` name. lockKeyOf keys a
                                     ## classed global by the class (CHECKED: the mapping is derived
                                     ## from the decl, not trusted). Cross-file identity by class name.
   lockClasses*: HashSet[string]    ## the set of declared `@lock_class` names — a contract operand
                                     ## (`@acquires(X)` / `@lock_order(X < Y)`) that names one keys by it.
-  fnCallsSites*: seq[tuple[file: string, line: int, spec: string]] ## `@calls(f, g, ...)` sites — on
-                                    ## a function-pointer DECLARATION (var / field / param), naming
-                                    ## the exhaustive set of functions it may point to (v3 stage 4).
   fnptrTargets*: Table[string, HashSet[string]] ## fnptr DECL USR -> its declared target function
                                     ## names. An indirect call resolves through it (an empty/absent
                                     ## set while holding a lock = UNDECLARED_INDIRECT_CALL); an
@@ -352,36 +265,18 @@ type Ctx* = object  ## module-local state during a single parse (all fields publ
   curGuarded*: Table[string, tuple[disp, lockKey, lockDisp: string]] ## guarded field key ->
                                     ## (disp, the lock that must be held) for the function being
                                     ## lowered. scanGuardedAccess consults it at each field access.
-  acquireSites*: seq[tuple[file: string, line: int, expr: string]] ## `@acquires(lock)` sites — in a
-                                    ## `@threadsafe` scope a VERIFIED lock-balance contract (the lock
-                                    ## is left held at exit); outside one it stays advisory (t42).
-  releaseSites*: seq[tuple[file: string, line: int, expr: string]] ## `@releases(lock)` sites — in a
-                                    ## `@threadsafe` scope the lock is held at entry and must be
-                                    ## released before return; outside one it stays advisory.
   acquiresExprs*: Table[string, seq[string]] ## funcname -> RAW `@acquires` lock exprs (in a
                                     ## @threadsafe scope), resolved to keys in fnVisitor (cross-file).
   releasesExprs*: Table[string, seq[string]] ## funcname -> RAW `@releases` lock exprs (in a
                                     ## @threadsafe scope), resolved to keys in fnVisitor (cross-file).
-  requiresLockSites*: seq[tuple[file: string, line: int, expr: string]] ## `@requires_lock(m)`
-                                    ## sites — a callee precondition: every call site in a
-                                    ## `@threadsafe` caller must hold `m`. Bound to the callee below.
   requiresLockByCallee*: Table[string, seq[string]] ## callee name -> the required lock DISPLAY
                                     ## names (matched against the caller's held-set by display, exact
                                     ## for global / file-scope locks). lowerCall emits a sink per call.
-  koichiroSites*: seq[tuple[file: string, line: int]]  ## `@koichiro` opt-in marker locations
-                                    ## (resolved to a function below, or file-level)
-  spatialSites*: seq[tuple[file: string, line: int]]  ## `@spatial` opt-in marker locations
-                                    ## (bounds axis; resolved like koichiroSites)
-  countedBySites*: seq[tuple[file: string, line: int, spec: string]] ## `@counted_by(buf: size,
-                                    ## …)` sites: declares a pointer/array PARAMETER is sized by
-                                    ## another parameter (the `(ptr, len)` pair ubiquitous in C
-                                    ## APIs). Resolved to per-function (bufKey -> sizeKey) pairs.
   countedBy*: Table[string, seq[tuple[bufExpr, sizeExpr: string, off: int]]] ## funcname ->
                                     ## the RAW operand exprs (`v->data`, `v->cap`) of `@counted_by`,
                                     ## resolved to keys in fnVisitor against the DEFINING function's
                                     ## params — so a contract declared on a header prototype binds to
                                     ## the implementation in another TU (cross-file). off = `+ k` size.
-  uniqueSites*: seq[tuple[file: string, line: int, spec: string]] ## `@unique(p, q)` sites
   uniqueParams*: Table[string, seq[string]] ## function -> the pointer parameters it declares
                                     ## exclusive: no other argument of a call may reach the
                                     ## same object, and the body may not keep the pointer
@@ -393,13 +288,9 @@ type Ctx* = object  ## module-local state during a single parse (all fields publ
   uqLoops*: seq[tuple[first, last: int]] ## ... the source ranges of its loops
   curUnique*: HashSet[string]       ## ... and the parameters it declares `@unique` itself
   uqHasGoto*: bool                  ## ... and whether it has a `goto` (a possible loop)
-  refSites*: seq[tuple[file: string, line: int]] ## `@refcheck` opt-in marker locations
-  invalidatesSites*: seq[tuple[file: string, line: int, spec: string]] ## `@invalidates(p)` sites
-  preservesSites*: seq[tuple[file: string, line: int, spec: string]]   ## `@preserves(p)` sites
   invalidatesParams*: Table[string, seq[string]] ## function -> what it may reallocate or release
                                     ## the storage of: parameter names, `$N`, `this`, globals
   preservesParams*: Table[string, seq[string]]   ## function -> what it declares it leaves in place
-  returnsIntoSites*: seq[tuple[file: string, line: int, spec: string]] ## `@returns_into(p)` sites
   returnsInto*: Table[string, seq[string]] ## function -> the parameters whose storage its result
                                     ## points into (parameter names or `$N`); present and
                                     ## empty when it declares that it points into none
@@ -408,7 +299,6 @@ type Ctx* = object  ## module-local state during a single parse (all fields publ
                                     ## the members of it that hold a reference into managed
                                     ## storage, each followed under a key of its own
   refLambdas*: Table[string, CXCursor] ## ... a local bound to a lambda -> the lambda
-  distinctSites*: seq[tuple[file: string, line: int, spec: string]] ## `@distinct(a, b)` sites
   distinctSets*: Table[string, seq[seq[string]]] ## function -> each `@distinct(...)` on it: the
                                     ## parameters (names) and globals it declares to be
                                     ## different objects for the length of a call
@@ -438,11 +328,6 @@ type Ctx* = object  ## module-local state during a single parse (all fields publ
                                     ## pointer it may not keep — an `@unique` or `@borrows`
                                     ## parameter (`borrow` unless declared `@unique`) or a local
                                     ## copy of one — and the parameter each derives from
-  invariantSites*: seq[tuple[file: string, line: int, spec: string]] ## `@invariant(lvalue rel
-                                    ## expr)` sites: a declared data-structure invariant relating a
-                                    ## PROTECTED field/var to a size (the jsmn `toknext <= num_tokens`).
-  maintainsLines*: HashSet[int]     ## lines carrying `@maintains(...)` — a write here is a declared,
-                                    ## invariant-preserving write (so it is not UNGUARDED_INVARIANT_WRITE).
   invariants*: Table[string, seq[tuple[lhsExpr, rel, rhsExpr: string]]] ## funcname -> the RAW
                                     ## operand exprs + relation (`<`/`<=`) of each UPPER `@invariant`,
                                     ## resolved to keys in fnVisitor against the DEFINING function's
@@ -463,12 +348,6 @@ type Ctx* = object  ## module-local state during a single parse (all fields publ
                                     ## lowered. The write-barrier and the @maintains / @establish
                                     ## preservation checks use this. `sizeUnsigned` lets a
                                     ## `field = 0` SET establish `field <= size` (`0 <= size`).
-  gotoNoreturnLines*: HashSet[int]  ## lines carrying `@goto_noreturn` — the label on (or
-                                    ## just below) such a line is a non-returning terminus
-  gotoFinallyLines*: HashSet[int]   ## lines carrying `@goto_finally` — the label on (or just
-                                    ## below) such a line is the cleanup convergence funnel
-  gotoBackwardLines*: HashSet[int]  ## lines carrying `@goto_backward` — the goto on that line
-                                    ## is a declared loop back-edge (modelled via the fixpoint)
   rcKeep*: HashSet[string]          ## REFERENCE COUNTING, the function being lowered: its pointers
                                     ## to a counted type that the ownership view still describes
                                     ## (the object a constructor allocates, the parameter a
@@ -528,12 +407,3 @@ proc unwrap*(c: CXCursor): CXCursor =
       if kids.len >= 1: result = kids[^1]
       else: break
     else: break
-
-proc commentBody*(text: string): string =
-  ## Strip the `//` or `/* */` delimiters, returning the trimmed inner text.
-  var s = text.strip()
-  if s.startsWith("//"): s = s[2 .. ^1]
-  elif s.startsWith("/*"):
-    s = s[2 .. ^1]
-    if s.endsWith("*/"): s = s[0 .. ^3]
-  s.strip()
