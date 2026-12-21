@@ -1,0 +1,129 @@
+{
+ "schemaVersion": 0,
+ "language": "example",
+ "file": "app.ex",
+ "comments": [
+  {
+   "line": 1,
+   "text": "// @koichiro file"
+  }
+ ],
+ "functions": [
+  {
+   "name": "ok",
+   "line": 10,
+   "body": [
+    {
+     "op": "call",
+     "line": 11,
+     "callee": "lib_make",
+     "arguments": [
+      null
+     ],
+     "result": "p"
+    },
+    {
+     "op": "call",
+     "line": 12,
+     "callee": "lib_peek",
+     "arguments": [
+      "p"
+     ]
+    },
+    {
+     "op": "call",
+     "line": 13,
+     "callee": "lib_release",
+     "arguments": [
+      "p"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "leaks",
+   "line": 20,
+   "body": [
+    {
+     "op": "call",
+     "line": 21,
+     "callee": "lib_make",
+     "arguments": [
+      null
+     ],
+     "result": "p"
+    },
+    {
+     "op": "call",
+     "line": 22,
+     "callee": "lib_peek",
+     "arguments": [
+      "p"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "twice",
+   "line": 30,
+   "body": [
+    {
+     "op": "call",
+     "line": 31,
+     "callee": "lib_make",
+     "arguments": [
+      null
+     ],
+     "result": "p"
+    },
+    {
+     "op": "call",
+     "line": 32,
+     "callee": "lib_release",
+     "arguments": [
+      "p"
+     ]
+    },
+    {
+     "op": "call",
+     "line": 33,
+     "callee": "lib_release",
+     "arguments": [
+      "p"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "after",
+   "line": 40,
+   "body": [
+    {
+     "op": "call",
+     "line": 41,
+     "callee": "lib_make",
+     "arguments": [
+      null
+     ],
+     "result": "p"
+    },
+    {
+     "op": "call",
+     "line": 42,
+     "callee": "lib_release",
+     "arguments": [
+      "p"
+     ]
+    },
+    {
+     "op": "call",
+     "line": 43,
+     "callee": "lib_peek",
+     "arguments": [
+      "p"
+     ]
+    }
+   ]
+  }
+ ]
+}

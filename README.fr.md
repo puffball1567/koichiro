@@ -6,7 +6,7 @@
 
 **Conçu pour écrire du C/C++ avec des agents IA.** Grâce à son [serveur MCP](#avec-des-agents-de-programmation-ia-mcp), un agent vérifie le C/C++ qu'il vient d'écrire, demande pourquoi un constat apparaît et à quoi ressemble la correction, et recommence jusqu'à ce que les vérifications ne signalent plus rien. La sûreté mémoire devient une partie de la boucle d'écriture de l'agent plutôt qu'une revue après coup, et les annotations qu'il écrit restent dans le code comme des règles que koichiro continue de vérifier.
 
-> Statut : **v0.5.1**, développement précoce. Les interfaces, le vocabulaire d'annotations et la
+> Statut : **v0.5.2**, développement précoce. Les interfaces, le vocabulaire d'annotations et la
 > sortie JSON peuvent encore changer.
 >
 > Anciennement nommé **kenbi** (jusqu'à la version 0.3.4).
@@ -814,7 +814,7 @@ Déterministe (`error` / `warning`) : `DOUBLE_FREE`, `USE_AFTER_FREE`,
 `MOVE_AFTER_FREE`, `DOUBLE_MOVE`, `WRONG_DEALLOCATOR`, `NULL_DEREF` (d'un pointeur possiblement
 null, et — signalé séparément — d'un pointeur dont koichiro sait qu'il EST null :
 `free(p); p = NULL; *p`, ou une lecture après une libération déclarée comme renvoyant NULL),
-`CONTRACT_NOT_HONORED`, `UNUSED_MUST_USE`, `DANGLING_RETURN` (retour d'un pointeur vers un local
+`CONTRACT_NOT_HONORED`, `OWNED_RETURN_UNPROVEN`, `UNUSED_MUST_USE`, `DANGLING_RETURN` (retour d'un pointeur vers un local
 / d'un pointeur libéré), `BORROW_FREED` (un objet `@borrows` / d'arène libéré individuellement),
 `BORROW_OUTLIVES_OWNER` (utilisation après la disparition du propriétaire / de l'arène),
 `UNCONTRACTED_ESCAPE` / `UNCONTRACTED_RELEASE` (un pointeur possédé franchit une frontière
@@ -1157,8 +1157,8 @@ comme une opération `unsupported`, qui est signalée. Voir
 ## Tests
 
 `tests/*.mc` pilotent directement le moteur (17 cas), et `tests/ir/*.koir.json` le font via le
-format d'échange d'IR (96 cas). `tests/c/*.c` et `tests/cpp/*.cpp` portent
-ces scénarios plus les contrôles spécifiques aux annotations en C et C++ réels (411 cas) ; le
+format d'échange d'IR (97 cas). `tests/c/*.c` et `tests/cpp/*.cpp` portent
+ces scénarios plus les contrôles spécifiques aux annotations en C et C++ réels (413 cas) ; le
 lanceur abaisse chacun via libclang et vérifie les diagnostics produits — **y compris leur ligne
 source** — par rapport aux marqueurs `//EXPECT CODE` de chaque fichier (sur la ligne elle-même,
 ou `//EXPECT CODE@LINE`). Une mauvaise ligne ou un diagnostic manquant / superflu fait échouer la

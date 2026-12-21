@@ -1,0 +1,49 @@
+{
+ "schemaVersion": 0,
+ "language": "example",
+ "file": "app.ex",
+ "comments": [
+  {
+   "line": 1,
+   "text": "// @koichiro file"
+  },
+  {
+   "line": 5,
+   "text": "// @frees(p)"
+  }
+ ],
+ "imports": [
+  {
+   "name": "lib_peek",
+   "line": 6,
+   "parameters": [
+    "p"
+   ]
+  }
+ ],
+ "functions": [
+  {
+   "name": "f",
+   "line": 10,
+   "body": [
+    {
+     "op": "call",
+     "line": 11,
+     "callee": "lib_make",
+     "arguments": [
+      null
+     ],
+     "result": "p"
+    },
+    {
+     "op": "call",
+     "line": 12,
+     "callee": "lib_peek",
+     "arguments": [
+      "p"
+     ]
+    }
+   ]
+  }
+ ]
+}

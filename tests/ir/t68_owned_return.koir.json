@@ -1,0 +1,83 @@
+{
+ "schemaVersion": 0,
+ "resources": [
+  {
+   "name": "t::r",
+   "free": [
+    "drop"
+   ]
+  }
+ ],
+ "functions": [
+  {
+   "name": "made",
+   "line": 1,
+   "ownsReturn": true,
+   "body": [
+    {
+     "op": "alloc",
+     "line": 2,
+     "var": "p",
+     "resource": "t::r"
+    },
+    {
+     "op": "return",
+     "line": 3,
+     "var": "p"
+    }
+   ]
+  },
+  {
+   "name": "lent",
+   "line": 5,
+   "ownsReturn": true,
+   "params": [
+    {
+     "var": "p",
+     "contract": "borrows"
+    }
+   ],
+   "body": [
+    {
+     "op": "return",
+     "line": 6,
+     "var": "p"
+    }
+   ]
+  },
+  {
+   "name": "unknown",
+   "line": 8,
+   "ownsReturn": true,
+   "body": [
+    {
+     "op": "rebind",
+     "line": 9,
+     "var": "p"
+    },
+    {
+     "op": "return",
+     "line": 10,
+     "var": "p"
+    }
+   ]
+  },
+  {
+   "name": "constant",
+   "line": 12,
+   "ownsReturn": true,
+   "body": [
+    {
+     "op": "ownedReturn",
+     "line": 13,
+     "what": "notOwned",
+     "why": "a constant"
+    },
+    {
+     "op": "return",
+     "line": 13
+    }
+   ]
+  }
+ ]
+}

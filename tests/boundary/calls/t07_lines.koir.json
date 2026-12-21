@@ -1,0 +1,81 @@
+{
+ "schemaVersion": 0,
+ "language": "example",
+ "file": "app.ex",
+ "comments": [
+  {
+   "line": 1,
+   "text": "// @koichiro file"
+  },
+  {
+   "line": 12,
+   "text": "// @move"
+  },
+  {
+   "line": 22,
+   "text": "// @unsafe"
+  }
+ ],
+ "functions": [
+  {
+   "name": "moved",
+   "line": 10,
+   "body": [
+    {
+     "op": "call",
+     "line": 11,
+     "callee": "lib_make",
+     "arguments": [
+      null
+     ],
+     "result": "p"
+    },
+    {
+     "op": "call",
+     "line": 12,
+     "callee": "queue_push",
+     "arguments": [
+      null,
+      "p"
+     ]
+    },
+    {
+     "op": "use",
+     "line": 13,
+     "var": "p"
+    }
+   ]
+  },
+  {
+   "name": "vouched",
+   "line": 20,
+   "body": [
+    {
+     "op": "call",
+     "line": 21,
+     "callee": "lib_make",
+     "arguments": [
+      null
+     ],
+     "result": "p"
+    },
+    {
+     "op": "call",
+     "line": 22,
+     "callee": "elsewhere",
+     "arguments": [
+      "p"
+     ]
+    },
+    {
+     "op": "call",
+     "line": 23,
+     "callee": "lib_release",
+     "arguments": [
+      "p"
+     ]
+    }
+   ]
+  }
+ ]
+}

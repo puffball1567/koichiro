@@ -8,6 +8,27 @@ and the JSON output may change in any minor version.
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-21
+
+### Fixed
+
+- **`@owns` was not checked against the body.** A function declared `@owns` that returned a static
+  buffer, a string literal, a borrowed parameter or a pointer into the middle of a block was
+  reported clean, although its caller is told to release the result. Each `return` now has to hand
+  back an object the function owns, or null. What is provably something else is
+  `CONTRACT_NOT_HONORED`, on one path or on all; what nothing connects with an owner — the result
+  of an undeclared function, a member, a global pointer, an undeclared parameter — is
+  `OWNED_RETURN_UNPROVEN`.
+
+### Added
+
+- **Comments and calls in the interchange format.** A front end can copy the comments of the source
+  (`comments`) and write each call as a call (`op: call`). koichiro reads the annotations, and takes
+  what a call does from what the callee declares: in the description, in the other files of the run,
+  the headers of a C file included, or in the C library. A function written in another language is
+  so checked against the contracts of the C functions it calls without stating them again. An
+  annotation that is not read in a description is refused.
+
 ## [0.5.1] - 2026-12-21
 
 ### Added
@@ -598,7 +619,8 @@ which checks ran on which functions, and what a result without findings rests on
 having checked it.
 
 [#48]: https://github.com/puffball1567/koichiro/issues/48
-[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.5.2...HEAD
+[0.5.2]: https://github.com/puffball1567/koichiro/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/puffball1567/koichiro/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/puffball1567/koichiro/compare/v0.4.4...v0.5.0
 [0.4.4]: https://github.com/puffball1567/koichiro/compare/v0.4.3...v0.4.4

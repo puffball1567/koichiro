@@ -251,6 +251,7 @@ proc clang_visitChildren*(parent: CXCursor, visitor: CXCursorVisitor, client: CX
 proc clang_Cursor_getVarDeclInitializer*(c: CXCursor): CXCursor
 proc clang_getCursorKind*(c: CXCursor): cint
 proc clang_getCursorLinkage*(c: CXCursor): cint
+proc clang_getCursorResultType*(c: CXCursor): CXType
 proc clang_getClangVersion*(): CXString
 proc clang_getCursorSpelling*(c: CXCursor): CXString
 proc clang_getCursorReferenced*(c: CXCursor): CXCursor
