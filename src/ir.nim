@@ -397,6 +397,11 @@ type
     ikLockRelease ## CONCURRENCY: a lock becomes NOT-HELD here — a recognised release
                  ## (`pthread_mutex_unlock(&m)` / a declared `@releases`). Removes `aKey` from
                  ## the held-set. No-op for the temporal / spatial passes.
+    ikOwnedReturn ## the function declares `@owns` and hands back, at the `return` that follows: `off`
+                 ## 0 the variable or member `a` (key `aKey`), which has to hold an object this
+                 ## function can give away; 1 something nobody can release (`b` says what);
+                 ## 2 something whose owner is not known (`b` says what); 3 something another
+                 ## check answers for (a counted object, a pointer into a local).
     ikInitWrite  ## INIT (definite-assignment): the local `aKey` becomes DEFINITELY ASSIGNED
                  ## here — a plain `v = …`,
                  ## a compound `v += …` (after its read), `v++`, or `&v` (address taken; a
@@ -909,6 +914,10 @@ type
     effect*: string    ## the contract keyword as declared (`@frees`, `@owns`, `@must_use`, …)
     param*: string     ## the parameter it names, as written (`p`, `$1`, `*p`, `p->f`);
                        ## empty for the whole-function forms (`@owns`, `@must_use`, `@nothrow`)
+    positions*: seq[int] ## the parameter's position, from 0. Empty when the contract names
+                       ## something behind a parameter (`*p`, `p->f`), which a caller in another
+                       ## file does not apply
+    external*: bool    ## the function can be called from another file
     file*: string      ## the declaration the contract binds to
     line*: int
     hasBody*: bool     ## this run saw an IMPLEMENTATION of the function, not just a prototype.

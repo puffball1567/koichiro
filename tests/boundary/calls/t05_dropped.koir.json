@@ -1,0 +1,27 @@
+{
+ "schemaVersion": 0,
+ "language": "example",
+ "file": "app.ex",
+ "comments": [
+  {
+   "line": 1,
+   "text": "// @koichiro file"
+  }
+ ],
+ "functions": [
+  {
+   "name": "f",
+   "line": 10,
+   "body": [
+    {
+     "op": "call",
+     "line": 11,
+     "callee": "lib_make",
+     "arguments": [
+      null
+     ]
+    }
+   ]
+  }
+ ]
+}

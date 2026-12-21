@@ -6,7 +6,7 @@
 
 **AI エージェントと C/C++ を書くために作りました。** [MCP サーバ](#ai-コーディングエージェントと使う-mcp)を通して、エージェントは書いたばかりの C/C++ を検査し、指摘が出た理由と直し方を確かめ、検査が何も報告しなくなるまで繰り返します。メモリ安全性は、書いた後のレビューではなく、エージェントが書く流れの一部になります。エージェントが書いた注釈は、koichiro が検査し続ける規則としてコードに残ります。
 
-> ステータス: **v0.5.1**、開発初期段階です。インタフェース、注釈の語彙、
+> ステータス: **v0.5.2**、開発初期段階です。インタフェース、注釈の語彙、
 > JSON 出力は今後も変わる可能性があります。
 >
 > 0.3.4 までは **kenbi** という名前でした。
@@ -773,7 +773,7 @@ use <var> | free <var> | move <var> | if / else / endif
 `MOVE_AFTER_FREE`、`DOUBLE_MOVE`、`WRONG_DEALLOCATOR`、`NULL_DEREF`（null かもしれない
 ポインタのもの、および —— 別に区別して —— koichiro が null だと分かっているポインタのもの:
 `free(p); p = NULL; *p`、または NULL を返すと宣言された解放の後の読み出し）、
-`CONTRACT_NOT_HONORED`、`UNUSED_MUST_USE`、`DANGLING_RETURN`（ローカルへのポインタ /
+`CONTRACT_NOT_HONORED`、`OWNED_RETURN_UNPROVEN`、`UNUSED_MUST_USE`、`DANGLING_RETURN`（ローカルへのポインタ /
 解放済みポインタの return）、`BORROW_FREED`（`@borrows` / arena オブジェクトを個別に
 解放）、`BORROW_OUTLIVES_OWNER`（owner / arena が消えた後の使用）、
 `UNCONTRACTED_ESCAPE` / `UNCONTRACTED_RELEASE`（所有ポインタが、所有権コントラクトを
@@ -1090,8 +1090,8 @@ koichiro build/parser.koir.json
 ## テスト
 
 `tests/*.mc` はエンジンを直接駆動し（17 ケース）、`tests/ir/*.koir.json` は IR 交換形式を
-通して駆動します（96 ケース）。`tests/c/*.c` と `tests/cpp/*.cpp` は、
-それらのシナリオに加えて注釈固有のチェックを実際の C / C++ で書いたものです（411 ケース）。ランナーは
+通して駆動します（97 ケース）。`tests/c/*.c` と `tests/cpp/*.cpp` は、
+それらのシナリオに加えて注釈固有のチェックを実際の C / C++ で書いたものです（413 ケース）。ランナーは
 各ファイルを libclang で lowering し、生成された診断を —— **その発生行も含めて** —— 各ファイルの
 `//EXPECT CODE` マーカー（その行自体に書くか、`//EXPECT CODE@LINE`）と突き合わせて検証します。
 行が違っても、診断の過不足があっても suite は失敗します。`tests/run_tests_project.nim` は

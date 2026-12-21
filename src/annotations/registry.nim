@@ -14,13 +14,13 @@
 ##     resolve proc). Adding an ownership contract is one line here, no engine edit.
 
 import std/tables
-import ../cfront_core, ../ir
+import declared, ../ir
 
 type
   AnnArgs* = object       ## everything a collector needs from one comment token
     kw*, body*, pa*, rest*, file*: string
     line*: int
-  CollectProc* = proc(ctx: var Ctx, a: AnnArgs) {.nimcall.}
+  CollectProc* = proc(ctx: var Declared, a: AnnArgs) {.nimcall.}
 
 var
   collectors: Table[string, CollectProc]
@@ -34,7 +34,7 @@ proc registerCollector*(keyword: string, p: CollectProc) =
   ## Called at module-init time from each annotation plugin.
   collectors[keyword] = p
 
-proc runCollector*(ctx: var Ctx, kw: string, a: AnnArgs): bool =
+proc runCollector*(ctx: var Declared, kw: string, a: AnnArgs): bool =
   ## Dispatch to a registered collector; true if one handled the keyword.
   if collectors.hasKey(kw):
     collectors[kw](ctx, a)
@@ -51,7 +51,7 @@ proc registeredKeywords*(): seq[string] =
 
 # --- generic ownership-contract registration --------------------------------
 
-proc rawCollector(ctx: var Ctx, a: AnnArgs) =
+proc rawCollector(ctx: var Declared, a: AnnArgs) =
   ## Shared collector for every declarative contract keyword: it just records the
   ## raw site (keyword from `a.kw`); the resolver binds it to a function later.
   ctx.rawAnn.mgetOrPut(a.kw, @[]).add (a.file, a.line, a.pa)

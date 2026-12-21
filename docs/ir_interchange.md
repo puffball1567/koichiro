@@ -72,6 +72,7 @@ src/parser.ex:16: error: use of 'n' after free [USE_AFTER_FREE]
 | `adopted` | optional | `true`: every function is under koichiro's discipline, as with `// @koichiro file` in C. See [adoption](#adoption) |
 | `resources` | optional | the [resources](#resources) the functions allocate |
 | `imports` | optional | the functions defined elsewhere that this file calls, as it takes them to be. See [boundaries](#boundaries-with-other-files) |
+| `comments` | optional | the comments of the source file, in which koichiro reads the annotations. See [comments and calls](#comments-and-calls) |
 | `checks` | optional | the checks beside ownership the description carries the facts of. See [checks](#checks) |
 | `facts` | optional | what is declared for the whole file. See [facts](#facts) |
 | `effects` | optional | the calls each function makes, for the configured checks. See [effect facts](#effect-facts) |
@@ -104,6 +105,7 @@ A resource is a kind of thing that is allocated and has to be released, as decla
 | `countBody` | optional | the events of its [reference counts](#reference-counts), as statements |
 | `facts` | optional | what is declared about it. See [facts](#facts) |
 | `body` | required | its [statements](#statements), in order |
+| `parameters` | optional | all its parameters in order, where the contracts are in the `comments`: each a [variable](#variables), or `null` for one that cannot refer to a resource. Instead of `params` |
 | `params` | optional | the parameters that carry a contract, each `{ "var": …, "contract": … }`, with an optional `"index"`: the parameter's position, counted from 0, which is what lets another file's view of the function be compared with it |
 | `ownsReturn` | optional | `true`: the caller takes over what the function returns (`@owns`) |
 | `adopted` | optional | `true`: this function is under koichiro's discipline, as with `// @koichiro` above it |
@@ -172,9 +174,55 @@ Each statement is an object with an `op` and a `line`.
 | `unsupportedGoto` | | a jump whose target is not known. The function is refused: `UNSTRUCTURED_GOTO` |
 | `unsupported` | `what` | a construct the front end could not translate; `what` names it |
 
-### Calls
+### Comments and calls
 
-A call is written as what it does to the caller's variables. A call to a function that releases
+A front end does not have to interpret annotations, nor know what a function it calls does. It
+copies the comments of the source, and writes a call as a call:
+
+```json
+{
+  "schemaVersion": 0, "file": "src/app.ex",
+  "comments": [
+    { "line": 1, "text": "// @koichiro file" },
+    { "line": 4, "text": "// @frees(n)" }
+  ],
+  "functions": [
+    { "name": "discard", "line": 5, "parameters": ["n"], "body": [
+      { "op": "call", "line": 6, "callee": "node_free", "arguments": ["n"] } ] },
+    { "name": "run", "line": 9, "body": [
+      { "op": "call", "line": 10, "callee": "node_new", "arguments": [null], "result": "p" },
+      { "op": "call", "line": 11, "callee": "discard", "arguments": ["p"] },
+      { "op": "call", "line": 12, "callee": "node_size", "arguments": ["p"], "result": null } ] }
+  ]
+}
+```
+
+`comments` holds each comment with its first line, with or without its delimiters. One that begins
+with an annotation is read as in C: a contract belongs to the function at or just below it, also to
+one of `imports` that gives its `parameters`; `@koichiro file` adopts the file. These are read:
+`@koichiro`, `@spatial`, `@threadsafe`, `@initcheck`, `@typecheck`, `@refcheck`, `@mem`,
+`@allocator`, `@contract`, `@frees`, `@borrows`, `@moves`, `@adopts`, `@owns`, `@must_use`,
+`@unsafe`, `@escapes`, `@realloc`, `@move` and `@llm`. A description with another annotation is
+refused, and so is one whose annotation names no parameter or stands above no function: what was
+not read must not look as if it had been checked.
+
+`call` has a `callee`, its `arguments` in order (a variable, or `null` for one that cannot refer to a
+resource), and an optional `result`. What happens to each argument is what the callee declares. The
+declaration is looked for in this order:
+
+1. the functions and `imports` of the description, and its `@contract` comments;
+2. the other files of the same run: `koichiro app.koir.json lib.c` takes the contracts of `lib.c`
+   and of the headers it includes;
+3. the C library: `malloc`, `free`, and the functions that only read or write through a pointer.
+
+An argument about which nothing is declared is a `pass`, and reported. A result is a new object
+where the callee declares `@owns` or a resource names it under `alloc`; a call that drops such a
+result leaks it. Any other result is a value the description does not follow. `callee` is the name
+the function is linked under.
+
+### Calls written as what they do
+
+Where the front end knows what a call does, it can write that instead: a call is then what it does to the caller's variables. A call to a function that releases
 its argument is a `free` of that variable; a call that takes the value over is a `move`; a call
 that only reads it is a `use`.
 
@@ -270,6 +318,7 @@ in brackets may be left out: a flag is then false, a number 0.
 | `fieldAlloc` | `field`, [`resource`], [`owner`], [`ownerIsLocal`] | a new `resource` is stored straight into the member `field` of `owner` |
 | `fieldStore` | `src`, `field`, [`owner`], [`ownerIsLocal`] | the member `field` of `owner` takes over what `src` names |
 | `ownerLeaves` | `var` | `var` leaves the function whole, with what its members hold |
+| `ownedReturn` | [`var`], `what` (variable, notOwned, unknown, checkedElsewhere), [`why`] | stands before the `return` of a function with `ownsReturn`: what it hands back. For `notOwned` (a literal, static storage) and `unknown` there is no variable, and `why` says it in words; `checkedElsewhere` is for a counted object, whose shares are checked, and for a pointer into a local. A `return` with a `var` is checked without it |
 | `construct` | `var`, [`class`] | `var` is an object of a `class` whose destructor releases what it holds |
 | `moveInto` | `src`, `dst` | `dst` holds what `src` held, and the name `src` is given up |
 | `arenaAlloc` | `var`, `arena` | `var` points to memory of `arena` and lives as long |

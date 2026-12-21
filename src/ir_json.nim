@@ -14,7 +14,8 @@
 ## reports.
 
 import std/[json, os, tables, sets, strutils, algorithm, sequtils]
-import ir, protocol_tree
+import ir, protocol_tree, read_annotations, c_library
+import annotations/[declared, all]
 
 type IrFormatError* = object of CatchableError
 
@@ -80,6 +81,11 @@ proc cannot(what: string) {.noreturn.} =
 
 include ir_ops
 
+proc instr(ik: InstrKind, line: int, a = "", aKey = "", b = "", bKey = ""): Stmt =
+  Stmt(line: line, kind: stInstr, ik: ik, a: a, aKey: aKey, b: b, bKey: bKey)
+
+include ir_calls
+
 const
   # the fields written under `facts`, by the statement or record they belong to
   unionFacts = ["tagFacts"]
@@ -103,7 +109,9 @@ type Scope = object
   where: string
   canBreak, canContinue: bool   ## a loop or switch / a loop encloses the statement
   labels: ref HashSet[string]   ## the labels of the function so far
+  ownsReturn: bool              ## the function hands its result over to the caller
   stores: ref Table[int, bool]  ## line of a `store` -> whether it is `declared`
+  calls: CallScope              ## what is declared about the functions a `call` can name
 
 proc variable(sc: Scope, n: JsonNode, key, where: string): tuple[disp, key: string] =
   ## A variable is a name, or `{ "name": …, "id": … }` where two variables of one function
@@ -124,9 +132,6 @@ proc variable(sc: Scope, n: JsonNode, key, where: string): tuple[disp, key: stri
     fail(where, "'" & key & "' must be a variable: a name, or { \"name\", \"id\" }")
   if id.len == 0: fail(where, "'" & key & "' must not be empty")
   (disp, id)
-
-proc instr(ik: InstrKind, line: int, a = "", aKey = "", b = "", bKey = ""): Stmt =
-  Stmt(line: line, kind: stInstr, ik: ik, a: a, aKey: aKey, b: b, bKey: bKey)
 
 proc body(sc: Scope, prog: var Program, nodes: seq[JsonNode], where: string): seq[Stmt]
 
@@ -335,7 +340,20 @@ proc statement(sc: Scope, prog: var Program, n: JsonNode, where: string): Stmt =
 
 proc body(sc: Scope, prog: var Program, nodes: seq[JsonNode], where: string): seq[Stmt] =
   for i, n in nodes:
-    result.add sc.statement(prog, n, where & "[" & $i & "]")
+    let at = where & "[" & $i & "]"
+    if n.kind == JObject and n.getOrDefault("op") == %"call":
+      result.add sc.calls.callStatements(prog, n, at, sc.fn,
+        proc(n: JsonNode, key, where: string): tuple[disp, key: string] = sc.variable(n, key, where))
+    else:
+      let s = sc.statement(prog, n, at)
+      # what an `ownsReturn` function returns is held against that, whoever lowered it
+      if sc.ownsReturn and s.kind == stInstr and s.ik == ikReturn and s.aKey.len > 0:
+        var said = false         # by the description itself, among what it writes for this return
+        for k in countdown(result.high, 0):
+          if result[k].kind != stInstr or result[k].ik == ikReturn or result[k].line != s.line: break
+          if result[k].ik == ikOwnedReturn: said = true
+        if not said: result.add instr(ikOwnedReturn, s.line, s.a, s.aKey)
+      result.add s
 
 # --- effect facts ---------------------------------------------------------------------------
 #
@@ -519,9 +537,10 @@ proc effectsNode*(u: EffectUnit): JsonNode =
         f["calls"].add n
     result["functions"].add f
 
-proc parseIr*(text, path: string): Program =
+proc parseIr*(text, path: string, known = CallContracts(), contractsOnly = false): Program =
   ## The program an interchange file describes. `path` is the file's own path, the source file
-  ## when the description names none.
+  ## when the description names none. `known`: what the other files of the run declare.
+  ## `contractsOnly`: leave the bodies out, for what this file declares to the others.
   const top = "top level"
   let storeLines = new Table[int, bool]
   var root: JsonNode
@@ -535,7 +554,8 @@ proc parseIr*(text, path: string): Program =
     fail(top, "schemaVersion " & $version & " is not supported (this koichiro reads " &
                $irSchemaVersion & ")")
   members(root, top, ["schemaVersion", "functions"],
-          ["language", "file", "adopted", "resources", "imports", "effects", "checks", "facts"])
+          ["language", "file", "adopted", "resources", "imports", "effects", "checks", "facts",
+           "comments"])
   if "language" in root: discard str(root, "language", top)
   let source = (if "file" in root: str(root, "file", top) else: path)
 
@@ -563,7 +583,7 @@ proc parseIr*(text, path: string): Program =
 
   for i, m in list(root, "imports", top):
     let w = "imports[" & $i & "]"
-    members(m, w, ["name", "line"], ["params", "ownsReturn"])
+    members(m, w, ["name", "line"], ["params", "ownsReturn", "parameters"])
     var decl = ImportDecl(name: str(m, "name", w), line: num(m, "line", w),
                           ownsReturn: flag(m, "ownsReturn", w))
     for other in result.imports:
@@ -581,9 +601,44 @@ proc parseIr*(text, path: string): Program =
       decl.params.add (index, contract)
     result.imports.add decl
 
+  let calls = CallScope(known: known)
+  calls.declared = readComments(root, result, source)
+  # the functions a comment can stand above: those described here and those imported
+  proc parameterNames(n: JsonNode, where: string): seq[string] =
+    for k, p in list(n, "parameters", where):
+      if p.kind == JNull: result.add ""
+      else: result.add Scope().variable(%*{"var": p}, "var", where & ".parameters[" & $k & "]").disp
+  var subjects: seq[Subject]
+  for (key, imported) in {"functions": false, "imports": true}:
+    for i, f in list(root, key, top):
+      let w = key & "[" & $i & "]"
+      if f.kind == JObject and "name" in f and "line" in f:     # checked in full below
+        subjects.add Subject(name: str(f, "name", w), line: num(f, "line", w), imported: imported,
+                             names: parameterNames(f, w))
+  calls.declared.bindComments(result, subjects, calls.local)
+  for s in subjects:
+    if s.name in calls.local.functions: calls.local.functions[s.name].names = s.names
+  # ... and what the description states itself
+  for (key, member) in {"functions": "contract", "imports": "contract"}:
+    for f in list(root, key, top):
+      if f.kind != JObject or "name" notin f: continue
+      let name = str(f, "name", key)
+      for p in list(f, "params", name):
+        if p.kind == JObject and "index" in p and p.getOrDefault(member).getStr in ["frees", "borrows"]:
+          calls.local.functions.mgetOrPut(name, CalleeContract()).put(num(p, "index", name),
+                                                                      p[member].getStr)
+      if flag(f, "ownsReturn", name):
+        calls.local.functions.mgetOrPut(name, CalleeContract()).ownsReturn = true
+  for decl in result.imports.mitems:             # an import's comments are its side of the boundary
+    let c = calls.local.functions.getOrDefault(decl.name)
+    decl.ownsReturn = decl.ownsReturn or c.ownsReturn
+    for at, effect in c.effects:
+      if effect in ["frees", "borrows"] and not decl.params.anyIt(it.index == at):
+        decl.params.add (at, effect)
+
   if flag(root, "adopted", top):
     result.allCovered = true
-    result.hasKoichiroMarker = true
+  if result.allCovered or result.coveredFuncs.len > 0: result.hasKoichiroMarker = true
 
   if "checks" in root:
     let c = root["checks"]
@@ -603,7 +658,7 @@ proc parseIr*(text, path: string): Program =
   var seen: HashSet[string]
   for i, f in list(root, "functions", top):
     let w0 = "functions[" & $i & "]"
-    members(f, w0, ["name", "line", "body"], ["params", "ownsReturn", "adopted", "calls", "file",
+    members(f, w0, ["name", "line", "body"], ["params", "parameters", "ownsReturn", "adopted", "calls", "file",
             "overload", "countBody", "facts"])
     var fn = Func(name: str(f, "name", w0), line: num(f, "line", w0),
                   file: (if "file" in f: str(f, "file", w0) else: source))
@@ -611,7 +666,21 @@ proc parseIr*(text, path: string): Program =
     if fn.name in seen and not flag(f, "overload", w): fail(w, "defined twice")
     f.readFields(fn, functionFacts, w)
     seen.incl fn.name
-    let sc = Scope(fn: fn.name, where: w, labels: new HashSet[string], stores: storeLines)
+    let sc = Scope(fn: fn.name, where: w, labels: new HashSet[string], stores: storeLines,
+                   calls: calls)
+    if "parameters" in f and "params" in f:
+      fail(w, "'parameters' with the comments of the source, or 'params' with contracts, not both")
+    for j, p in list(f, "parameters", w):
+      if p.kind == JNull: continue               # it cannot refer to a resource
+      let v = sc.variable(%*{"var": p}, "var", w & ": parameters[" & $j & "]")
+      let effect = calls.local.functions.getOrDefault(fn.name).effects.getOrDefault(j)
+      case effect
+      of "frees":
+        fn.body.add instr(ikObligation, fn.line, v.disp, v.key)
+        fn.freesParams.add (v.key, v.disp)
+      of "borrows": fn.body.add instr(ikBorrow, fn.line, v.disp, v.key)
+      else: fn.body.add instr(ikIncomingPtr, fn.line, v.disp, v.key)
+      if effect in ["frees", "borrows"]: fn.paramContracts.add (j, effect)
     for j, p in list(f, "params", w):
       let wp = w & ": params[" & $j & "]"
       members(p, wp, ["contract"], ["var", "index"])
@@ -632,7 +701,12 @@ proc parseIr*(text, path: string): Program =
         fn.body.add instr(ikIncomingPtr, fn.line, v.disp, v.key)
       else:
         fail(wp, "'contract' must be \"frees\", \"borrows\" or \"none\"")
-    fn.ownsReturn = flag(f, "ownsReturn", w)
+    fn.ownsReturn = flag(f, "ownsReturn", w) or
+                    calls.local.functions.getOrDefault(fn.name).ownsReturn
+    if contractsOnly:
+      result.funcs.add fn
+      continue
+    calls.edges = @[]
     for j, c in list(f, "calls", w):
       let wc = w & ": calls[" & $j & "]"
       members(c, wc, ["line", "kind"], ["callee"])
@@ -644,16 +718,19 @@ proc parseIr*(text, path: string): Program =
       of "uncontracted": edge.kind = ckUncontracted
       else: fail(wc, "'kind' must be \"known\", \"contracted\" or \"uncontracted\"")
       fn.calls.add edge
-    fn.body.add sc.body(result, list(f, "body", w), w & ": body")
+    var inside = sc
+    inside.ownsReturn = fn.ownsReturn
+    fn.body.add inside.body(result, list(f, "body", w), w & ": body")
     let counting = Scope(fn: fn.name, where: w, labels: new HashSet[string], stores: storeLines)
     fn.countBody = counting.body(result, list(f, "countBody", w), w & ": countBody")
+    fn.calls.add calls.edges
     if flag(f, "adopted", w):
       result.coveredFuncs.incl fn.name
       result.hasKoichiroMarker = true
     result.funcs.add fn
 
-proc parseIrFile*(path: string): Program =
-  parseIr(readFile(path), path)
+proc parseIrFile*(path: string, known = CallContracts(), contractsOnly = false): Program =
+  parseIr(readFile(path), path, known, contractsOnly)
 
 proc irSourceFile*(prog: Program, path: string): string =
   ## The source file the description is about: what findings are reported against.

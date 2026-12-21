@@ -842,6 +842,8 @@ proc reallocUnsettled(a: var Analyzer, key, disp: string, line: int, verb: strin
     return true
   false
 
+proc checkOwnedReturn(a: var Analyzer, s: Stmt, st: StateMap, nst: NullState)
+
 proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) =
   # A handle given a new identity here is of known provenance again, whatever an earlier
   # ikRebind said about it (`p = s->buf; p = malloc(8);` — the second assignment answers the
@@ -854,6 +856,7 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
   of ikNullable: nst[s.keyA] = nkMaybe
   of ikNonNull:  nst[s.keyA] = nkNonNull
   of ikReturn:   discard           ## divergence handled by analyzeBody
+  of ikOwnedReturn: a.checkOwnedReturn(s, st, nst)
   # SPATIAL sinks/sources — handled by analyzeSpatial (a separate bounds pass); the
   # temporal engine ignores them.
   of ikIndex, ikValidate, ikTaint, ikValueCopy, ikMaintainsCheck, ikEstablishCheck,
@@ -2065,6 +2068,57 @@ proc checkReturn(a: var Analyzer, s: Stmt, st: var StateMap, nst: NullState) =
     elif asOwned in cur:
       st[o] = {asMoved}                   # ownership transfers out to the caller
 
+proc checkOwnedReturn(a: var Analyzer, s: Stmt, st: StateMap, nst: NullState) =
+  ## `@owns`: the caller takes over the release of the result. So at each `return` the function has
+  ## to hold an object it can give away, or null. What is provably something else breaks the
+  ## contract; what cannot be placed is asked about, not believed.
+  if not a.curCovered: return
+  template broken(what: string) =
+    a.addDiag(s.line, "CONTRACT_NOT_HONORED", "this function is declared " & a.cw("owns") &
+      ", so the caller releases its result, but it returns " & what & ". Return an object " &
+      "allocated for the caller, or remove " & a.cw("owns") & " from the function.")
+  template unproven(what: string) =
+    a.addDiag(s.line, "OWNED_RETURN_UNPROVEN", "this function is declared " & a.cw("owns") &
+      ", so the caller releases its result, but koichiro cannot tell that it owns what it " &
+      "returns: " & what & a.orUnsafe("return"))
+  case s.off
+  of 1: broken(s.b)
+  of 2: unproven(s.b)
+  of 3: discard
+  else:
+    let key = s.keyA
+    if nst.getOrDefault(key, nkNonNull) == nkNull: return     # null is how a factory fails
+    if key in a.localAddrVars: return                         # DANGLING_RETURN says it
+    if key notin a.varOrigin or key in a.unknownOrigin or key in a.ambiguousHandles:
+      unproven("nothing here says where '" & s.a & "' comes from. If it is the result of a " &
+               "function, declare that function " & a.cw("owns"))
+      return
+    let o = a.varOrigin[key]
+    let cur = st.getOrDefault(o)
+    if a.interiorVar.getOrDefault(key, false):
+      broken("'" & s.a & "', which points into the middle of a block that has to be released " &
+             "from its start")
+    elif o in a.arenaObjects or o in a.arenaOf:
+      broken("'" & s.a & "', which belongs to an arena and is released with it")
+    elif o in a.borrowedOrigins:
+      broken("'" & s.a & "', which this function only borrows: whoever owns it releases it too")
+    elif o in a.raiiOrigins:
+      broken("'" & s.a & "', which a destructor here releases")
+    elif o in a.undeclaredParams:
+      unproven("'" & s.a & "' is a parameter about which nothing is declared. " & a.cw("frees") &
+               " on it says that the function takes it over")
+    elif cur * {asFreed, asMoved, asMaybeFreed} != {}: discard   # reported by the return itself
+    elif asEscaped in cur:
+      unproven("'" & s.a & "' was also stored where another owner may release it")
+    else:
+      for k, at in a.varOrigin:
+        if at == o and k != key and "::" in k and o notin a.fieldBase:
+          unproven("'" & s.a & "' is also held by a member of an object that outlives the call")
+          return
+      if "::" in key and o notin a.fieldBase:
+        unproven("'" & s.a & "' stays in its object, which still holds it. Take it out first " &
+                 "(set the member to null)")
+
 proc dischargeNull(a: Analyzer, key: string, st: var StateMap) =
   ## On the branch where `key` is known null, a null pointer carries no free
   ## obligation — drop its owned state so it is not a false leak. Handles the very
@@ -3225,7 +3279,9 @@ proc holdsSubject(fn: Func, ax: Axis): bool =
       case s.kind
       of stInstr:
         if ax == axOwnership:
-          if s.ik notin notOwnershipSubject: return true
+          # (a returned value another check answers for, `off` 3, is not its subject either)
+          if s.ik notin notOwnershipSubject and not (s.ik == ikOwnedReturn and s.off == 3):
+            return true
         elif s.ik in axisSubject[ax]: return true
       of stIf:
         if scan(s.thenBody) or scan(s.elseBody): return true
