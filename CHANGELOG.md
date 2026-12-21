@@ -8,6 +8,8 @@ and the JSON output may change in any minor version.
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-21
+
 ### Fixed
 
 - **`@owns` was not checked against the body.** A function declared `@owns` that returned a static
@@ -617,7 +619,8 @@ which checks ran on which functions, and what a result without findings rests on
 having checked it.
 
 [#48]: https://github.com/puffball1567/koichiro/issues/48
-[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.5.2...HEAD
+[0.5.2]: https://github.com/puffball1567/koichiro/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/puffball1567/koichiro/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/puffball1567/koichiro/compare/v0.4.4...v0.5.0
 [0.4.4]: https://github.com/puffball1567/koichiro/compare/v0.4.3...v0.4.4
