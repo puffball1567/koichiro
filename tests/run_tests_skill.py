@@ -70,7 +70,7 @@ for names, page, where in [(['analyze.nim', 'analyze_locks.nim', 'analyze_counts
     assert not missing, (page, missing)
     passed(f'{len(codes)} finding codes in {page}')
 
-spelled = set(re.findall(r'of "(@[a-z_]+)"', read(repo / 'src/cfront_annotations.nim')))
+spelled = set(re.findall(r'of "(@[a-z_]+)"', read(repo / 'src/read_annotations.nim')))
 for plugin in (repo / 'src/annotations').glob('*.nim'):
     spelled |= set(re.findall(r'register\w+\("(@[a-z_]+)"', read(plugin)))
 annotations = read(skill / 'references/annotations.md') + read(skill / 'references/safety.md')

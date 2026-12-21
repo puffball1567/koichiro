@@ -51,7 +51,7 @@
 ##                   `setjmp(b)` in the caller, a call whose target is `b` is a path back into
 ##                   that landing site; one whose target is undeclared is UNKNOWN_LONGJMP_TARGET.
 
-import registry, ../cfront_core, ../ir
+import registry, declared, ../ir
 
 proc registerOwnership* =
   registerArgContract("@frees", ikFree)       # callsite: the arg is freed

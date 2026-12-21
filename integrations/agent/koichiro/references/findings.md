@@ -38,6 +38,7 @@ example. Findings of `--safety` are in [safety-findings.md](safety-findings.md).
 | `DISTINCT_ALIASED` / `DISTINCT_UNPROVEN` | objects a callee declares `@distinct` are, or may be, the same at this call | pass different objects; make the difference visible (distinct variables, a local nothing else points to), or declare `@distinct` on the caller for its own parameters |
 | `BOUNDARY_CONTRACT_MISMATCH` | the caller's file takes a function to do something else than its definition declares | correct the side that is wrong; both are checked again |
 | `CONTRACT_PACKAGE_MISMATCH` / `CONTRACT_PACKAGE_UNVERIFIED` | a contract package is for another build or version, or nothing shows that it fits | use the package for this configuration, or pass the macro it names on the compile line |
+| `OWNED_RETURN_UNPROVEN` | an `@owns` function returns something koichiro cannot tell it owns: the result of an undeclared function, a member, a global, an undeclared parameter | declare where it comes from (`@owns` on the function that made it, `@frees` on the parameter taken over), or drop `@owns` if the caller must not release it |
 
 ## C++ classes, exceptions and jumps
 

@@ -1,0 +1,136 @@
+{
+ "schemaVersion": 0,
+ "language": "example",
+ "file": "app.ex",
+ "comments": [
+  {
+   "line": 1,
+   "text": "// @koichiro file"
+  },
+  {
+   "line": 10,
+   "text": "// @frees(p)"
+  },
+  {
+   "line": 12,
+   "text": "// p is gone after this"
+  },
+  {
+   "line": 20,
+   "text": "// @borrows(p)"
+  },
+  {
+   "line": 30,
+   "text": "/* @frees(p) */"
+  }
+ ],
+ "functions": [
+  {
+   "name": "discard",
+   "line": 11,
+   "body": [
+    {
+     "op": "call",
+     "line": 12,
+     "callee": "lib_release",
+     "arguments": [
+      "p"
+     ]
+    }
+   ],
+   "parameters": [
+    "p"
+   ]
+  },
+  {
+   "name": "look",
+   "line": 21,
+   "body": [
+    {
+     "op": "call",
+     "line": 22,
+     "callee": "lib_peek",
+     "arguments": [
+      "p"
+     ]
+    }
+   ],
+   "parameters": [
+    "p"
+   ]
+  },
+  {
+   "name": "lies",
+   "line": 31,
+   "body": [
+    {
+     "op": "call",
+     "line": 32,
+     "callee": "lib_peek",
+     "arguments": [
+      "p"
+     ]
+    }
+   ],
+   "parameters": [
+    "p"
+   ]
+  },
+  {
+   "name": "user",
+   "line": 40,
+   "body": [
+    {
+     "op": "call",
+     "line": 41,
+     "callee": "lib_make",
+     "arguments": [
+      null
+     ],
+     "result": "q"
+    },
+    {
+     "op": "call",
+     "line": 42,
+     "callee": "look",
+     "arguments": [
+      "q"
+     ]
+    },
+    {
+     "op": "call",
+     "line": 43,
+     "callee": "discard",
+     "arguments": [
+      "q"
+     ]
+    },
+    {
+     "op": "call",
+     "line": 44,
+     "callee": "look",
+     "arguments": [
+      "q"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "silent",
+   "line": 50,
+   "body": [
+    {
+     "op": "call",
+     "line": 51,
+     "callee": "lib_release",
+     "arguments": [
+      "p"
+     ]
+    }
+   ],
+   "parameters": [
+    "p"
+   ]
+  }
+ ]
+}

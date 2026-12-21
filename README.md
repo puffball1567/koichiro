@@ -13,7 +13,7 @@ looks like, and repeats until the checks report nothing. Memory safety becomes p
 agent's write loop rather than a review after the fact, and the annotations it writes stay in
 the code as rules koichiro keeps checking.
 
-> Status: **v0.5.1**, early development. The interfaces, the annotation vocabulary and the
+> Status: **v0.5.2**, early development. The interfaces, the annotation vocabulary and the
 > JSON output may still change.
 >
 > Formerly named **kenbi** (up to 0.3.4).
@@ -811,7 +811,7 @@ Deterministic (`error` / `warning`): `DOUBLE_FREE`, `USE_AFTER_FREE`,
 `MOVE_AFTER_FREE`, `DOUBLE_MOVE`, `WRONG_DEALLOCATOR`, `NULL_DEREF` (of a
 possibly-null pointer, and — said separately — of one koichiro knows IS null:
 `free(p); p = NULL; *p`, or a read after a release declared to return NULL),
-`CONTRACT_NOT_HONORED`, `UNUSED_MUST_USE`, `DANGLING_RETURN` (return of a pointer
+`CONTRACT_NOT_HONORED`, `OWNED_RETURN_UNPROVEN`, `UNUSED_MUST_USE`, `DANGLING_RETURN` (return of a pointer
 into a local / a freed pointer), `BORROW_FREED` (a `@borrows` / arena object freed
 individually), `BORROW_OUTLIVES_OWNER` (use after the owner / arena is gone),
 `UNCONTRACTED_ESCAPE` / `UNCONTRACTED_RELEASE` (an owned pointer crosses a callee /
@@ -1132,8 +1132,8 @@ operation, which is reported. See [docs/ir_interchange.md](docs/ir_interchange.m
 ## Tests
 
 `tests/*.mc` drive the engine directly (17 cases), and `tests/ir/*.koir.json` do so through
-the IR interchange format (96 cases). `tests/c/*.c` and `tests/cpp/*.cpp` carry
-those scenarios plus the annotation-specific checks in real C and C++ (411 cases); the runner
+the IR interchange format (97 cases). `tests/c/*.c` and `tests/cpp/*.cpp` carry
+those scenarios plus the annotation-specific checks in real C and C++ (413 cases); the runner
 lowers each through libclang and asserts the produced diagnostics — **including their source
 line** — against the `//EXPECT CODE` markers in each file (on the line itself, or
 `//EXPECT CODE@LINE`). A wrong line or a missing/extra

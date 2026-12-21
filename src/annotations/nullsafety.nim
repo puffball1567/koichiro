@@ -4,10 +4,10 @@
 ## the engine consumes it generically (no per-annotation field or case).
 
 import std/tables
-import registry, ../cfront_core, ../ir
+import registry, declared, ../ir
 
-proc nullable(ctx: var Ctx, a: AnnArgs) = ctx.declMarkers[a.line] = ikNullable
-proc nonnull(ctx: var Ctx, a: AnnArgs)  = ctx.declMarkers[a.line] = ikNonNull
+proc nullable(ctx: var Declared, a: AnnArgs) = ctx.declMarkers[a.line] = ikNullable
+proc nonnull(ctx: var Declared, a: AnnArgs)  = ctx.declMarkers[a.line] = ikNonNull
 
 proc registerNullSafety* =
   registerCollector("@nullable", nullable)

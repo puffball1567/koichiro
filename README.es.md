@@ -6,7 +6,7 @@
 
 **Pensado para escribir C/C++ con agentes de IA.** A través de su [servidor MCP](#con-agentes-de-programación-con-ia-mcp), un agente comprueba el C/C++ que acaba de escribir, pregunta por qué aparece un hallazgo y cómo es la corrección, y repite hasta que las comprobaciones no informan de nada. La seguridad de memoria pasa a formar parte del ciclo de escritura del agente en lugar de una revisión posterior, y las anotaciones que escribe quedan en el código como reglas que koichiro sigue comprobando.
 
-> Estado: **v0.5.1**, desarrollo temprano. Las interfaces, el vocabulario de anotaciones y la
+> Estado: **v0.5.2**, desarrollo temprano. Las interfaces, el vocabulario de anotaciones y la
 > salida JSON aún pueden cambiar.
 >
 > Antes se llamaba **kenbi** (hasta la versión 0.3.4).
@@ -806,7 +806,7 @@ Deterministas (`error` / `warning`): `DOUBLE_FREE`, `USE_AFTER_FREE`,
 `MOVE_AFTER_FREE`, `DOUBLE_MOVE`, `WRONG_DEALLOCATOR`, `NULL_DEREF` (de un puntero
 posiblemente nulo y — indicado por separado — de uno que koichiro sabe que ES nulo:
 `free(p); p = NULL; *p`, o una lectura tras una liberación declarada que devuelve NULL),
-`CONTRACT_NOT_HONORED`, `UNUSED_MUST_USE`, `DANGLING_RETURN` (retorno de un puntero
+`CONTRACT_NOT_HONORED`, `OWNED_RETURN_UNPROVEN`, `UNUSED_MUST_USE`, `DANGLING_RETURN` (retorno de un puntero
 a un local / un puntero ya liberado), `BORROW_FREED` (un objeto `@borrows` / de
 arena liberado individualmente), `BORROW_OUTLIVES_OWNER` (uso después de que el
 propietario / la arena haya desaparecido), `UNCONTRACTED_ESCAPE` /
@@ -1145,8 +1145,8 @@ inglés).
 ## Pruebas
 
 `tests/*.mc` accionan el motor directamente (17 casos), y `tests/ir/*.koir.json` lo hacen a
-través del formato de intercambio de IR (96 casos). `tests/c/*.c` y `tests/cpp/*.cpp` llevan
-esos escenarios más las comprobaciones específicas de anotaciones en C y C++ reales (411 casos); el
+través del formato de intercambio de IR (97 casos). `tests/c/*.c` y `tests/cpp/*.cpp` llevan
+esos escenarios más las comprobaciones específicas de anotaciones en C y C++ reales (413 casos); el
 runner baja cada uno vía libclang y verifica los diagnósticos producidos — **incluida su línea de
 origen** — frente a los marcadores `//EXPECT CODE` de cada archivo (en la propia línea, o
 `//EXPECT CODE@LINE`). Una línea incorrecta o un diagnóstico faltante / sobrante hace fallar la
