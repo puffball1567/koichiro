@@ -6114,6 +6114,100 @@ proc lowerInitList(ctx: var Ctx, d, init: CXCursor, outp: var seq[Stmt]) =
     ctx.tracked[key] = true
     if isLocal: ctx.fieldBaseVars.incl base
 
+proc rcCountedExpr(ctx: Ctx, e: CXCursor): string      # cfront_counts.nim
+
+proc ownedReturn(ctx: var Ctx, value: CXCursor, line: int, outp: var seq[Stmt]) =
+  ## What an `@owns` function hands back, for the engine to hold against the contract: a variable
+  ## or member it follows, something it can judge by itself (a string literal, static storage), or
+  ## something whose owner is not known. An allocation, the result of another `@owns` function and
+  ## null are what the contract asks for.
+  let r = unwrap(value)
+  let k = clang_getCursorKind(r)
+  let text = ctx.cursorTokens(r).join("")
+  template say(how: int, what: string) =
+    outp.add emit(ikOwnedReturn, line, b = what, off = how)
+  # the shares of a counted object are checked, and a pointer into a local is DANGLING_RETURN
+  if ctx.rcCountedExpr(r).len > 0 or ctx.pointsIntoLocal(r).yes:
+    say(3, "")
+    return
+  case k
+  of ckCXXNewExpr: return
+  of ckStringLiteral: say(1, "a string literal, which nobody can release")
+  of ckConditionalOperator:
+    let parts = collectChildren(r)
+    if parts.len == 3:
+      ctx.ownedReturn(parts[1], line, outp)
+      ctx.ownedReturn(parts[2], line, outp)
+    else: say(2, "'" & text & "'")
+  of ckCallExpr:
+    let callee = spelling(r)
+    let decl = clang_getCursorReferenced(r)
+    let qualified = (if clang_Cursor_isNull(decl) == 0: qualName(decl) else: "")
+    if callee in allocators or callee in ctx.customAllocRes or callee in ctx.customRealloc or
+       callee in ctx.freeReturnsNull or callee in ctx.arenaCreate: return
+    for name in [qualified, callee]:
+      if name.len > 0 and ctx.returnContracts.hasKey(name):
+        if ctx.returnContracts[name].kind == rcOwned: return
+        say(1, "an object of an arena, which is released with it")
+        return
+    if callee in ctx.arenaAlloc:
+      say(1, "an object of an arena, which is released with it")
+      return
+    if clang_Cursor_isNull(decl) == 0 and "@N@std@" in usr(decl):
+      if callee == "release": return               # a smart pointer gives its object up
+      if callee == "get":
+        say(1, "what a smart pointer holds, which the smart pointer releases")
+        return
+    say(2, "it is the result of '" & callee & "', which declares nothing about it. Declare `@owns` " &
+           "on '" & callee & "' if its caller has to release it")
+  of ckDeclRefExpr, ckMemberRefExpr, ckArraySubscriptExpr:
+    let target = clang_getCursorReferenced(r)
+    if k != ckArraySubscriptExpr and isArrayType(target):
+      say(1, "'" & text & "', an array that is part of static storage or of another object")
+      return
+    let key = (if k == ckDeclRefExpr: referencedUsr(r) else: fieldPath(r).key)
+    if key.len > 0 and ctx.tracked.getOrDefault(key, false):
+      outp.add emit(ikOwnedReturn, line, a = (if k == ckDeclRefExpr: spelling(r) else: fieldPath(r).disp),
+                    aKey = key)
+    elif k == ckDeclRefExpr and not hasAutomaticStorage(target) and
+         clang_getCursorKind(target) == ckVarDecl:
+      say(2, "'" & text & "' outlives the call and still holds it")
+    elif k == ckDeclRefExpr and clang_getCursorKind(target) == ckParmDecl:
+      say(2, "'" & text & "' is a parameter about which nothing is declared. `@frees` on it says " &
+             "that the function takes it over")
+    else:
+      say(2, "nothing here says where '" & text & "' comes from. If it is the result of a " &
+             "function, declare that function `@owns`")
+  of ckUnaryOperator:
+    if ctx.firstTokenSpelling(r) == "&":
+      let parts = collectChildren(r)
+      let inner = (if parts.len == 1: unwrap(parts[0]) else: r)
+      # the address of the first member stands for the whole block (see the return itself)
+      if clang_getCursorKind(inner) == ckMemberRefExpr:
+        let base = collectChildren(inner)
+        if base.len >= 1 and clang_getCursorKind(unwrap(base[0])) == ckDeclRefExpr and
+           ctx.tracked.getOrDefault(referencedUsr(unwrap(base[0])), false):
+          outp.add emit(ikOwnedReturn, line, a = spelling(unwrap(base[0])),
+                        aKey = referencedUsr(unwrap(base[0])))
+          return
+        say(2, "'" & text & "' is a part of another object")
+      else: say(1, "'" & text & "', the address of static storage")
+    else: say(2, "nothing here says who owns '" & text & "'")
+  else:
+    let zero = constIntValue(r)
+    if (zero.known and zero.value == 0) or text in ["NULL", "nullptr", "0"]: return
+    # a step from a pointer this function follows lies inside its block
+    let parts = collectChildren(r)
+    if k == ckBinaryOperator and parts.len == 2:
+      for p in parts:
+        let b = unwrap(p)
+        if clang_getCursorKind(b) == ckDeclRefExpr and
+           ctx.tracked.getOrDefault(referencedUsr(b), false):
+          say(1, "'" & text & "', which points into the middle of a block that has to be " &
+                 "released from its start")
+          return
+    say(2, "nothing here says who owns '" & text & "'")
+
 proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
   let k = clang_getCursorKind(c)
   # SCOPE (C++, for longjmp): a declaration puts its objects in scope for the rest of the
@@ -6482,6 +6576,7 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
     # argument effects before the exit — otherwise an owned arg it moves/escapes is left owned
     # and FALSE-LEAKs at this very return. The returned VALUE itself is handled below.
     if kids.len >= 1: ctx.lowerExprCalls(kids[0], outp)
+    if ctx.curOwnsReturn and kids.len >= 1: ctx.ownedReturn(kids[0], startLine(c), outp)
     if kids.len >= 1:
       let r = unwrap(kids[0])
       let local = ctx.pointsIntoLocal(r)
@@ -8843,6 +8938,8 @@ proc fnVisitor(c, parent: CXCursor, client: CXClientData): CXChildVisitResult {.
     ctx.callEdges = @[]   # accumulate this function's ownership-flow call edges
     # LONGJMP: what this function declares, whether it is a landing site, and the objects in
     # scope from the start — its by-value class parameters, whose destructors run on return.
+    ctx.curOwnsReturn = fn.ownsReturn and
+      clang_getCanonicalType(clang_getCursorResultType(c)).kind == tyPointer
     ctx.curFnLongjmps = spelling(c) in ctx.longjmpFuncs or qualName(c) in ctx.longjmpFuncs
     ctx.landingRecs = @[]
     ctx[].findLandingSites(body)

@@ -109,6 +109,7 @@ type Scope = object
   where: string
   canBreak, canContinue: bool   ## a loop or switch / a loop encloses the statement
   labels: ref HashSet[string]   ## the labels of the function so far
+  ownsReturn: bool              ## the function hands its result over to the caller
   stores: ref Table[int, bool]  ## line of a `store` -> whether it is `declared`
   calls: CallScope              ## what is declared about the functions a `call` can name
 
@@ -343,7 +344,16 @@ proc body(sc: Scope, prog: var Program, nodes: seq[JsonNode], where: string): se
     if n.kind == JObject and n.getOrDefault("op") == %"call":
       result.add sc.calls.callStatements(prog, n, at, sc.fn,
         proc(n: JsonNode, key, where: string): tuple[disp, key: string] = sc.variable(n, key, where))
-    else: result.add sc.statement(prog, n, at)
+    else:
+      let s = sc.statement(prog, n, at)
+      # what an `ownsReturn` function returns is held against that, whoever lowered it
+      if sc.ownsReturn and s.kind == stInstr and s.ik == ikReturn and s.aKey.len > 0:
+        var said = false         # by the description itself, among what it writes for this return
+        for k in countdown(result.high, 0):
+          if result[k].kind != stInstr or result[k].ik == ikReturn or result[k].line != s.line: break
+          if result[k].ik == ikOwnedReturn: said = true
+        if not said: result.add instr(ikOwnedReturn, s.line, s.a, s.aKey)
+      result.add s
 
 # --- effect facts ---------------------------------------------------------------------------
 #
@@ -708,7 +718,9 @@ proc parseIr*(text, path: string, known = CallContracts(), contractsOnly = false
       of "uncontracted": edge.kind = ckUncontracted
       else: fail(wc, "'kind' must be \"known\", \"contracted\" or \"uncontracted\"")
       fn.calls.add edge
-    fn.body.add sc.body(result, list(f, "body", w), w & ": body")
+    var inside = sc
+    inside.ownsReturn = fn.ownsReturn
+    fn.body.add inside.body(result, list(f, "body", w), w & ": body")
     let counting = Scope(fn: fn.name, where: w, labels: new HashSet[string], stores: storeLines)
     fn.countBody = counting.body(result, list(f, "countBody", w), w & ": countBody")
     fn.calls.add calls.edges

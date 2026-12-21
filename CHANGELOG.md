@@ -8,6 +8,16 @@ and the JSON output may change in any minor version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`@owns` was not checked against the body.** A function declared `@owns` that returned a static
+  buffer, a string literal, a borrowed parameter or a pointer into the middle of a block was
+  reported clean, although its caller is told to release the result. Each `return` now has to hand
+  back an object the function owns, or null. What is provably something else is
+  `CONTRACT_NOT_HONORED`, on one path or on all; what nothing connects with an owner — the result
+  of an undeclared function, a member, a global pointer, an undeclared parameter — is
+  `OWNED_RETURN_UNPROVEN`.
+
 ### Added
 
 - **Comments and calls in the interchange format.** A front end can copy the comments of the source

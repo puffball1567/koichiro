@@ -166,6 +166,7 @@ type Ctx* = object of Declared
                                      ## an `@raii` class's destructor must release each (else LEAK).
                                      ## `freed`: the constructor itself already released it (then
                                      ## the destructor's release is a DOUBLE_FREE)
+  curOwnsReturn*: bool              ## the function being lowered is declared `@owns`
   initAddrTaken*: ref Table[string, string] ## INIT: uninitialised locals whose address was taken,
                                      ## not yet passed a call or a store through a pointer
   ctorAllocSites*: Table[string, seq[tuple[ctor: string,

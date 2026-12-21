@@ -79,5 +79,5 @@ static char *returns_either(int n) {
   char *v = malloc(8);
   if (n < 0)
     v = fallback();
-  return v;
+  return v;   //EXPECT OWNED_RETURN_UNPROVEN
 }

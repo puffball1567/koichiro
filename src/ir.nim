@@ -397,6 +397,11 @@ type
     ikLockRelease ## CONCURRENCY: a lock becomes NOT-HELD here — a recognised release
                  ## (`pthread_mutex_unlock(&m)` / a declared `@releases`). Removes `aKey` from
                  ## the held-set. No-op for the temporal / spatial passes.
+    ikOwnedReturn ## the function declares `@owns` and hands back, at the `return` that follows: `off`
+                 ## 0 the variable or member `a` (key `aKey`), which has to hold an object this
+                 ## function can give away; 1 something nobody can release (`b` says what);
+                 ## 2 something whose owner is not known (`b` says what); 3 something another
+                 ## check answers for (a counted object, a pointer into a local).
     ikInitWrite  ## INIT (definite-assignment): the local `aKey` becomes DEFINITELY ASSIGNED
                  ## here — a plain `v = …`,
                  ## a compound `v += …` (after its read), `v++`, or `&v` (address taken; a

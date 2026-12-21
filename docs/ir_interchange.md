@@ -318,6 +318,7 @@ in brackets may be left out: a flag is then false, a number 0.
 | `fieldAlloc` | `field`, [`resource`], [`owner`], [`ownerIsLocal`] | a new `resource` is stored straight into the member `field` of `owner` |
 | `fieldStore` | `src`, `field`, [`owner`], [`ownerIsLocal`] | the member `field` of `owner` takes over what `src` names |
 | `ownerLeaves` | `var` | `var` leaves the function whole, with what its members hold |
+| `ownedReturn` | [`var`], `what` (variable, notOwned, unknown, checkedElsewhere), [`why`] | stands before the `return` of a function with `ownsReturn`: what it hands back. For `notOwned` (a literal, static storage) and `unknown` there is no variable, and `why` says it in words; `checkedElsewhere` is for a counted object, whose shares are checked, and for a pointer into a local. A `return` with a `var` is checked without it |
 | `construct` | `var`, [`class`] | `var` is an object of a `class` whose destructor releases what it holds |
 | `moveInto` | `src`, `dst` | `dst` holds what `src` held, and the name `src` is given up |
 | `arenaAlloc` | `var`, `arena` | `var` points to memory of `arena` and lives as long |

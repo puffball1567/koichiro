@@ -830,7 +830,7 @@ Deterministisch (`error` / `warning`): `DOUBLE_FREE`, `USE_AFTER_FREE`,
 `MOVE_AFTER_FREE`, `DOUBLE_MOVE`, `WRONG_DEALLOCATOR`, `NULL_DEREF` (eines möglicherweise
 nullen Zeigers und — gesondert ausgewiesen — eines Zeigers, von dem koichiro weiß, dass er null IST:
 `free(p); p = NULL; *p`, oder ein Lesen nach einer Freigabe, die als NULL-zurückgebend deklariert
-ist), `CONTRACT_NOT_HONORED`, `UNUSED_MUST_USE`, `DANGLING_RETURN` (Rückgabe eines Zeigers in
+ist), `CONTRACT_NOT_HONORED`, `OWNED_RETURN_UNPROVEN`, `UNUSED_MUST_USE`, `DANGLING_RETURN` (Rückgabe eines Zeigers in
 eine lokale Variable / eines freigegebenen Zeigers), `BORROW_FREED` (ein `@borrows` /
 Arena-Objekt einzeln freigegeben), `BORROW_OUTLIVES_OWNER` (Verwendung, nachdem der Eigentümer /
 die Arena weg ist), `UNCONTRACTED_ESCAPE` / `UNCONTRACTED_RELEASE` (ein besessener Zeiger
@@ -1176,8 +1176,8 @@ Beschreibung ab, die es nicht vollständig versteht, und das Frontend schreibt, 
 ## Tests
 
 `tests/*.mc` treiben die Engine direkt an (17 Fälle), `tests/ir/*.koir.json` über das
-IR-Austauschformat (96 Fälle). `tests/c/*.c` und `tests/cpp/*.cpp` tragen
-diese Szenarien plus die annotationsspezifischen Prüfungen in echtem C und C++ (411 Fälle); der
+IR-Austauschformat (97 Fälle). `tests/c/*.c` und `tests/cpp/*.cpp` tragen
+diese Szenarien plus die annotationsspezifischen Prüfungen in echtem C und C++ (413 Fälle); der
 Runner überführt jedes über libclang und prüft die erzeugten Diagnosen — **einschließlich ihrer
 Quellzeile** — gegen die `//EXPECT CODE`-Marker in jeder Datei (in der Zeile selbst oder
 `//EXPECT CODE@LINE`). Eine falsche Zeile oder eine fehlende / überzählige
