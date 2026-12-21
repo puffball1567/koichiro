@@ -39,6 +39,7 @@ example. Findings of `--safety` are in [safety-findings.md](safety-findings.md).
 | `BOUNDARY_CONTRACT_MISMATCH` | the caller's file takes a function to do something else than its definition declares | correct the side that is wrong; both are checked again |
 | `CONTRACT_PACKAGE_MISMATCH` / `CONTRACT_PACKAGE_UNVERIFIED` | a contract package is for another build or version, or nothing shows that it fits | use the package for this configuration, or pass the macro it names on the compile line |
 | `OWNED_RETURN_UNPROVEN` | an `@owns` function returns something koichiro cannot tell it owns: the result of an undeclared function, a member, a global, an undeclared parameter | declare where it comes from (`@owns` on the function that made it, `@frees` on the parameter taken over), or drop `@owns` if the caller must not release it |
+| `FN_TARGET_UNPROVEN` / `FN_TARGETS_NOT_KEPT` | a `@calls` pointer is given a value whose targets are not known; a call goes through a pointer whose set a store breaks | store a function of the set, or name every target in `@calls`; fix the store the finding names |
 
 ## C++ classes, exceptions and jumps
 
@@ -73,6 +74,7 @@ example. Findings of `--safety` are in [safety-findings.md](safety-findings.md).
 | `REF_INVALIDATED` | a pointer, reference or iterator into a buffer or container is used after a call that reallocates or releases it | take it again after the call (`p = buf->data;`, `it = v.erase(it);`), or use an index instead of a pointer |
 | `REF_UNPROVEN` | the same, but nothing shows the storage stays: the callee declares nothing, or what it reallocates may be the same object | take the pointer after the call; or declare the callee (`@invalidates(...)`, empty if nothing — its body is checked); or, when two objects are in fact different, `@distinct(a, b)` on the function |
 | `REF_RETURN_UNDECLARED` | a function returns a pointer into what a parameter holds without saying so | declare `@returns_into(param)` above it; its callers are then checked against reallocation of that object |
+| `REF_RETURN_UNPROVEN` | a function returns the result of a callee that declares nothing about it and whose body is not checked | declare the callee: `@returns_into()` if its result points into none of its arguments (in a contract file if it is not yours) |
 | `REF_NOT_PRESERVED` | a `@preserves` function releases or reallocates what the parameter holds, or passes it to a function that does not promise the same | change the declaration to `@invalidates`, or declare the function it calls |
 
 ## Bounds, initialisation, unions (`@spatial`, `@initcheck`, `@typecheck`)

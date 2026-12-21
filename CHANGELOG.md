@@ -8,6 +8,23 @@ and the JSON output may change in any minor version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Returning the result of an undeclared call was reported as a definite dependency.** A function
+  returning what a callee returned got `REF_RETURN_UNDECLARED` (“points into what its parameter
+  holds”) when the callee merely declared nothing, even where the callee's own body was checked
+  and returned no such pointer. A callee this run checks for references is now held to its own
+  declaration, and the result of one that is not checked is `REF_RETURN_UNPROVEN`, naming the
+  callee to declare.
+- **A declared `@calls` set was checked only by the lock check, and only at assignments.** The
+  ownership check takes from the set what a call through the pointer does to its arguments and
+  whether it may jump, so a wrong `@calls` gave a clean result when only ownership was checked.
+  Every store into such a pointer is now checked wherever it is written — the initialiser of the
+  declaration, an initialiser list, a constructor's member initialiser, an argument passed for a
+  declared parameter, taking its address — by both checks. A value whose targets are not known is
+  `FN_TARGET_UNPROVEN`, and a call through a pointer whose set a store breaks relies on nothing:
+  `FN_TARGETS_NOT_KEPT`.
+
 ## [0.5.2] - 2026-12-21
 
 ### Fixed

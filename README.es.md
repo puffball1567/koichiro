@@ -842,10 +842,10 @@ del uso, o cuyo único handle se sobrescribe), `MISSING_COPY_CONTROL` / `SELF_AS
 rechazada en lugar de descartada), más las comprobaciones de higiene `UNKNOWN_RESOURCE` /
 `STALE_UNSAFE`. Bajo los ejes opcionales: `UNVALIDATED_INDEX`, `UNVALIDATED_SIZE`,
 `INAPPROPRIATE_BOUND`, `INDEX_MAYBE_NEGATIVE`, `UNGUARDED_INVARIANT_WRITE`,
-`INVARIANT_NOT_MAINTAINED` (`@spatial`), `USE_OF_UNINITIALIZED` (`@initcheck`), `REF_INVALIDATED`, `REF_UNPROVEN`, `REF_RETURN_UNDECLARED`, `REF_NOT_PRESERVED` (`@refcheck`), `TYPE_CONFUSION`
+`INVARIANT_NOT_MAINTAINED` (`@spatial`), `USE_OF_UNINITIALIZED` (`@initcheck`), `REF_INVALIDATED`, `REF_UNPROVEN`, `REF_RETURN_UNDECLARED`, `REF_RETURN_UNPROVEN`, `REF_NOT_PRESERVED` (`@refcheck`), `TYPE_CONFUSION`
 (`@typecheck`), y `UNGUARDED_ACCESS`, `GUARDED_ESCAPE`, `UNDECLARED_SHARED_FIELD`, `SET_ONCE_WRITTEN`, `UNDECLARED_SHARED_DATA`, `CONFINED_SHARED`, `NOT_UNSHARED`, `LENT_TO_THREAD`, `LOCK_SECTION_MISMATCH`, `LOCK_LEAKED`, `DOUBLE_LOCK`,
 `UNLOCK_WITHOUT_LOCK`, `LOCK_NOT_ACQUIRED`, `REQUIRED_LOCK_NOT_HELD`, `LOCK_ORDER_VIOLATION`,
-`SAME_CLASS_NO_ORDER`, `UNDECLARED_INDIRECT_CALL`, `UNDECLARED_FN_TARGET` (`@threadsafe`). Los
+`SAME_CLASS_NO_ORDER`, `UNDECLARED_INDIRECT_CALL`, `UNDECLARED_FN_TARGET`, `FN_TARGET_UNPROVEN`, `FN_TARGETS_NOT_KEPT` (`@threadsafe`). Los
 bucles (`for`/`while`/`do` y los goto-bucles declarados) se analizan mediante un **punto fijo
 acotado** hasta la convergencia, de modo que se capturan los peligros entre iteraciones;
 `break`/`continue` y las escaleras de limpieza con goto hacia adelante se modelan; las fugas se
@@ -1145,8 +1145,8 @@ inglés).
 ## Pruebas
 
 `tests/*.mc` accionan el motor directamente (17 casos), y `tests/ir/*.koir.json` lo hacen a
-través del formato de intercambio de IR (97 casos). `tests/c/*.c` y `tests/cpp/*.cpp` llevan
-esos escenarios más las comprobaciones específicas de anotaciones en C y C++ reales (413 casos); el
+través del formato de intercambio de IR (99 casos). `tests/c/*.c` y `tests/cpp/*.cpp` llevan
+esos escenarios más las comprobaciones específicas de anotaciones en C y C++ reales (416 casos); el
 runner baja cada uno vía libclang y verifica los diagnósticos producidos — **incluida su línea de
 origen** — frente a los marcadores `//EXPECT CODE` de cada archivo (en la propia línea, o
 `//EXPECT CODE@LINE`). Una línea incorrecta o un diagnóstico faltante / sobrante hace fallar la

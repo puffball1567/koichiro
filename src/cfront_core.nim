@@ -243,6 +243,13 @@ type Ctx* = object of Declared
                                     ## from the decl, not trusted). Cross-file identity by class name.
   lockClasses*: HashSet[string]    ## the set of declared `@lock_class` names — a contract operand
                                     ## (`@acquires(X)` / `@lock_order(X < Y)`) that names one keys by it.
+  fnptrBroken*: Table[string, tuple[line: int, what: string]]
+                                    ## fnptr DECL USR -> the first store into it that its `@calls` set
+                                    ## does not allow (or that koichiro cannot check): calls through it
+                                    ## do not rely on the set
+  fnptrStores*: seq[tuple[file: string, offset, line, how: int, pointer, what: string]]
+                                    ## every such store, reported in the function it is written in
+  fnptrNames*: Table[string, string] ## fnptr DECL USR -> its name, for messages
   fnptrTargets*: Table[string, HashSet[string]] ## fnptr DECL USR -> its declared target function
                                     ## names. An indirect call resolves through it (an empty/absent
                                     ## set while holding a lock = UNDECLARED_INDIRECT_CALL); an

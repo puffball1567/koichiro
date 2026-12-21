@@ -420,6 +420,23 @@ proc orUnsafe(a: Analyzer, what: string): string =
   ## The closing advice to vouch for a line, which only a C or C++ source can do.
   if a.prog.described: "." else: ", or mark this " & what & " @unsafe."
 
+const fnTargetCodes = ["UNDECLARED_FN_TARGET", "FN_TARGET_UNPROVEN", "FN_TARGETS_NOT_KEPT"]
+
+proc fnTargetFinding(s: Stmt, calls: string): tuple[code, msg: string] =
+  ## What a store into, or a call through, a pointer with a declared `@calls` set is reported as.
+  ## Shared by the ownership and the lock checks, which both take where the call goes from the set.
+  case s.off
+  of 1: ("FN_TARGET_UNPROVEN", "'" & s.a & "' is declared " & calls & ", but what is stored " &
+         "here is " & s.b & ". A call through it is then taken to reach only those functions " &
+         "without it being known. Store a function of the set, or name its targets " & calls & ".")
+  of 2: ("FN_TARGETS_NOT_KEPT", "the call through '" & s.a & "' cannot rely on its " & calls &
+         " set: " & s.b & ", which the set does not allow. Where this call goes, and what it " &
+         "does to its arguments, is not known.")
+  else: ("UNDECLARED_FN_TARGET", "'" & s.a & "' is declared " & calls & " but it is assigned '" &
+         s.b & "', which is not in its declared target set — an indirect call through it could " &
+         "then reach an unverified function. Add '" & s.b & "' to " & calls & ", or do not " &
+         "assign it here.")
+
 proc addDiag(a: var Analyzer, line: int, code, msg: string, sev = sevError) =
   if a.silent: return            # a loop-fixpoint dry run — only the final pass emits
   a.diags.add Diag(line: line, code: code, msg: msg, sev: sev)
@@ -857,6 +874,12 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
   of ikNonNull:  nst[s.keyA] = nkNonNull
   of ikReturn:   discard           ## divergence handled by analyzeBody
   of ikOwnedReturn: a.checkOwnedReturn(s, st, nst)
+  of ikFnAssign:
+    # the declared targets of a function pointer decide what a call through it does to its
+    # arguments and whether it may jump: what breaks the set is this check's business too
+    if a.curCovered:
+      let f = fnTargetFinding(s, a.cw("calls"))
+      a.addDiag(s.line, f.code, f.msg)
   # SPATIAL sinks/sources — handled by analyzeSpatial (a separate bounds pass); the
   # temporal engine ignores them.
   of ikIndex, ikValidate, ikTaint, ikValueCopy, ikMaintainsCheck, ikEstablishCheck,
@@ -865,7 +888,7 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
      ikSharedUndeclared, ikSetOnceAccess, ikLockRebind, ikUnsharedStart, ikUnsharedEnd,
      ikConfinedUse, ikConfinedShared, ikUnsharedCall, ikLockCall, ikLockUnknown,
      ikThreadStart, ikThreadJoin, ikLentUse, ikLentRound, ikPtrLoad, ikPtrUse, ikPtrTaken,
-     ikIndirectCall, ikFnAssign,
+     ikIndirectCall,
      ikInitWrite, ikInitRead, ikVariantAccess,
      ikRefDerive, ikRefUse, ikRefInvalidate, ikRefNotPreserved, ikRefReturn, ikRefDistinct,
      ikCount: discard
@@ -3269,7 +3292,7 @@ const
     ikGuardedEscape, ikSharedUndeclared, ikSetOnceAccess, ikLockRebind, ikUnsharedStart,
     ikUnsharedEnd, ikConfinedUse, ikConfinedShared, ikUnsharedCall, ikLockCall,
     ikLockUnknown, ikThreadStart, ikThreadJoin, ikLentUse, ikLentRound,
-    ikPtrLoad, ikPtrUse, ikPtrTaken, ikRequiredLockCall, ikFnAssign, ikVariantAccess, ikRefDerive, ikRefUse,
+    ikPtrLoad, ikPtrUse, ikPtrTaken, ikRequiredLockCall, ikVariantAccess, ikRefDerive, ikRefUse,
     ikRefInvalidate}
 
 proc holdsSubject(fn: Func, ax: Axis): bool =
@@ -4453,7 +4476,15 @@ proc analyzeRefs(fn: Func, axisOn: bool): seq[Diag] =
                             " if that holds there too, or declare"
              else: "Declare") & " this function `@invalidates(" & s.b & ")` instead.")
         of ikRefReturn:
-          if axisOn or s.off == 1:
+          if s.cKey.len > 0 and (axisOn or s.off == 1):
+            report(s.line, "REF_RETURN_UNPROVEN",
+              "this function returns '" & s.a & "', the result of '" & s.cKey & "', which declares " &
+              "nothing about what its result points into, and whose body is not checked here: it " &
+              "may point into what the parameter '" & s.b & "' holds. Declare on '" & s.cKey &
+              "' what it returns into (`@returns_into()` if into none of its arguments, in a " &
+              "contract file if it is not yours), or declare `@returns_into(" & s.b &
+              ")` above this function if it does.")
+          elif axisOn or s.off == 1:
             report(s.line, "REF_RETURN_UNDECLARED",
               "this function returns '" & s.a & "', which points into what its parameter '" & s.b &
               "' holds, " & (if s.off == 1: "but its `@returns_into` does not name '" & s.b & "'"
@@ -4562,7 +4593,10 @@ proc analyzeFull*(prog: Program): tuple[diags: seq[Diag], cov: CoverageStats, un
         for d in analyzeSpatial(fn): a.diags.add d
       # CONCURRENCY (lock discipline) axis — independent opt-in (`@threadsafe`).
       if axLocks in axes:
-        for d in analyzeLocks(fn, prog.lockOrder, prog.quarantined): a.diags.add d
+        for d in analyzeLocks(fn, prog.lockOrder, prog.quarantined):
+          # a declared `@calls` set is reported once, by the ownership check when it ran
+          if axOwnership in axes and d.code in fnTargetCodes: continue
+          a.diags.add d
       elif fn.callsUnshared:
         # what such a function relies on is for every caller to keep, opted in or not
         for d in analyzeLocks(fn, prog.lockOrder, prog.quarantined):

@@ -622,7 +622,9 @@ by a check on the path (`if (n >= 1)`) or by a declared `@invariant(n >= 1)`.
   (`// @returns_into()`: into none of its arguments; `returns_into:` in a `@contract` block). A
   function that returns such a pointer without declaring it is `REF_RETURN_UNDECLARED`. The
   result of a function that declares nothing may point into what any pointer argument holds:
-  using it after that argument is invalidated is `REF_UNPROVEN`. `strchr`, `memcpy` and the
+  using it after that argument is invalidated is `REF_UNPROVEN`, and returning it is
+  `REF_RETURN_UNPROVEN` (declare the callee). A callee this run checks for references is held to
+  its own declaration, so declaring nothing there means into none of its arguments. `strchr`, `memcpy` and the
   like are known to return a pointer into their argument's block.
 
 ### Reference counting (`@refcounted`)
@@ -845,11 +847,11 @@ use, or whose only handle is overwritten), `MISSING_COPY_CONTROL` / `SELF_ASSIGN
 rather than dropped), plus `UNKNOWN_RESOURCE` / `STALE_UNSAFE` hygiene checks. Under the opt-in
 axes: `UNVALIDATED_INDEX`, `UNVALIDATED_SIZE`, `INAPPROPRIATE_BOUND`, `INDEX_MAYBE_NEGATIVE`,
 `UNGUARDED_INVARIANT_WRITE`, `INVARIANT_NOT_MAINTAINED` (`@spatial`), `USE_OF_UNINITIALIZED`
-(`@initcheck`), `REF_INVALIDATED`, `REF_UNPROVEN`, `REF_RETURN_UNDECLARED`, `REF_NOT_PRESERVED` (`@refcheck`), `TYPE_CONFUSION` (`@typecheck`), and `UNGUARDED_ACCESS`, `GUARDED_ESCAPE`,
+(`@initcheck`), `REF_INVALIDATED`, `REF_UNPROVEN`, `REF_RETURN_UNDECLARED`, `REF_RETURN_UNPROVEN`, `REF_NOT_PRESERVED` (`@refcheck`), `TYPE_CONFUSION` (`@typecheck`), and `UNGUARDED_ACCESS`, `GUARDED_ESCAPE`,
 `UNDECLARED_SHARED_FIELD`, `SET_ONCE_WRITTEN`, `UNDECLARED_SHARED_DATA`, `CONFINED_SHARED`, `NOT_UNSHARED`, `LENT_TO_THREAD`, `LOCK_SECTION_MISMATCH`, `LOCK_NOT_FOLLOWED`,
 `LOCK_LEAKED`, `DOUBLE_LOCK`, `UNLOCK_WITHOUT_LOCK`, `LOCK_NOT_ACQUIRED`,
 `REQUIRED_LOCK_NOT_HELD`, `LOCK_ORDER_VIOLATION`, `SAME_CLASS_NO_ORDER`,
-`UNDECLARED_INDIRECT_CALL`, `UNDECLARED_FN_TARGET` (`@threadsafe`). Loops
+`UNDECLARED_INDIRECT_CALL`, `UNDECLARED_FN_TARGET`, `FN_TARGET_UNPROVEN`, `FN_TARGETS_NOT_KEPT` (`@threadsafe`). Loops
 (`for`/`while`/`do` and declared goto-loops) are analyzed by a **bounded fixpoint** to
 convergence, so cross-iteration hazards are caught; `break`/`continue` and forward goto
 cleanup ladders are modelled; leaks are checked at every function exit.
@@ -1132,8 +1134,8 @@ operation, which is reported. See [docs/ir_interchange.md](docs/ir_interchange.m
 ## Tests
 
 `tests/*.mc` drive the engine directly (17 cases), and `tests/ir/*.koir.json` do so through
-the IR interchange format (97 cases). `tests/c/*.c` and `tests/cpp/*.cpp` carry
-those scenarios plus the annotation-specific checks in real C and C++ (413 cases); the runner
+the IR interchange format (99 cases). `tests/c/*.c` and `tests/cpp/*.cpp` carry
+those scenarios plus the annotation-specific checks in real C and C++ (416 cases); the runner
 lowers each through libclang and asserts the produced diagnostics — **including their source
 line** — against the `//EXPECT CODE` markers in each file (on the line itself, or
 `//EXPECT CODE@LINE`). A wrong line or a missing/extra

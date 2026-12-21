@@ -951,6 +951,12 @@ const
   setjmpCallees = ["setjmp", "_setjmp", "sigsetjmp", "__sigsetjmp", "__builtin_setjmp"]
     ## ... and the calls that set a landing site (glibc's `setjmp` macro expands to `_setjmp`)
 
+proc trustedTargets(ctx: Ctx, usr: string): HashSet[string] =
+  ## The declared `@calls` set of a function pointer, if every store into it keeps the set. A set
+  ## that a store breaks says nothing about where a call through the pointer goes.
+  if usr in ctx.fnptrBroken: return
+  ctx.fnptrTargets.getOrDefault(usr)
+
 proc longjmpKind(ctx: Ctx, call: CXCursor): int =
   ## Can control leave the caller through this call by a non-local jump? 2: always (`longjmp`
   ## itself); 1: it may (the callee is declared `@longjmps`, by name or on its declaration, or
@@ -964,7 +970,7 @@ proc longjmpKind(ctx: Ctx, call: CXCursor): int =
     return 1
   let ind = indirectFnptr(call)
   if ind.isIndirect:
-    for t in ctx.fnptrTargets.getOrDefault(ind.usr):
+    for t in ctx.trustedTargets(ind.usr):
       if t in ctx.longjmpFuncs or t in longjmpCallees: return 1
   0
 
@@ -1773,10 +1779,6 @@ proc lowerAssignInner(ctx: var Ctx, targetName, targetKey: string, value: CXCurs
   # OUTSIDE that set — the annotation-vs-implementation check. Emitted on the violation only (the
   # target set is in scope here); a function-name RHS produces no ownership instruction, so this does
   # not disturb the normal lowering below.
-  if targetKey in ctx.fnptrTargets:
-    let fn = ctx.assignedFnName(value)
-    if fn.len > 0 and fn notin ctx.fnptrTargets[targetKey]:
-      outp.add emit(ikFnAssign, line, a = targetName, b = fn)
   # arena create: `R = arena_create()` allocates the arena resource (owned, freed
   # once by its declared destroy fn); arena alloc: `p = arena_alloc(R, ...)` makes
   # p a region-owned object borrowed from R (shares R's lifetime).
@@ -2068,7 +2070,7 @@ proc indirectArgContract(ctx: Ctx, fnptrUsr: string, pos: int): tuple[has: bool,
   ## pointer's declared `@calls(f, g, ...)` target set — the contract every target agrees on.
   ## Targets that disagree (or an undeclared pointer) give no contract: the argument crosses an
   ## uncontracted boundary (default-red), never the most convenient target's contract.
-  let targets = ctx.fnptrTargets.getOrDefault(fnptrUsr)
+  let targets = ctx.trustedTargets(fnptrUsr)
   if targets.len == 0: return (false, ikUse, "")
   var first = true
   for t in targets:
@@ -2439,6 +2441,11 @@ proc refCallSources(ctx: Ctx, call: CXCursor): tuple[sources, inherits: seq[stri
         for ai in 0 ..< na: ctx.same(clang_Cursor_getArgument(call, cuint(ai)), result)
         return
       if clang_Location_isInSystemHeader(clang_getCursorLocation(decl)) != 0: return
+      # A function this run checks for references: its own returns are held to its declaration,
+      # and it declares none, so its result points into none of its arguments.
+      let def = clang_getCursorDefinition(decl)
+      if clang_Cursor_isNull(def) == 0 and clang_Location_isFromMainFile(clang_getCursorLocation(def)) != 0 and
+         (ctx.prog.refAll or spelling(def) in ctx.prog.refFuncs): return
     let np = int(clang_Cursor_getNumArguments(decl))
     for ai in 0 ..< na:
       let arg = clang_Cursor_getArgument(call, cuint(ai))
@@ -3118,6 +3125,7 @@ proc refStmtEvents(ctx: Ctx, c: CXCursor, outp, post: var seq[Stmt]) =
     # caller must know about, so the function declares it
     if kids.len == 1 and canonKind(kids[0]) in [tyPointer, tyLValueReference, tyRecord]:
       var roots: seq[string]
+      var through = ""                            # the callee whose silence makes it only "may"
       let pc = refPlainCall(kids[0])
       let lit = (block:                           # `return (struct Slice){ b->data, n };`
         var u = unwrap(kids[0])
@@ -3127,7 +3135,12 @@ proc refStmtEvents(ctx: Ctx, c: CXCursor, outp, post: var seq[Stmt]) =
       if pc.has:
         let d = ctx.refCallSources(pc.call)
         roots = d.inherits
-        for s in d.sources: roots.add s.split(refSep)[0]
+        for s in d.sources:
+          let parts = s.split(refSep)
+          roots.add parts[0]
+          # a source the callee does not declare is a possibility, not a fact: `refSource`'s four
+          # parts, then that callee's name
+          if parts.len > 4 and through.len == 0: through = parts[4]
       elif clang_getCursorKind(lit) == 119:
         let d = ctx.refInitDerivation(lit)
         roots = d.inherits
@@ -3144,7 +3157,7 @@ proc refStmtEvents(ctx: Ctx, c: CXCursor, outp, post: var seq[Stmt]) =
             if shown.len > 0 and t.len > 0 and shown[^1] in IdentChars and t[0] in IdentChars:
               shown.add ' '
             shown.add t
-          outp.add emit(ikRefReturn, startLine(c), a = shown,
+          outp.add emit(ikRefReturn, startLine(c), a = shown, cKey = through,
                         b = name, off = (if ctx.refReturnsDeclared: 1 else: 0))
           break
   elif k in [ckIfStmt, ckSwitchStmt]:
@@ -3434,7 +3447,11 @@ proc lowerCallCore(ctx: var Ctx, call: CXCursor, line: int, outp: var seq[Stmt])
   # while locked is refused; declared targets contribute their `@acquires` locks to the order check.
   let ind = indirectFnptr(call)
   if ind.isIndirect:
-    let targets = ctx.fnptrTargets.getOrDefault(ind.usr)
+    let targets = ctx.trustedTargets(ind.usr)
+    if ind.usr in ctx.fnptrBroken:
+      let broken = ctx.fnptrBroken[ind.usr]
+      outp.add emit(ikFnAssign, line, a = ind.disp, off = 2,
+                    b = "line " & $broken.line & " stores " & broken.what)
     var acqDisps: seq[string]                          # the locks the declared targets are to acquire
     for t in targets:
       for e in ctx.acquiresExprs.getOrDefault(t, @[]): acqDisps.add e
@@ -8137,12 +8154,12 @@ proc resolveFnptrTargets(ctx: var Ctx) =
   ## (declare-don't-infer: the implementer names the callable targets, koichiro verifies conformance).
   ctx.fnptrTargets = initTable[string, HashSet[string]]()
   if ctx.fnCallsSites.len == 0: return
-  var decls: seq[tuple[file: string, line: int, usr: string]]
+  var decls: seq[tuple[file: string, line: int, usr, name: string]]
   proc dv(c, p: CXCursor, client: CXClientData): CXChildVisitResult {.cdecl.} =
     let k = clang_getCursorKind(c)
     if k == ckVarDecl or k == ckParmDecl or k == ckFieldDecl:
-      cast[ptr seq[tuple[file: string, line: int, usr: string]]](client)[].add (
-        fileOf(clang_getCursorLocation(c)), startLine(c), usr(c))
+      cast[ptr seq[tuple[file: string, line: int, usr, name: string]]](client)[].add (
+        fileOf(clang_getCursorLocation(c)), startLine(c), usr(c), spelling(c))
     cvrRecurse
   discard clang_visitChildren(clang_getTranslationUnitCursor(ctx.tu), dv, addr decls)
   for site in ctx.fnCallsSites:
@@ -8151,13 +8168,134 @@ proc resolveFnptrTargets(ctx: var Ctx) =
     for d in decls:                                   # the nearest fnptr decl at/below the annotation
       if d.file == site.file and d.line >= site.line and
          d.line <= site.line + annBindWindow and d.line < bestLine and d.usr.len > 0:
-        bestLine = d.line; bestUsr = d.usr
+        bestLine = d.line; bestUsr = d.usr; ctx.fnptrNames[d.usr] = d.name
     if bestUsr.len > 0:
       var targets = initHashSet[string]()
       for t in site.spec.split(','):                  # `@calls(f, g)` — a comma-separated name list
         let n = t.strip
         if n.len > 0: targets.incl n
       if targets.len > 0: ctx.fnptrTargets[bestUsr] = targets
+
+proc checkFnptrStores(ctx: var Ctx) =
+  ## Every store into a function pointer with a declared `@calls` set, wherever it is written:
+  ## an assignment, the initialiser of the declaration, a member of an initialiser list or of a
+  ## constructor's, an argument passed for such a parameter, and taking its address. Each value
+  ## stored is a function of the set, null, or another pointer whose own kept set lies within it.
+  ## Anything else breaks the set (a function outside it), or leaves it unproven (a value whose
+  ## targets are not known). The ownership and the lock checks both rely on the set, so both
+  ## report what breaks it, and a call through a broken set relies on nothing.
+  ctx.fnptrBroken = initTable[string, tuple[line: int, what: string]]()
+  ctx.fnptrStores = @[]
+  if ctx.fnptrTargets.len == 0: return
+  type Store = tuple[file: string, offset, line: int, target: string, value: CXCursor, address: bool]
+  var stores: seq[Store]
+  proc refUsr(c: CXCursor): string =
+    let u = unwrap(c)
+    case clang_getCursorKind(u)
+    of ckDeclRefExpr, ckMemberRefExpr, ckMemberRef: referencedUsr(u)
+    else: ""
+  proc isExpr(c: CXCursor): bool =
+    let k = clang_getCursorKind(c).int
+    k >= 100 and k < 200
+  proc fieldsOf(t: CXType): seq[string] =
+    let d = clang_getCursorDefinition(clang_getTypeDeclaration(clang_getCanonicalType(t)))
+    if clang_Cursor_isNull(d) != 0: return
+    for f in collectChildren(d):
+      if clang_getCursorKind(f) == ckFieldDecl: result.add usr(f)
+  type Walk = object
+    ctx: ptr Ctx
+    stores: ptr seq[Store]
+  proc visit(c, parent: CXCursor, client: CXClientData): CXChildVisitResult {.cdecl.} =
+    let w = cast[ptr Walk](client)
+    let ctx = w.ctx
+    if clang_Location_isInSystemHeader(clang_getCursorLocation(c)) != 0: return cvrContinue
+    template add(target: string, value: CXCursor, address = false) =
+      if target in ctx[].fnptrTargets:
+        w.stores[].add (fileOf(clang_getCursorLocation(c)), startOffset(c), startLine(c), target,
+                        value, address)
+    let kids = collectChildren(c)
+    case clang_getCursorKind(c)
+    of ckBinaryOperator:
+      if kids.len == 2 and ctx[].binOperator(c) == "=": add(refUsr(kids[0]), kids[1])
+    of ckVarDecl, ckFieldDecl:
+      if kids.len > 0 and isExpr(kids[^1]) and clang_getCursorKind(unwrap(kids[^1])) != ckInitListExpr:
+        add(usr(c), kids[^1])
+    of ckUnaryOperator:
+      if kids.len == 1 and ctx[].firstTokenSpelling(c) == "&": add(refUsr(kids[0]), kids[0], true)
+    of ckCallExpr:
+      let callee = clang_getCursorReferenced(c)
+      let def = clang_getCursorDefinition(callee)
+      let decl = (if clang_Cursor_isNull(def) == 0: def else: callee)
+      let n = clang_Cursor_getNumArguments(c)
+      if n > 0 and clang_Cursor_isNull(decl) == 0:
+        for i in 0 ..< n:
+          let p = clang_Cursor_getArgument(decl, cuint(i))
+          if clang_Cursor_isNull(p) == 0: add(usr(p), clang_Cursor_getArgument(c, cuint(i)))
+    of ckInitListExpr:
+      # positional members follow the record's fields; `.f = v` names one and goes on after it
+      let fields = fieldsOf(clang_getCursorType(c))
+      var at = 0
+      for k in kids:
+        let parts = collectChildren(k)
+        if parts.len == 2 and clang_getCursorKind(parts[0]) == ckMemberRef:
+          let f = refUsr(parts[0])
+          add(f, parts[1])
+          at = fields.find(f) + 1
+          if at == 0: at = fields.len
+        else:
+          if at < fields.len: add(fields[at], k)
+          inc at
+    else: discard
+    # a constructor's member initialisers: `cb(f)` is the member, then its value
+    for i in 0 ..< kids.len - 1:
+      if clang_getCursorKind(kids[i]) == ckMemberRef and clang_getCursorKind(c) != ckInitListExpr and
+         isExpr(kids[i + 1]) and clang_getCursorKind(c).int notin 100 ..< 200:
+        add(refUsr(kids[i]), kids[i + 1])
+    cvrRecurse
+  var walk = Walk(ctx: addr ctx, stores: addr stores)
+  discard clang_visitChildren(clang_getTranslationUnitCursor(ctx.tu), visit, addr walk)
+  # A pointer copied from another relies on that one's set: settle them together.
+  var outcome = newSeq[tuple[how: int, what: string]](stores.len)
+  var changed = true
+  while changed:
+    changed = false
+    for i, st in stores:
+      let set = ctx.fnptrTargets[st.target]
+      var res = (how: -1, what: "")
+      if st.address:
+        res = (1, "its address, through which anything may be stored")
+      else:
+        let v = unwrap(st.value)
+        let text = ctx.cursorTokens(v).join("")
+        proc judge(ctx: Ctx, v: CXCursor, text: string): tuple[how: int, what: string] =
+          let f = ctx.assignedFnName(v)
+          if f.len > 0:
+            return (if f in set: (-1, "") else: (0, f))
+          let z = constIntValue(v)
+          if (z.known and z.value == 0) or text in ["NULL", "nullptr", "0", "((void*)0)"]: return (-1, "")
+          let k = clang_getCursorKind(v)
+          if k == ckConditionalOperator:
+            let parts = collectChildren(v)
+            if parts.len == 3:
+              let a = ctx.judge(unwrap(parts[1]), ctx.cursorTokens(parts[1]).join(""))
+              if a.how >= 0: return a
+              return ctx.judge(unwrap(parts[2]), ctx.cursorTokens(parts[2]).join(""))
+          let source = refUsr(v)
+          if source.len > 0 and source in ctx.fnptrTargets and source notin ctx.fnptrBroken:
+            for t in ctx.fnptrTargets[source]:
+              if t notin set:
+                return (0, t)
+            return (-1, "")
+          (1, "'" & text & "', whose target koichiro cannot tell")
+        res = ctx.judge(v, text)
+      outcome[i] = res
+      if res.how >= 0 and st.target notin ctx.fnptrBroken:
+        ctx.fnptrBroken[st.target] = (st.line, (if res.how == 0: "'" & res.what & "'" else: res.what))
+        changed = true
+  for i, st in stores:
+    if outcome[i].how >= 0:
+      ctx.fnptrStores.add (st.file, st.offset, st.line, outcome[i].how,
+                           ctx.fnptrNames.getOrDefault(st.target, "the pointer"), outcome[i].what)
 
 proc resolveLockContracts(ctx: var Ctx) =
   ## Bind each `@acquires(lock)` / `@releases(lock)` to the function below it. Inside a
@@ -9207,6 +9345,13 @@ proc fnVisitor(c, parent: CXCursor, client: CXClientData): CXChildVisitResult {.
         if qualName(c).len > 0: sets.add ctx.distinctSets.getOrDefault(qualName(c), @[])
         for set in sets: fn.body.add emit(ikRefDistinct, startLine(c), a = set.join(";"))
     ctx[].rcLower(c, body, fn)
+    # stores into a `@calls` pointer that its set does not allow, written in this function (after
+    # the parameters' instructions, which a description takes as its `params`)
+    block:
+      let (first, last, file) = (startOffset(c), endOffset(c), fileOf(clang_getCursorLocation(c)))
+      for st in ctx.fnptrStores:
+        if st.file == file and st.offset >= first and st.offset < last:
+          fn.body.add emit(ikFnAssign, st.line, a = st.pointer, b = st.what, off = st.how)
     for child in collectChildren(body):
       ctx[].lowerStmt(child, fn.body)
     # LANDING PARTS, lowered again now that the whole body has been: the code a longjmp returns
@@ -9630,6 +9775,7 @@ proc parseCFile*(path: string, extraArgs: seq[string] = @[], collectEffects = fa
   ctx.resolveLockClasses()                                      # bind `@lock_class(X)` lock identity
   ctx.resolveLockAliases()                                      # v3 stage 2: verified pointer-alias class
   ctx.resolveFnptrTargets()                                     # v3 stage 4: `@calls` fnptr target sets
+  ctx.checkFnptrStores()                                        # ... and every store into them
   ctx.resolveLockContracts()                                    # bind `@acquires` / `@releases`
   ctx.resolveRequiresLock()                                     # bind `@requires_lock` preconditions
   ctx.checkConfinedVars()                                       # which threads use a `@confined` variable

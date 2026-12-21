@@ -509,11 +509,8 @@ proc analyzeLocks(fn: Func, lockOrder: seq[tuple[before, after: string]],
                 "' — an AB-BA deadlock via the callback. Reorder so the callback's lock " &
                 "is taken first, or split the call out from the held region.")
     of ikFnAssign:
-      report(s.line, "UNDECLARED_FN_TARGET",
-        "'" & s.a & "' is declared `@calls(...)` but it is assigned '" & s.b &
-        "', which is not in its declared target set — an indirect call through it could " &
-        "then reach an unverified function. Add '" & s.b & "' to `@calls(...)`, or do not " &
-        "assign it here.")
+      let f = fnTargetFinding(s, "`@calls(...)`")
+      report(s.line, f.code, f.msg)
     else: discard
 
   proc toggles(stmts: seq[Stmt], acq, rel: var HashSet[string], rebinds: var bool) =

@@ -399,7 +399,7 @@ Read when `checks` names `references`.
 |---|---|---|
 | `refer` | `var` | `var` points into the storage each entry of `into` names, or wherever the locals `like` point; `element`: one element of an array is assigned |
 | `distinct` | [`names`] | the function declares these parameters and globals to be different objects |
-| `referReturned` | `var`, [`into`], [`declaresOther`] | the function returns `var`, which points into its parameter `into`, undeclared |
+| `referReturned` | `var`, [`into`], [`declaresOther`], [`through`] | the function returns `var`, which points into its parameter `into`, undeclared. With `through`: only may, because `var` is the result of the function `through`, which declares nothing about it |
 | `referUsed` | `var`, [`byLoop`] | `var` is used; `byLoop`: by the loop that goes over it |
 | `invalidate` | [`what`], [`callee`], [`root`], [`steps`], [`storage`], `how` (declared, possible, released, globals), [`namesGlobals`] | a call to `callee` may move or release the storage below `steps` of `root` |
 | `notPreserved` | [`what`], [`parameter`], [`callee`], `how` (declared, possible, released, globals), [`form`] | a function that declares it preserves `parameter` hands it to a `callee` that may not |
@@ -419,7 +419,7 @@ Read when `checks` names `locks`.
 | `guardedAddress` | `field`, [`through`] | the address of such a field is taken |
 | `lockedCall` | `callee`, [`lock`] | `callee` declares that `lock` is held when it is called |
 | `indirectCall` | [`pointer`], [`acquires`] | a call through `pointer`. With an id, its targets are declared and take the locks `acquires` |
-| `undeclaredTarget` | `pointer`, `function` | `pointer` is given a `function` outside its declared targets |
+| `undeclaredTarget` | `pointer`, `function`, [`what`] (outside, unproven, callRelies) | `outside` (the default): `pointer` is given a `function` outside its declared targets. `unproven`: it is given a value whose targets are not known, and `function` says what. `callRelies`: a call through `pointer`, whose declared targets a store breaks, and `function` says which. Reported by the ownership check and the lock check alike |
 | `undeclaredShared` | `what`, [`lock`], [`type`], [`through`], [`isVariable`] | data other threads can reach is accessed, with nothing declared about it |
 | `setOnceAccess` | `field`, [`through`], [`writes`] | a field that is set once, before it is shared, is accessed |
 | `confinedUse` | `what`, [`type`], [`through`] | an object of a `type` declared to stay in one thread is used |

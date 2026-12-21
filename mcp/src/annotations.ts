@@ -435,7 +435,9 @@ the declared intent and reports where they disagree.
   \`@contract\` key. A function that returns a pointer into what a parameter holds without
   declaring it is \`REF_RETURN_UNDECLARED\`. The result of a function that declares nothing may
   point into what any pointer argument holds: using it after that argument is invalidated is
-  \`REF_UNPROVEN\`. \`strchr\`, \`memcpy\` and the like are known to return a pointer into
+  \`REF_UNPROVEN\`, and returning it is \`REF_RETURN_UNPROVEN\` (declare the callee). A callee
+  this run checks for references is held to its own declaration, so declaring nothing there means
+  its result points into none of its arguments. \`strchr\`, \`memcpy\` and the like are known to return a pointer into
   their argument's block; a fresh allocation (\`@owns\`) points into nothing the caller holds.
 
 ## Reference counting (shared objects)
@@ -551,9 +553,15 @@ along every path. No marker is needed: the check runs wherever ownership is chec
   instances of one class needs a canonical order (\`if (a < b) lock a, b; else lock b, a\`),
   else \`SAME_CLASS_NO_ORDER\`.
 - \`// @calls(<fn>, ...)\` on a function-pointer declaration — its callable targets. A call
-  through a pointer under a lock with no declared targets is \`UNDECLARED_INDIRECT_CALL\`;
-  assigning it a function outside the set is
-  \`UNDECLARED_FN_TARGET\`. Declared targets contribute their lock effects to the check.
+  through a pointer under a lock with no declared targets is \`UNDECLARED_INDIRECT_CALL\`.
+  Every store into the pointer is checked, wherever it is written (an assignment, the
+  initialiser of the declaration, an initialiser list, a constructor's member initialiser, an
+  argument passed for such a parameter): a function outside the set is
+  \`UNDECLARED_FN_TARGET\`, a value whose targets are not known (the result of a call, another
+  pointer without a kept set, its address handed out) is \`FN_TARGET_UNPROVEN\`, and a call
+  through a pointer whose set a store breaks is \`FN_TARGETS_NOT_KEPT\`. The ownership check
+  relies on the set too (argument contracts, whether a call may jump), so these are reported
+  whenever ownership or locks are checked. Declared targets contribute their lock effects.
 - Outside a \`@threadsafe\` scope these directives are ADVISORY only (\`GUARDED_BY\`,
   \`REQUIRES_LOCK\`, \`ACQUIRES\`, \`RELEASES\`, \`LOCK_ORDER\` at severity "advisory" — they
   never gate). \`// @llm <text>\` is a freeform reviewer instruction (\`LLM_REVIEW\`).

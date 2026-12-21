@@ -172,6 +172,8 @@ type
                  ## reached through another.
     ikRefReturn  ## the function returns `a`, which points into what its parameter `b` holds,
                  ## without declaring `@returns_into(b)` (off 1: it declares other parameters).
+                 ## With `cKey`: only may, because `a` is the result of `cKey`, which declares
+                 ## nothing about what its result points into and whose body is not checked.
                  ## off 1: one element of an array is assigned, so what the others hold stays.
     ikRefUse     ## a use of the local `a` (key `aKey`); off 1: by the range-`for` it stands for.
     ikRefInvalidate ## a call to `b` may have reallocated or released storage: everything at or
@@ -446,7 +448,10 @@ type
                  ## set in scope). `a` = the pointer's display, `b` = the offending function name. In
                  ## a `@threadsafe` scope this is UNDECLARED_FN_TARGET (default-red): the pointer may
                  ## call a function outside its declared set, so an indirect call through it cannot be
-                 ## resolved. Add `f` to `@calls` or don't assign it. No-op for the other passes.
+                 ## resolved. Add `f` to `@calls` or don't assign it.
+                 ## `off` 1: what is stored cannot be checked against the set (`b` says what);
+                 ## `off` 2: an indirect call through `a`, whose set is broken (`b` says where).
+                 ## Reported by the ownership check and by the lock check alike: both rely on the set.
     ikGuardedEscape ## CONCURRENCY sink: the ADDRESS of a `@guarded_by` field is taken (`&c->data`),
                  ## so a pointer to the guarded data escapes the lock's reach — accesses through it
                  ## cannot be verified against the held-set (an alias can race after the lock is

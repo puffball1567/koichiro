@@ -778,7 +778,8 @@ proc omitted(prog: Program): Omitted =
     if fn.callsUnshared: locks = true
   if not locks:
     result.locks = true
-    result.instrs.incl {ikLockAcquire, ikLockRelease, ikIndirectCall, ikFnAssign,
+    # (not `ikFnAssign`: what breaks a declared `@calls` set is the ownership check's too)
+    result.instrs.incl {ikLockAcquire, ikLockRelease, ikIndirectCall,
                           ikGuardedAccess, ikGuardedEscape, ikSharedUndeclared, ikSetOnceAccess,
                           ikLockRebind, ikUnsharedStart, ikUnsharedEnd, ikRequiredLockCall,
                           ikConfinedUse, ikConfinedShared, ikUnsharedCall, ikLockCall,

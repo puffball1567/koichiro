@@ -1,0 +1,41 @@
+{
+ "schemaVersion": 0,
+ "checks": {
+  "references": true
+ },
+ "functions": [
+  {
+   "name": "wrap",
+   "line": 1,
+   "body": [
+    {
+     "op": "referReturned",
+     "line": 2,
+     "var": "made(ctx)",
+     "into": "ctx",
+     "through": "made"
+    },
+    {
+     "op": "return",
+     "line": 2
+    }
+   ]
+  },
+  {
+   "name": "plain",
+   "line": 4,
+   "body": [
+    {
+     "op": "referReturned",
+     "line": 5,
+     "var": "ctx->owned",
+     "into": "ctx"
+    },
+    {
+     "op": "return",
+     "line": 5
+    }
+   ]
+  }
+ ]
+}
