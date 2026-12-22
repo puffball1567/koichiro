@@ -10,6 +10,24 @@ and the JSON output may change in any minor version.
 
 ### Fixed
 
+- **A result returned by value was reported as leading into a parameter.** Under `@refcheck`,
+  returning a `std::string`, a container of plain values or a record without a pointer got
+  `REF_RETURN_UNDECLARED`. Whether a result has to be declared is now decided by what its type can
+  hold: a pointer, a reference, a view, or a type with one in it.
+- **Data that no other thread can reach was reported as undeclared.** Under `@threadsafe`,
+  `UNDECLARED_SHARED_DATA` was raised for a member of a result returned by value or built in place,
+  for a struct passed by value, and for a struct a lambda declares for itself. `@confined` above a
+  class template was ignored; it now covers every instance of the template. A local put into
+  another local struct by an initialiser (`struct View v = { &a };`) counted as shared at once, and
+  no declaration helped; it is now shared when that struct is, as after an assignment. A copy of
+  such a struct holds what the original held: publishing the copy was missed.
+- **`@goto_noreturn` was believed, and for every label of that name in the file.** Neither the code
+  behind the label nor what it did was looked at, so a leak or a double free there was reported
+  clean. That code is now followed: it has to end the program on every path
+  (`CONTRACT_NOT_HONORED` otherwise), and is checked up to that point.
+- **`@nothrow` was not checked against the body.** An exception that can leave a function declared
+  `@nothrow` is now `CONTRACT_NOT_HONORED`. `return new T(…)` counts as a place where an exception
+  can come from.
 - **What a constructor is given was not checked.** An owned pointer passed to a constructor —
   `Keep k(p);`, `Keep k{p};`, `submit(Keep(p))`, `new Keep(p)` — crossed the boundary unseen,
   because the first argument of a constructor call was taken for the callee. It is now handed to

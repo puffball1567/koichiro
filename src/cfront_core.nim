@@ -67,6 +67,13 @@ type Ctx* = object of Declared
                                     ## are lowered again once the whole body has been
   jmpLocals*: HashSet[string]       ## the non-volatile automatic locals and parameters of that function
   landingCount*: int                ## landing sites numbered so far in this translation unit
+  initListOf*: Table[int, string]   ## offset of a `{…}` -> the local struct it initialises
+  resultOwns*: bool                 ## the function being lowered returns a value that refers into
+                                    ## nothing outside itself
+  programEnds*: HashSet[int]        ## offsets of the calls and loops behind a `@goto_noreturn`
+                                    ## label of the current function that end the program there
+  noreturnBroken*: Table[int, tuple[line: int, why: string]] ## offset of a `@goto_noreturn`
+                                    ## label whose code does not -> where control gets away
   longjmpEmitted*: HashSet[int]     ## offsets of the calls already lowered as ikMayLongjmp
   liveLocals*: seq[tuple[name, typ, disp: string, line: int]] ## C++: the automatic objects of class
                                     ## type in scope at this point of the function (their
@@ -235,6 +242,7 @@ type Ctx* = object of Declared
   threadScope*: bool                ## the function being lowered is under `@threadsafe`
   globalVars*: Table[string, string] ## file-scope variable name -> USR
   lockRecords*: ref Table[string, string] ## record USR -> the name of the lock it holds ("" = none)
+  lambdaOwn*: ref HashSet[string]   ## the structs declared in a lambda that never leave it
   lockSeen*: ref HashSet[string]    ## the field accesses the lock check has been given, so that
                                     ## one the lowering never reached is reported, not dropped
   deadRanges*: seq[tuple[first, last: int]] ## source ranges dropped as unreachable (`if (0)`)

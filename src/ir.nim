@@ -128,6 +128,10 @@ type
                  ## a `@frees` obligation; not an RAII owner, whose destructor runs during
                  ## unwinding — is lost on that path: LEAK_ON_THROW. `a` = the callee. Emitted
                  ## for C++ with exceptions on only (never for C or under `-fno-exceptions`).
+    ikNoReturn   ## `@goto_noreturn`: `off` 0, the program ends here (`abort`, `exit`, a function
+                 ## declared `noreturn`, a loop with no way out) in the code behind such a label, so
+                 ## what is still owned is not leaked; `off` 1, stands behind the label `a`, whose
+                 ## code does not end the program: `b` says where control gets away.
     ikMayLongjmp ## control MAY leave the function here by a non-local jump: a call to `longjmp`
                  ## / `siglongjmp` (always jumps) or to a function declared `@longjmps` (may
                  ## jump). Unlike unwinding, nothing runs on the way out: a raw owner still held is
@@ -820,6 +824,7 @@ type
                                  ## the contracts of its parameters BY POSITION (`frees`,
                                  ## `borrows`), for comparing with what another file takes the
                                  ## function to do. The analysis of the body does not read it.
+    nothrow*: bool               ## `@nothrow`: no exception may leave the body
     mustUse*: bool               ## `@must_use`: discarding the return is a finding
     line*: int                   ## declaration line (for contract diagnostics)
     calls*: seq[CallEdge]        ## ownership-relevant call edges (for per-flow coverage
@@ -1110,6 +1115,7 @@ proc mayFallOff*(body: seq[Stmt]): bool =
     case s.ik
     of ikBreak, ikContinue, ikReturn, ikGoto, ikThrow: false
     of ikMayLongjmp: (s.off and 1) == 0
+    of ikNoReturn: s.off != 0
     else: true
   of stIf: mayFallOff(s.thenBody) or mayFallOff(s.elseBody)
   else: true

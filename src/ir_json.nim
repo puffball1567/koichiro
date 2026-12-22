@@ -96,7 +96,7 @@ const
              "condLockDisp", "condLockOnThen", "condPtrL", "condPtrR", "condPtrOp"]
   switchFacts = ["switchKey", "switchDisp", "switchPredKey", "caseValues", "switchLandingId",
                  "caseFirst", "caseLanding", "firstNoMatch", "landingNoMatch"]
-  functionFacts = ["mustUse", "isStatic", "paramContracts", "invariants", "lowInvariants",
+  functionFacts = ["mustUse", "nothrow", "isStatic", "paramContracts", "invariants", "lowInvariants",
                    "copyGaps", "countRole", "countSubject", "countParams", "countScoped",
                    "countEnded", "countEnd", "countTypes", "selfAssignCls", "acquiresLocks",
                    "releasesLocks", "callsUnshared", "unsharedKeys", "requiresLocks"]

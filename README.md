@@ -543,9 +543,10 @@ to a nested label, or a computed goto stays refused (`UNSTRUCTURED_GOTO`) — so
 refusal. The optional vocabulary lets you declare a goto's structured meaning so koichiro
 models it and cross-checks the shape:
 
-- `// @goto_noreturn` on a label marks a non-returning terminus (abort / exit / longjmp):
-  a path reaching it terminates, so its still-owned obligations are discharged — an abort
-  path is not a leak (suppresses false leaks on error-abort paths).
+- `// @goto_noreturn` on a label says that the code behind it ends the program (`abort`, `exit`,
+  a function declared `noreturn`, a loop with no way out), so what is still owned there is not a
+  leak. The code is followed: if control can get away from it, the declaration is
+  `CONTRACT_NOT_HONORED`, and what it does before the end is checked like any other code.
 - `// @goto_finally` on a label marks the cleanup convergence funnel. Opt-in single-funnel
   discipline: an exit that still owns a resource *without* routing through the funnel is
   `FINALLY_BYPASSED` (`goto <funnel>` so the release happens there). Merge completeness at
@@ -1134,8 +1135,8 @@ operation, which is reported. See [docs/ir_interchange.md](docs/ir_interchange.m
 ## Tests
 
 `tests/*.mc` drive the engine directly (17 cases), and `tests/ir/*.koir.json` do so through
-the IR interchange format (100 cases). `tests/c/*.c` and `tests/cpp/*.cpp` carry
-those scenarios plus the annotation-specific checks in real C and C++ (419 cases); the runner
+the IR interchange format (101 cases). `tests/c/*.c` and `tests/cpp/*.cpp` carry
+those scenarios plus the annotation-specific checks in real C and C++ (424 cases); the runner
 lowers each through libclang and asserts the produced diagnostics — **including their source
 line** — against the `//EXPECT CODE` markers in each file (on the line itself, or
 `//EXPECT CODE@LINE`). A wrong line or a missing/extra

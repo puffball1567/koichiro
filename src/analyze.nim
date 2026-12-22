@@ -242,6 +242,7 @@ type
     originRes: Table[int, string]    ## origin -> resource name
     originDecl: Table[int, int]      ## origin -> declaration line
     contractOrigins: HashSet[int]    ## origins seeded from a `@frees` param contract
+    curNothrow: bool                 ## the current function is declared `@nothrow`
     contractKind: Table[int, string] ## ... or from `@moves` / `@adopts` (the word), else absent
     borrowedOrigins: HashSet[int]    ## origins seeded from a `@borrows` param (non-owning;
                                      ## never a leak, must not be freed)
@@ -640,6 +641,15 @@ proc freeBaseOrphansFields(a: var Analyzer, baseKey, baseDisp: string, st: var S
     a.fieldOrphanLeak(a.varOrigin[fk], st, dropped,
       "when its container '" & baseDisp & "' is freed here — free the field before freeing the struct")
 
+proc checkNothrow(a: var Analyzer, line: int, how: string) =
+  ## An exception can leave the function here. Its callers were checked without that path if it
+  ## is declared `@nothrow`.
+  if not a.curNothrow or not a.curCovered: return
+  a.addDiag(line, "CONTRACT_NOT_HONORED", "this function is declared " & a.cw("nothrow") &
+    ", so its callers are checked as if no exception came out of it, but " & how & " here and " &
+    "nothing in the function catches it. Catch it, declare " & a.cw("nothrow") & " on the callee " &
+    "if it never throws, or remove " & a.cw("nothrow") & " from this function.")
+
 proc scanThrowLeaks(a: var Analyzer, s: Stmt, st: StateMap) =
   ## ikMayThrow: control may leave the function here by unwinding — a callee without a
   ## nothrow guarantee, or a throwing `new`. Every RAW owner still held is lost on that
@@ -963,7 +973,7 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
     if s.b.len > 0: a.originRes[o] = s.b     # what kind of thing is borrowed, when stated
     a.borrowedOrigins.incl o
     st[o] = {asOwned}
-  of ikGoto, ikBreak, ikContinue, ikThrow, ikOwnsOut, ikMayLongjmp:
+  of ikGoto, ikBreak, ikContinue, ikThrow, ikOwnsOut, ikMayLongjmp, ikNoReturn:
     # control-flow instructions: handled in analyzeBody (deposit/route + divergence).
     # Never reached here — applyInstr is only called for non-control instructions.
     discard
@@ -1282,6 +1292,7 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
       # frame (the handlers start from the join of every such exit); nothing is lost here.
       a.tryFrames[^1].add (st, nst, "")
     else:
+      a.checkNothrow(s.line, "'" & s.a & "' may throw")
       a.scanThrowLeaks(s, st)
   of ikUnaccountedFree:
     if nst.getOrDefault(s.keyA, nkNonNull) == nkNull: return   # free(NULL) does nothing
@@ -2361,8 +2372,17 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
         # `throw`: inside a `try` the state lands in the handlers (deposited on the frame);
         # else it is a function exit carrying nothing — a raw owner still held leaks.
         if a.tryFrames.len > 0: a.tryFrames[^1].add (st, nst, s.b)   # b = the thrown type
-        else: a.scanLeaks(st)
+        else:
+          a.checkNothrow(s.line, "it throws")
+          a.scanLeaks(st)
         gone = true
+      elif s.ik == ikNoReturn:
+        if s.off == 0: gone = true
+        elif a.curCovered:
+          a.addDiag(s.line, "CONTRACT_NOT_HONORED", "the label '" & s.a & "' is declared " &
+            a.cw("goto_noreturn") & ", so what is still owned there counts as gone with the " &
+            "program, but " & s.b & ". End the program there on every path, or remove " &
+            a.cw("goto_noreturn") & " from the label.")
       elif s.ik == ikMayLongjmp:
         a.scanLongjmp(s, st, nst)
         if (s.off and 1) != 0: gone = true   # `longjmp` itself: nothing after it runs
@@ -2567,6 +2587,7 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
         else:
           var pSt = propagating[0].st
           for j in 1 ..< propagating.len: mergeStateInto(pSt, propagating[j].st)
+          a.checkNothrow(s.line, "an exception gets past the handlers of this `try`")
           a.scanLeaks(pSt)
       if exits.len == 0:
         gone = true
@@ -3133,6 +3154,7 @@ proc analyzeFunc(a: var Analyzer, fn: Func, covered: bool) =
   ## under `@koichiro` discipline: if not, its findings are dropped (uncovered code is
   ## neutral — never RED), so adoption is gradual and never a wall of red.
   a.curCovered = covered
+  a.curNothrow = fn.nothrow
   a.curReturned = initHashSet[string]()
   a.curReleases = initHashSet[string]()
   (a.gotoMode, a.modelledGotos) = modelledGotos(fn.body, a.prog.noreturnLabels)

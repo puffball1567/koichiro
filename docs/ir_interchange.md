@@ -335,6 +335,7 @@ in brackets may be left out: a flag is then false, a number 0.
 
 | `op` | members | meaning |
 |---|---|---|
+| `noReturn` | `what` (ends, broken), [`label`], [`why`] | behind a label declared `@goto_noreturn`. `ends`: the program ends here, and what is owned is not leaked. `broken`: the code behind `label` does not end the program, and `why` says so |
 | `mayJump` | `callee`, [`always`], [`declared`], [`landsHere`], [`targetUnknown`], [`otherTarget`], [`mayLeave`], [`skipped`], [`landings`], [`targets`] | a call that can leave by a non-local jump: `always` does, and `declared` says the function declares it. `skipped`: the objects whose destructors do not run, each `name`, `type`, `line`. `landsHere`: it may return to one of `landings` in this function, each an `id` and the `line` up to which locals stay; `targetUnknown`: which one is not known; `mayLeave`: or leave all the same. `otherTarget`: not where the function declares, `targets` being the declared and the actual one |
 | `unsupportedLanding` | `callee` | a landing site the front end could not place |
 | `unsupportedJump` | `callee` | a jump in a place the front end could not translate |
@@ -426,7 +427,7 @@ Read when `checks` names `locks`.
 | `confinedShared` | `what`, [`type`], [`through`] | ... is handed to another thread |
 | `unsharedCall` | `callee`, [`argument`], [`var`] | `callee` declares that no other thread has its `argument` |
 | `unshared` | `var` | no other thread has `var` |
-| `mayBeShared` | `var`, [`handle`], [`certain`] | from here another thread may |
+| `mayBeShared` | `var`, [`handle`], [`certain`], [`copied`] | from here another thread may. With `handle`, a local struct it was put into: when that one may be shared. `copied`: `handle` is a copy of `var` and holds what `var` holds |
 | `threadStart` | [`object`], [`handle`], [`eachOf`], [`inFrame`], [`oneAtATime`], [`first`] | a thread starts and is given `object` |
 | `threadJoin` | [`handle`] | the thread of `handle` has ended |
 | `lentUse` | `var`, [`eachOf`] | a local that a thread may have been given is used |
@@ -465,7 +466,7 @@ false, 0 or empty, and an unknown one is refused.
 |---|---|
 | `if` | `landingId`, `landingThen`, `tagFacts`, `condBounds`, `condLockKey`, `condLockDisp`, `condLockOnThen`, `condPtrL`, `condPtrR`, `condPtrOp` |
 | `switch` | `switchKey`, `switchDisp`, `switchPredKey`, `caseValues`, `switchLandingId`, `caseFirst`, `caseLanding`, `firstNoMatch`, `landingNoMatch` |
-| a function | `mustUse`, `isStatic`, `paramContracts`, `invariants`, `lowInvariants`, `copyGaps`, `countRole`, `countSubject`, `countParams`, `countScoped`, `countEnded`, `countEnd`, `countTypes`, `selfAssignCls`, `acquiresLocks`, `releasesLocks`, `callsUnshared`, `unsharedKeys`, `requiresLocks` |
+| a function | `mustUse`, `nothrow`, `isStatic`, `paramContracts`, `invariants`, `lowInvariants`, `copyGaps`, `countRole`, `countSubject`, `countParams`, `countScoped`, `countEnded`, `countEnd`, `countTypes`, `selfAssignCls`, `acquiresLocks`, `releasesLocks`, `callsUnshared`, `unsharedKeys`, `requiresLocks` |
 | the file | `noreturnLabels`, `finallyLabels`, `localPtrVars`, `quarantined`, `counted`, `deepFrees`, `escapesLines`, `reallocLines`, `declaredMoves`, `advisories`, `contractPackages`, `contracts`, `coveredBlocks`, `lockOrder`, `lockSections` |
 
 A bound that a condition establishes, `if (i < 8)`:

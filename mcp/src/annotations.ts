@@ -185,8 +185,9 @@ the declared intent and reports where they disagree.
   owner still held there is \`LEAK_ON_THROW\`, an undischarged \`@frees\` obligation too.
   RAII owners are exempt (unwinding runs their destructors) — the idiomatic fix.
   The nothrow proofs are DECLARED: \`noexcept\` / \`throw()\` on the declaration, glibc's
-  \`__THROW\` (malloc / free / memcpy ...), or the vouch \`// @nothrow\` above a
-  declaration; \`// @nothrow(name)\` vouches a callee by name (\`@nothrow(operator*)\`);
+  \`__THROW\` (malloc / free / memcpy ...), or \`// @nothrow\` above a
+  declaration (where the body is there to be read, an exception that can leave it is
+  \`CONTRACT_NOT_HONORED\`); \`// @nothrow(name)\` vouches a callee by name (\`@nothrow(operator*)\`);
   \`// @nothrow(new)\` declares the allocation-failure policy (OOM terminates, \`new\`
   never unwinds); \`-fno-exceptions\` in the compile args turns the axis off. C files
   never carry it.
@@ -574,8 +575,9 @@ along every path. No marker is needed: the check runs wherever ownership is chec
 - A forward cleanup ladder (\`if (!p) goto fail; ... fail: free(p);\`) is modelled with no
   annotation. A backward goto-loop, a jump into a nested block, or a computed goto is
   refused: \`UNSTRUCTURED_GOTO\`.
-- \`// @goto_noreturn\` on a label — a non-returning terminus (abort / exit): paths reaching
-  it are not leaks.
+- \`// @goto_noreturn\` on a label — the code behind it ends the program (abort / exit / a
+  function declared \`noreturn\`): what is still owned there is not a leak. The code is followed;
+  if control can get away from it, \`CONTRACT_NOT_HONORED\`.
 - \`// @goto_finally\` on a label — the single cleanup funnel: an owning exit that bypasses
   it is \`FINALLY_BYPASSED\`.
 - \`// @goto_backward\` on a goto — a declared loop back-edge, analysed as a loop instead

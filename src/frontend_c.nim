@@ -1599,6 +1599,145 @@ proc landingSiteAt(ctx: Ctx, stmtOff: int): int =
     if site.stmtOff == stmtOff: return i
   -1
 
+proc declaredNoreturn(ctx: Ctx, call: CXCursor): bool =
+  ## Does the language or the C library say this call never comes back? Read from the callee's
+  ## declarations (`noreturn`, `_Noreturn`, `[[noreturn]]`, a macro named after them), not
+  ## inferred from its body.
+  const enders = ["abort", "exit", "_exit", "_Exit", "quick_exit", "__assert_fail",
+                  "__builtin_trap", "__builtin_abort", "__builtin_exit"]
+  let r = clang_getCursorReferenced(call)
+  if clang_Cursor_isNull(r) != 0 or clang_getCursorKind(r) notin
+     [ckFunctionDecl, ckCXXMethod]: return false
+  if spelling(r) in enders and clang_getCursorKind(clang_getCursorSemanticParent(r)) notin
+     [ckNamespace, ckClassDecl, ckStructDecl]: return true
+  for d in [r, clang_getCanonicalCursor(r), clang_getCursorDefinition(r)]:
+    if clang_Cursor_isNull(d) != 0: continue
+    if "noreturn" in $clang_getTypeSpelling(clang_getCursorType(d)): return true
+    for w in ctx.cursorTokens(d):
+      if w == "{": break
+      if w.strip(chars = {'_'}).toLowerAscii == "noreturn" or
+         ("NORETURN" in w and w == w.toUpperAscii): return true
+  false
+
+type Fate = object
+  ## Where control can go from a run of statements, other than ending the program.
+  falls, breaks, continues, leaves: bool
+  line: int                   ## of the first statement that lets it out
+  how: string
+
+proc fateOf(ctx: Ctx, run: seq[CXCursor], labels: Table[string, seq[CXCursor]],
+            seen: var HashSet[string], ends: var HashSet[int]): Fate =
+  ## Follow `run` in order. `ends` collects the calls and loops at which the program ends.
+  result.falls = true
+  for c in run:
+    if not result.falls: break
+    var f = Fate(falls: true)
+    let kids = collectChildren(c)
+    template part(cs: seq[CXCursor]) =
+      let g = ctx.fateOf(cs, labels, seen, ends)
+      f.breaks = f.breaks or g.breaks
+      f.continues = f.continues or g.continues
+      f.leaves = f.leaves or g.leaves
+      f.falls = f.falls or g.falls
+      if f.line == 0: f.line = g.line; f.how = g.how
+    template away(field: untyped, what: string) =
+      f = Fate(line: startLine(c), how: what)
+      f.field = true
+    let k = clang_getCursorKind(c)
+    case k
+    of ckReturnStmt: away(leaves, "`return`")
+    of ckIndirectGotoStmt: away(leaves, "a computed `goto`")
+    of ckBreakStmt: away(breaks, "`break`")
+    of ckContinueStmt: away(continues, "`continue`")
+    of ckCXXThrowExpr: f = Fate()             # checked as the exit it is
+    of ckGotoStmt:
+      f = Fate()
+      let target = usr(clang_getCursorReferenced(c))
+      if target notin labels: away(leaves, "`goto`")
+      elif not seen.containsOrIncl(target): part(labels[target])
+    of ckCompoundStmt, ckLabelStmt:
+      f.falls = false
+      part(kids)
+    of ckCaseStmt, ckDefaultStmt:
+      f.falls = false
+      if kids.len > 0: part(@[kids[^1]])
+    of ckIfStmt:
+      f.falls = kids.len < 3
+      for i in 1 ..< kids.len: part(@[kids[i]])
+    of ckCXXTryStmt:
+      f.falls = false
+      for kid in kids:
+        if clang_getCursorKind(kid) == ckCXXCatchStmt:
+          part(collectChildren(kid)[^1 .. ^1])
+        else: part(@[kid])
+    of ckSwitchStmt:
+      if kids.len > 0: part(@[kids[^1]])
+      f.breaks = false
+    of ckForStmt, ckWhileStmt, ckDoStmt, ckCXXForRangeStmt:
+      var body: CXCursor
+      var hasBody = false
+      if kids.len > 0:
+        body = (if k == ckDoStmt: kids[0] else: kids[^1])
+        hasBody = true
+      f.falls = false
+      if hasBody: part(@[body])
+      let trips = (if k == ckCXXForRangeStmt: (atLeastOnce: false, contExits: true, atMostOnce: false)
+                   else: ctx.loopTripFacts(c, k, kids, body, hasBody))
+      let comesRound = f.falls or f.continues
+      if k == ckDoStmt: f.falls = f.breaks or (comesRound and trips.contExits)
+      else: f.falls = f.breaks or not trips.atLeastOnce
+      if not f.falls and not f.leaves: ends.incl startOffset(c)
+      f.breaks = false
+      f.continues = false
+    else:
+      let u = unwrap(c)
+      if clang_getCursorKind(u) == ckCallExpr:
+        if ctx.longjmpKind(u) == 2: f = Fate()      # checked as the exit it is
+        elif ctx.declaredNoreturn(u):
+          ends.incl startOffset(u)
+          f = Fate()
+    result.breaks = result.breaks or f.breaks
+    result.continues = result.continues or f.continues
+    result.leaves = result.leaves or f.leaves
+    result.falls = f.falls
+    if result.line == 0 and (f.breaks or f.continues or f.leaves):
+      result.line = f.line
+      result.how = f.how
+
+proc checkNoreturnLabels(ctx: var Ctx, body: CXCursor) =
+  ## `@goto_noreturn` says that the code behind a label ends the program, so that what is still
+  ## owned there is no leak. Follow that code: where it does end the program, the paths through
+  ## it stop; where control gets away, the declaration is not kept and the label is an
+  ## ordinary one.
+  ctx.programEnds = initHashSet[int]()
+  ctx.noreturnBroken = initTable[int, tuple[line: int, why: string]]()
+  if ctx.gotoNoreturnLines.len == 0: return
+  var labels: Table[string, seq[CXCursor]]
+  var marked: seq[CXCursor]
+  proc collect(ctx: Ctx, c: CXCursor, labels: var Table[string, seq[CXCursor]],
+               marked: var seq[CXCursor]) =
+    let kids = collectChildren(c)
+    for i, kid in kids:
+      if clang_getCursorKind(kid) == ckLabelStmt:
+        let after = (if clang_getCursorKind(c) == ckCompoundStmt: kids[i .. ^1] else: @[kid])
+        labels[usr(kid)] = after
+        let line = startLine(kid)
+        if line in ctx.gotoNoreturnLines or (line - 1) in ctx.gotoNoreturnLines: marked.add kid
+      ctx.collect(kid, labels, marked)
+  ctx.collect(body, labels, marked)
+  for label in marked:
+    var ends = initHashSet[int]()
+    var seen = [usr(label)].toHashSet
+    let f = ctx.fateOf(labels[usr(label)], labels, seen, ends)
+    if f.leaves or f.breaks or f.continues:
+      ctx.noreturnBroken[startOffset(label)] =
+        (f.line, "the " & f.how & " at line " & $f.line & " leaves the code behind it")
+    elif f.falls:
+      ctx.noreturnBroken[startOffset(label)] =
+        (startLine(label), "the code behind it can run on past its end: no call there is declared " &
+         "never to return (`abort`, `exit`, a function declared `noreturn`)")
+    else: ctx.programEnds = ctx.programEnds + ends
+
 proc emitLongjmp(ctx: var Ctx, call: CXCursor, line: int, outp: var seq[Stmt]) =
   ## The possible non-local jump of one call, emitted once (several lowering paths reach the
   ## same call). It carries the C++ objects in scope here: the jump skips their destructors.
@@ -1606,6 +1745,10 @@ proc emitLongjmp(ctx: var Ctx, call: CXCursor, line: int, outp: var seq[Stmt]) =
   let u = unwrap(call)
   if clang_getCursorKind(u) != ckCallExpr: return
   let at = startOffset(u)
+  if at in ctx.programEnds and at notin ctx.longjmpEmitted and ctx.longjmpKind(u) == 0:
+    ctx.longjmpEmitted.incl at
+    outp.add emit(ikNoReturn, line)
+    return
   if at in ctx.longjmpEmitted: return
   if spelling(u) in setjmpCallees or spelling(clang_getCursorReferenced(u)) in setjmpCallees:
     ctx.longjmpEmitted.incl at
@@ -1661,6 +1804,7 @@ proc emitLongjmp(ctx: var Ctx, call: CXCursor, line: int, outp: var seq[Stmt]) =
       targets = ctx.curFnTarget & "\t" & target
   outp.add emit(ikMayLongjmp, line, a = spelling(u), b = locals, off = flags,
                 bKey = cands, cKey = targets)
+  if at in ctx.programEnds: outp.add emit(ikNoReturn, line)
 
 proc destructibleType(ctx: Ctx, d: CXCursor): string =
   ## C++: the canonical spelling of the type of local or parameter `d` when it is a class type
@@ -2365,7 +2509,18 @@ proc recordHoldsPointer(t: CXType, depth = 0): bool =
   if "iter" in lower or "string_view" in lower or "span<" in lower: result = true
   elif inStd(d): result = false
   elif depth < 6:
-    for f in collectChildren(d):
+    var parts = collectChildren(d)
+    let tmpl = clang_getSpecializedCursorTemplate(d)
+    if parts.len == 0 and clang_Cursor_isNull(tmpl) == 0:
+      # an instance of a class template has no children of its own: its fields are read from the
+      # type, its bases from the template
+      proc field(c: CXCursor, data: pointer): cint {.cdecl.} =
+        cast[ptr seq[CXCursor]](data)[].add c
+        1
+      discard clang_Type_visitFields(t, field, addr parts)
+      for b in collectChildren(tmpl):
+        if clang_getCursorKind(b) == 44: parts.add b
+    for f in parts:
       let fk = clang_getCursorKind(f)
       if fk != ckFieldDecl and fk != 44: continue  # 44: a base class
       var ft = clang_getCanonicalType(clang_getCursorType(f))
@@ -2376,6 +2531,50 @@ proc recordHoldsPointer(t: CXType, depth = 0): bool =
         result = true
         break
   refRecordCache[name] = result
+
+const scalarKinds = {2'u8 .. 24'u8, 30'u8 .. 32'u8, 100'u8, 106'u8}
+  ## the kinds of the arithmetic types, `void`, `nullptr_t` and enumerations
+
+proc valueRefers(t0: CXType, depth = 0): bool =
+  ## Can a value of this type refer into storage outside itself? A pointer or a reference does;
+  ## a container or an owner of the standard library does when what it holds does; `std::function`
+  ## and `std::reference_wrapper` may; any other record when it has such a member. A scalar or a
+  ## `std::string` does not: returning one hands out an object of its own.
+  let t = clang_getCanonicalType(t0)
+  if t.kind in [tyPointer, tyLValueReference, tyRValueReference]: return true
+  if t.kind != tyRecord or depth > 6: return t.kind < 0 or t.kind > 255 or uint8(t.kind) notin scalarKinds
+  let d = clang_getTypeDeclaration(t)
+  let name = spelling(d)
+  if not inStd(d):
+    if recordHoldsPointer(t): return true
+    var parts: seq[CXCursor]
+    proc field(c: CXCursor, data: pointer): cint {.cdecl.} =
+      cast[ptr seq[CXCursor]](data)[].add c
+      1
+    discard clang_Type_visitFields(t, field, addr parts)
+    let tmpl = clang_getSpecializedCursorTemplate(d)
+    for b in collectChildren(if clang_Cursor_isNull(tmpl) == 0: tmpl else: d):
+      if clang_getCursorKind(b) == 44: parts.add b
+    for f in parts:
+      var ft = clang_getCanonicalType(clang_getCursorType(f))
+      while ft.kind in [tyConstantArray, tyIncompleteArray, tyVariableArray]:
+        ft = clang_getCanonicalType(clang_getArrayElementType(ft))
+      if valueRefers(ft, depth + 1): return true
+    return false
+  if recordHoldsPointer(t): return true
+  const selfContained = ["basic_string", "allocator", "char_traits", "less", "greater", "hash",
+                         "equal_to", "default_delete", "bitset", "complex", "optional", "vector",
+                         "array", "deque", "list", "forward_list", "map", "multimap", "set",
+                         "multiset", "unordered_map", "unordered_multimap", "unordered_set",
+                         "unordered_multiset", "stack", "queue", "priority_queue", "pair", "tuple",
+                         "variant", "monostate", "unique_ptr", "shared_ptr", "weak_ptr", "atomic",
+                         "in_place_t", "nullopt_t", "error_code", "thread", "mutex", "ratio",
+                         "duration", "time_point", "system_clock", "steady_clock"]
+  if name notin selfContained: return true
+  for i in 0 ..< max(0, int(clang_Type_getNumTemplateArguments(t))):
+    let a = clang_Type_getTemplateArgumentAsType(t, cuint(i))
+    if a.kind != 0 and valueRefers(a, depth + 1): return true    # 0: not a type (`array<T, 2>`)
+  false
 
 proc refHandle(decl: CXCursor): int =
   ## What kind of thing a variable can hold a reference into storage with: 1 a pointer, 2 a
@@ -3126,7 +3325,8 @@ proc refStmtEvents(ctx: Ctx, c: CXCursor, outp, post: var seq[Stmt]) =
     for ch in kids: ctx.refEvents(ch, outp)
     # what the function hands back: a pointer into what a parameter holds is something the
     # caller must know about, so the function declares it
-    if kids.len == 1 and canonKind(kids[0]) in [tyPointer, tyLValueReference, tyRecord]:
+    if kids.len == 1 and not ctx.resultOwns and
+       canonKind(kids[0]) in [tyPointer, tyLValueReference, tyRecord]:
       var roots: seq[string]
       var through = ""                            # the callee whose silence makes it only "may"
       let pc = refPlainCall(kids[0])
@@ -4567,6 +4767,36 @@ proc ownerRecord(field: CXCursor): CXCursor =
     if clang_getCursorKind(up) notin [ckStructDecl, ckUnionDecl, ckClassDecl]: return
     result = up
 
+proc isConfined(ctx: Ctx, rec: CXCursor): bool =
+  ## Is this struct or class declared `@confined`, itself or as the template it is an instance of?
+  if usr(rec) in ctx.confined or spelling(rec) in ctx.confinedNames: return true
+  if ctx.confined.len == 0: return false
+  let tmpl = clang_getSpecializedCursorTemplate(rec)
+  clang_Cursor_isNull(tmpl) == 0 and usr(tmpl) in ctx.confined
+
+proc isTemporary(e: CXCursor): bool =
+  ## Does `e` name an object that only this expression has: the result a function returns by value,
+  ## an object built in place, or a member of one (not what a pointer in it leads to)?
+  var u = unwrap(e)
+  for _ in 0 ..< 16:
+    if clang_getCanonicalType(clang_getCursorType(u)).kind != tyRecord: return false
+    case int(clang_getCursorKind(u))
+    of ckMemberRefExpr:
+      let kids = collectChildren(u)
+      if kids.len == 0 or clang_getCanonicalType(clang_getCursorType(
+           clang_getCursorReferenced(u))).kind in [tyLValueReference, tyRValueReference]: return false
+      u = unwrap(kids[0])
+    of ckCallExpr:
+      let f = clang_getCursorReferenced(u)
+      if clang_Cursor_isNull(f) != 0: return false
+      return clang_getCanonicalType(clang_getCursorResultType(f)).kind notin
+        [tyPointer, tyLValueReference, tyRValueReference]
+    of 118, ckInitListExpr: return true          # 118: a compound literal
+    of 128:                                      # `T{…}`, `T(…)`
+      return clang_getCanonicalType(clang_getCursorType(u)).kind == tyRecord
+    else: return false
+  false
+
 proc needsNoLock(field: CXCursor): bool =
   ## A field whose TYPE says it may be used without one: a lock or another synchronisation
   ## object, an atomic, or a const.
@@ -4697,8 +4927,9 @@ proc fieldUse(ctx: Ctx, c: CXCursor):
     result.use = fuSetOnce
     return
   if needsNoLock(field): return
+  if kids.len > 0 and (isTemporary(kids[0]) or owner in ctx.lambdaOwn[]): return
   let recName = spelling(rec)
-  if usr(rec) in ctx.confined or recName in ctx.confinedNames:
+  if ctx.isConfined(rec):
     result.use = fuConfined
     result.typeKey = recName
     return
@@ -4730,7 +4961,8 @@ proc recordOf(v: CXCursor): tuple[rec: CXCursor, pointer, found: bool] =
     result.pointer = true
     t = clang_getCanonicalType(clang_getPointeeType(t))
   result.rec = clang_getTypeDeclaration(t)
-  result.found = clang_getCursorKind(result.rec) in [ckStructDecl, ckUnionDecl, ckClassDecl]
+  result.found = clang_getCursorKind(result.rec) in
+    [ckStructDecl, ckUnionDecl, ckClassDecl, ckClassTemplate]
 
 proc isLocalVar(ctx: Ctx, d: CXCursor): bool =
   clang_getCursorKind(d) == ckVarDecl and hasAutomaticStorage(d) and
@@ -4856,8 +5088,7 @@ proc threadObjects(ctx: Ctx, call: CXCursor):
     if not byAddress and not pointer and not isArrayType(d): return      # a copy
     let auto = (byAddress or isArrayType(d)) and hasAutomaticStorage(d)
     found.add (referencedUsr(u), spelling(u), auto,
-               loop.len == 0 and (not r.found or usr(r.rec) in ctx.confined or
-                                  spelling(r.rec) in ctx.confinedNames), loop)
+               loop.len == 0 and (not r.found or ctx.isConfined(r.rec)), loop)
   proc visit(e: CXCursor, captured: bool) =
     let u = unwrap(e)
     let k = clang_getCursorKind(u)
@@ -5069,7 +5300,7 @@ proc scanLockCall(ctx: Ctx, c: CXCursor, kids: seq[CXCursor], outp, post: var se
                ctx.threadHandle(kids[1]) else: ctx.threadVar)
     for i in 1 ..< kids.len:
       let r = recordOf(unwrap(kids[i]))
-      if r.found and (usr(r.rec) in ctx.confined or spelling(r.rec) in ctx.confinedNames):
+      if r.found and ctx.isConfined(r.rec):
         outp.add emit(ikConfinedShared, line, a = ctx.lockPath(kids[i]).disp, b = spelling(r.rec),
                       cKey = (let o = ctx.threadObjects(c); if o.len > 0: o[0].key else: ""))
     for i, o in ctx.threadObjects(c):
@@ -5102,6 +5333,32 @@ proc scanLockCall(ctx: Ctx, c: CXCursor, kids: seq[CXCursor], outp, post: var se
       for g in ctx.curUnshared:
         if g in toSeq(ctx.globalVars.values): post.add emit(ikUnsharedEnd, line, aKey = g, off = 1)
   if ctx.threadScope and not known: post.add emit(ikLockCall, line, a = callee)
+
+proc keepOwnLocals(ctx: Ctx, lambda: CXCursor) =
+  ## The structs a lambda declares and uses only through their members, or returns: each run of
+  ## the lambda has its own, which nothing else can find.
+  var own, left: HashSet[string]
+  proc visit(c, parent: CXCursor) =
+    let k = clang_getCursorKind(c)
+    if k in [ckVarDecl, ckParmDecl] and hasAutomaticStorage(c) and
+       clang_getCanonicalType(clang_getCursorType(c)).kind == tyRecord: own.incl usr(c)
+    elif k == ckDeclRefExpr:
+      let pk = clang_getCursorKind(parent)
+      if not (pk == ckReturnStmt or
+              (pk == ckMemberRefExpr and
+               clang_getCanonicalType(clang_getCursorType(c)).kind == tyRecord)):
+        left.incl referencedUsr(c)
+    for ch in collectChildren(c):
+      visit(ch, (if k in [ckUnexposedExpr, ckParenExpr] or
+                    (k == ckCallExpr and collectChildren(c).len == 1 and
+                     clang_getCursorKind(clang_getCursorReferenced(c)) == ckConstructor): parent
+                 else: c))
+  for ch in collectChildren(lambda): visit(ch, lambda)
+  ctx.lambdaOwn[] = ctx.lambdaOwn[] + (own - left)
+
+proc collectLambdaLocals(ctx: Ctx, c: CXCursor) =
+  if clang_getCursorKind(c) == ckLambdaExpr: ctx.keepOwnLocals(c)
+  for ch in collectChildren(c): ctx.collectLambdaLocals(ch)
 
 proc scanLockUse(ctx: Ctx, c: CXCursor, outp, post: var seq[Stmt], seen: var HashSet[string],
                  mode: AccessMode, constView, certain, later, viaDot: bool,
@@ -5188,7 +5445,12 @@ proc scanLockUse(ctx: Ctx, c: CXCursor, outp, post: var seq[Stmt], seen: var Has
         let rootDecl = clang_getCursorReferenced(root)
         let local = rootUsr.len > 0 and not through and
                     (clang_getCursorKind(rootDecl) == ckParmDecl or ctx.isLocalVar(rootDecl))
+        let copies = recordOf(kids[1]).found and not recordOf(kids[1]).pointer and
+                     clang_getCursorKind(unwrap(kids[1])) == ckDeclRefExpr
         if rootUsr == given: discard                      # `s->self = s`
+        elif copies:                                      # `d = c`: d holds what c does
+          post.add emit(ikUnsharedEnd, startLine(c), aKey = given,
+                        bKey = (if local: rootUsr else: ""), off = 2)
         elif not local:
           # stored in an object nobody else has yet, it is shared when that one is
           post.add emit(ikUnsharedEnd, startLine(c), aKey = given,
@@ -5229,7 +5491,9 @@ proc scanLockUse(ctx: Ctx, c: CXCursor, outp, post: var seq[Stmt], seen: var Has
   of ckInitListExpr:                                      # `struct Args a = { &s };`
     for ch in kids:
       let v = ctx.followed(ch)
-      if v.len > 0: post.add emit(ikUnsharedEnd, startLine(c), aKey = v)
+      # the variable it initialises holds the object from here on, as after an assignment
+      if v.len > 0: post.add emit(ikUnsharedEnd, startLine(c), aKey = v,
+                                  bKey = ctx.initListOf.getOrDefault(startOffset(c)))
   of ckDeclRefExpr, ckMemberRefExpr:
     var u = ctx.fieldUse(c)
     let r = recordOf(c)
@@ -5237,8 +5501,7 @@ proc scanLockUse(ctx: Ctx, c: CXCursor, outp, post: var seq[Stmt], seen: var Has
       # only a member is accessed: it answers for itself when its struct has a lock, and when
       # the object is a variable
       if ctx.heldLockName(r.rec).len > 0 or
-         (k == ckDeclRefExpr and usr(r.rec) notin ctx.confined and
-          spelling(r.rec) notin ctx.confinedNames): u.use = fuNone
+         (k == ckDeclRefExpr and not ctx.isConfined(r.rec)): u.use = fuNone
     if k == ckDeclRefExpr and not asCallee:
       let d = clang_getCursorReferenced(c)
       if spelling(d) in ctx.unshared and clang_getCursorKind(d) in [ckFunctionDecl, ckCXXMethod]:
@@ -6318,6 +6581,13 @@ proc outParamsHandedOut(ctx: var Ctx, body: CXCursor, line: int,
       outp.add emit(ikOwnedReturn, line, cKey = disp, off = 1,
                     b = "nothing (no path of the function stores into it)")
 
+proc placeInitLists(ctx: var Ctx, init: CXCursor, holder: string) =
+  ## The braces in the initialiser of `holder` whose values become its members.
+  let u = unwrap(init)
+  if clang_getCursorKind(u) != ckInitListExpr: return
+  ctx.initListOf[startOffset(u)] = holder
+  for ch in collectChildren(u): ctx.placeInitLists(ch, holder)
+
 proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
   let k = clang_getCursorKind(c)
   # SCOPE (C++, for longjmp): a declaration puts its objects in scope for the rest of the
@@ -6360,6 +6630,12 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
           let r = recordOf(d)
           if r.found and not r.pointer:
             outp.add emit(ikUnsharedStart, startLine(d), aKey = usr(d))
+            let init = collectChildren(d)
+            if init.len > 0:
+              ctx.placeInitLists(init[^1], usr(d))
+              if clang_getCursorKind(unwrap(init[^1])) == ckDeclRefExpr and ctx.followed(init[^1]).len > 0:
+                outp.add emit(ikUnsharedEnd, startLine(d), aKey = ctx.followed(init[^1]), bKey = usr(d),
+                              off = 2)                     # `struct S d = c;`
           ctx.curLockNames[spelling(d)] = usr(d)
         ctx.varKeys[spelling(d)] = usr(d)   # so `@drains(head)` reaches this handle by name
         let pn = pointeeRecordName(d)       # so `@list <Type>` reaches its allocations
@@ -6686,7 +6962,10 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
     # a call in the RETURN expression (`return take(p);`, `return check(use(p));`) lowers its
     # argument effects before the exit — otherwise an owned arg it moves/escapes is left owned
     # and FALSE-LEAKs at this very return. The returned VALUE itself is handled below.
-    if kids.len >= 1: ctx.lowerExprCalls(kids[0], outp)
+    if kids.len >= 1:
+      ctx.lowerExprCalls(kids[0], outp)
+      if clang_getCursorKind(unwrap(kids[0])) == ckCXXNewExpr and ctx.newMayThrow(unwrap(kids[0])):
+        outp.add emit(ikMayThrow, startLine(c), a = "new")
     if ctx.curOwnsReturn and kids.len >= 1: ctx.ownedReturn(kids[0], startLine(c), outp)
     if kids.len >= 1:
       let r = unwrap(kids[0])
@@ -7066,6 +7345,7 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
     let trips = ctx.loopTripFacts(c, k, kids, bodyCur, hasBody)
     outp.add Stmt(line: startLine(c), kind: stLoop, loopBody: lb, doWhile: trips.atLeastOnce,
                   contExits: trips.contExits, noBackEdge: trips.atMostOnce, headerAt: headerAt)
+    if startOffset(c) in ctx.programEnds: outp.add emit(ikNoReturn, startLine(c))
     if head.index.len > 0:
       for h in ctx.joinedHandles(bodyCur, head): outp.add emit(ikThreadJoin, endLine(c), bKey = h)
     # `@drains(head)` on the loop's line (or the line above it): this loop releases every
@@ -7087,12 +7367,14 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
     # targets it (the cleanup-ladder idiom). A label nested below the function's top
     # level is not modelled — the engine then falls back to refusal for that function.
     let lblLine = startLine(c)
-    # `@goto_noreturn` / `@goto_finally` on this line or the line just above mark the label.
-    if lblLine in ctx.gotoNoreturnLines or (lblLine - 1) in ctx.gotoNoreturnLines:
-      ctx.prog.noreturnLabels.incl spelling(c)
+    # `@goto_finally` on this line or the line just above marks the label. (`@goto_noreturn`:
+    # checkNoreturnLabels.)
     if lblLine in ctx.gotoFinallyLines or (lblLine - 1) in ctx.gotoFinallyLines:
       ctx.prog.finallyLabels.incl spelling(c)
     outp.add Stmt(line: lblLine, kind: stLabel, labelName: spelling(c))
+    if startOffset(c) in ctx.noreturnBroken:
+      let broken = ctx.noreturnBroken[startOffset(c)]
+      outp.add emit(ikNoReturn, lblLine, a = spelling(c), b = broken.why, off = 1)
     for child in collectChildren(c):
       ctx.lowerStmt(child, outp)
   of ckGotoStmt:
@@ -8062,6 +8344,7 @@ proc resolveLockScope(ctx: var Ctx) =
   ctx.globalVars = initTable[string, string]()
   new ctx.lockRecords
   new ctx.lockSeen
+  new ctx.lambdaOwn
   var fields: seq[tuple[file: string, line: int, usr: string]]
   proc globals(ctx: var Ctx, at: CXCursor) =
     for ch in collectChildren(at):
@@ -8108,7 +8391,8 @@ proc resolveLockScope(ctx: var Ctx) =
   if ctx.confinedSites.len == 0: return
   var decls: seq[tuple[file: string, line: int, usr: string]]
   proc dv(c, p: CXCursor, client: CXClientData): CXChildVisitResult {.cdecl.} =
-    if clang_getCursorKind(c) in [ckStructDecl, ckUnionDecl, ckClassDecl, ckVarDecl]:
+    if clang_getCursorKind(c) in [ckStructDecl, ckUnionDecl, ckClassDecl, ckClassTemplate,
+                                  ckVarDecl]:
       cast[ptr seq[tuple[file: string, line: int, usr: string]]](client)[].add (
         fileOf(clang_getCursorLocation(c)), startLine(c), usr(c))
     cvrRecurse
@@ -9167,6 +9451,8 @@ proc fnVisitor(c, parent: CXCursor, client: CXClientData): CXChildVisitResult {.
       if rkey.len > 0 and ctx.returnContracts.hasKey(rkey) and
          ctx.returnContracts[rkey].kind == rcOwned:
         fn.ownsReturn = true
+    fn.nothrow = (spelling(c) in ctx.nothrowFuncs or qualName(c) in ctx.nothrowFuncs) and
+                 int(clang_getCursorExceptionSpecificationType(c)) notin [1, 4, 9]
     # the key this function's contracts live under: `Class::method` for a member function
     let fnKey = (let q = qualName(c); if q.len > 0 and (ctx.bodyContracts.hasKey(q) or ctx.ownsOut.hasKey(q) or
                  ctx.countedBy.hasKey(q) or ctx.invariants.hasKey(q) or ctx.guardedBy.hasKey(q)): q else: spelling(c))
@@ -9177,6 +9463,8 @@ proc fnVisitor(c, parent: CXCursor, client: CXClientData): CXChildVisitResult {.
       clang_getCanonicalType(clang_getCursorResultType(c)).kind == tyPointer
     ctx.curFnLongjmps = spelling(c) in ctx.longjmpFuncs or qualName(c) in ctx.longjmpFuncs
     ctx.landingRecs = @[]
+    ctx[].checkNoreturnLabels(body)
+    ctx.resultOwns = not valueRefers(clang_getCursorResultType(c))
     ctx[].findLandingSites(body)
     ctx[].collectJmpLocals(c, body)
     ctx.curUnique = initHashSet[string]()
@@ -9273,7 +9561,9 @@ proc fnVisitor(c, parent: CXCursor, client: CXClientData): CXChildVisitResult {.
     ctx.threadScope = ctx.prog.concurrentAll or fn.name in ctx.prog.concurrentFuncs or
                       fn.callsUnshared
     ctx.threadGiven = initHashSet[string]()
-    if ctx.threadScope: ctx[].collectThreadGiven(body)
+    if ctx.threadScope:
+      ctx[].collectThreadGiven(body)
+      ctx[].collectLambdaLocals(body)
     ctx.loopHeads = @[]
     ctx.addressKept = initHashSet[string]()
     if ctx.threadScope: ctx[].collectKeptAddresses(body, false)
@@ -9289,6 +9579,11 @@ proc fnVisitor(c, parent: CXCursor, client: CXClientData): CXChildVisitResult {.
       else: continue
       fn.unsharedKeys.add (lockNames.getOrDefault(name, name), name)
     for key in ctx.curUnshared: fn.body.add emit(ikUnsharedStart, startLine(c), aKey = key)
+    if ctx.threadScope:                       # a struct passed by value is this call's own copy
+      for i in 0 ..< int(clang_Cursor_getNumArguments(c)):
+        let p = clang_Cursor_getArgument(c, cuint(i))
+        if clang_getCanonicalType(clang_getCursorType(p)).kind == tyRecord:
+          fn.body.add emit(ikUnsharedStart, startLine(c), a = spelling(p), aKey = usr(p))
     for e in ctx.requiresLockByCallee.getOrDefault(fnKey, @[]):
       let lk = resolveInvLValue(lockNames, e)
       if e in ctx.lockClasses: fn.requiresLocks.add (e, e)
