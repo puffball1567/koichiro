@@ -403,7 +403,8 @@ type
                  ## 0 the variable or member `a` (key `aKey`), which has to hold an object this
                  ## function can give away; 1 something nobody can release (`b` says what);
                  ## 2 something whose owner is not known (`b` says what); 3 something another
-                 ## check answers for (a counted object, a pointer into a local).
+                 ## check answers for (a counted object, a pointer into a local). With `cKey`: handed
+                 ## out through that out-parameter of a function declared `@owns(*p)`.
     ikInitWrite  ## INIT (definite-assignment): the local `aKey` becomes DEFINITELY ASSIGNED
                  ## here — a plain `v = …`,
                  ## a compound `v += …` (after its read), `v++`, or `&v` (address taken; a

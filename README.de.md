@@ -1176,8 +1176,8 @@ Beschreibung ab, die es nicht vollständig versteht, und das Frontend schreibt, 
 ## Tests
 
 `tests/*.mc` treiben die Engine direkt an (17 Fälle), `tests/ir/*.koir.json` über das
-IR-Austauschformat (99 Fälle). `tests/c/*.c` und `tests/cpp/*.cpp` tragen
-diese Szenarien plus die annotationsspezifischen Prüfungen in echtem C und C++ (416 Fälle); der
+IR-Austauschformat (100 Fälle). `tests/c/*.c` und `tests/cpp/*.cpp` tragen
+diese Szenarien plus die annotationsspezifischen Prüfungen in echtem C und C++ (419 Fälle); der
 Runner überführt jedes über libclang und prüft die erzeugten Diagnosen — **einschließlich ihrer
 Quellzeile** — gegen die `//EXPECT CODE`-Marker in jeder Datei (in der Zeile selbst oder
 `//EXPECT CODE@LINE`). Eine falsche Zeile oder eine fehlende / überzählige

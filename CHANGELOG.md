@@ -10,6 +10,20 @@ and the JSON output may change in any minor version.
 
 ### Fixed
 
+- **What a constructor is given was not checked.** An owned pointer passed to a constructor —
+  `Keep k(p);`, `Keep k{p};`, `submit(Keep(p))`, `new Keep(p)` — crossed the boundary unseen,
+  because the first argument of a constructor call was taken for the callee. It is now handed to
+  the constructor like to any other function: `UNCONTRACTED_ESCAPE` unless the constructor declares
+  a contract (looked up under `Class::Class`). The implicit form `submit(p)`, which builds the
+  parameter from `p`, is the same call and reports the same. A standard-library constructor that
+  only reads what it is given (`std::string(const char *)`) is a use.
+- **`@owns(*out)`, `@moves` and `@adopts` were not checked against the body.** A function declared
+  `@owns(*out)` that stored a static buffer into `*out`, or nothing at all, and a function declared
+  `@moves(p)` / `@adopts(p)` that did nothing with `p`, were reported clean while their callers
+  relied on them. What is stored through an out-parameter is now held to the same rules as an
+  `@owns` result, and a `@moves` / `@adopts` parameter has to be taken over —
+  `CONTRACT_NOT_HONORED` otherwise.
+
 - **Returning the result of an undeclared call was reported as a definite dependency.** A function
   returning what a callee returned got `REF_RETURN_UNDECLARED` (“points into what its parameter
   holds”) when the callee merely declared nothing, even where the callee's own body was checked

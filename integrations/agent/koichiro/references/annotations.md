@@ -75,7 +75,9 @@ the declared intent and reports where they disagree.
   the caller owns the object.
 - `// @moves(<param>)` — the callee takes the value out (a channel / thread handoff).
   Callsites: the argument is moved; using it afterwards is `USE_AFTER_MOVE`, moving it
-  again is `DOUBLE_MOVE`.
+  again is `DOUBLE_MOVE`. The body is checked: it has to take the value over (release it,
+  hand it on, return it, or store it where it is followed), else `CONTRACT_NOT_HONORED`;
+  the same holds for `@adopts`.
 - `// @adopts(<param>)` — a CONSUMER takes over the release while the object stays valid:
   the container hand-off (`list_append(list, value)`, a registry `register(x)`), where the
   collection frees the element when it is destroyed. The caller no longer owes the release
@@ -83,7 +85,9 @@ the declared intent and reports where they disagree.
   invalidate it, which is why `@moves` is the wrong word here and `@frees` wronger.
   Releasing it in the caller afterwards is `DOUBLE_FREE`.
 - `// @owns` above a factory — the call returns a fresh owned object; the callsite must
-  free it exactly once (declare it with `@mem`, else it is default-red). The body is checked:
+  free it exactly once (declare it with `@mem`, else it is default-red). `@owns(*out)` is
+  checked the same way: what the body stores into `*out` has to be an object it can give
+  away, and a body that never stores into it hands out nothing. The body is checked:
   at every `return` it has to hand back an object it can give away, or null. Static storage,
   a string literal, a borrowed parameter, a pointer into the middle of a block and an arena object
   are `CONTRACT_NOT_HONORED`; something whose owner nothing shows (the result of an undeclared

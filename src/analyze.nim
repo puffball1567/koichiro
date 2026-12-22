@@ -242,6 +242,7 @@ type
     originRes: Table[int, string]    ## origin -> resource name
     originDecl: Table[int, int]      ## origin -> declaration line
     contractOrigins: HashSet[int]    ## origins seeded from a `@frees` param contract
+    contractKind: Table[int, string] ## ... or from `@moves` / `@adopts` (the word), else absent
     borrowedOrigins: HashSet[int]    ## origins seeded from a `@borrows` param (non-owning;
                                      ## never a leak, must not be freed)
     leakedOrigins: HashSet[int]      ## origins already reported leaked at some exit (dedup:
@@ -658,7 +659,7 @@ proc scanThrowLeaks(a: var Analyzer, s: Stmt, st: StateMap) =
     if o in a.contractOrigins:
       a.throwReported.incl o
       a.addDiag(s.line, "LEAK_ON_THROW",
-        "'" & disp & "' is declared " & a.contractWord("frees") & " but is still owned when '" &
+        "'" & disp & "' is declared " & a.contractWord(a.contractKind.getOrDefault(o, "frees")) & " but is still owned when '" &
         s.a & "' may throw — " &
         "on that path it is never freed and the contract is not honoured. Release it before " &
         "the call" & (if a.prog.described: "."
@@ -731,7 +732,7 @@ proc scanLongjmp(a: var Analyzer, s: Stmt, st: StateMap, nst: NullState) =
     if o in a.contractOrigins:
       a.longjmpReported.incl o
       a.addDiag(s.line, "LEAK_ON_LONGJMP",
-        "'" & disp & "' is declared `@frees` but is still owned when " & jumps & " — " &
+        "'" & disp & "' is declared " & a.contractWord(a.contractKind.getOrDefault(o, "frees")) & " but is still owned when " & jumps & " — " &
         "on that path it is never freed and the contract is not honoured. Release it " &
         "before the call.")
     else:
@@ -947,6 +948,7 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
     a.originDecl[o] = s.line
     a.originDisp[o] = s.a
     a.contractOrigins.incl o
+    if s.b.len > 0: a.contractKind[o] = s.b else: a.contractKind.del o
     st[o] = {asOwned}
   of ikBorrow:
     # a `@borrows` parameter enters as a live but non-owning reference. It is
@@ -2004,9 +2006,12 @@ proc scanLeaks(a: var Analyzer, st: StateMap) =
         a.fieldExitLeak(o, st)
       elif o in a.contractOrigins:
         a.leakedOrigins.incl o
+        let kind = a.contractKind.getOrDefault(o, "frees")
         a.addDiag(a.originDecl[o], "CONTRACT_NOT_HONORED",
-          "'" & a.originDisp.getOrDefault(o, "?") & "' is declared " & a.contractWord("frees") &
-          " but is not freed")
+          "'" & a.originDisp.getOrDefault(o, "?") & "' is declared " & a.contractWord(kind) &
+          (if kind == "frees": " but is not freed"
+           else: " but nothing here is shown to take it over: it is not released, handed on, " &
+                 "or stored where koichiro follows it, and the caller has given it up"))
       elif a.hasFinally and not a.passedFinally:
         # opt-in single-funnel discipline: this path exits still owning the resource WITHOUT
         # routing through the declared `@goto_finally` cleanup — a bypass, not a bare leak.
@@ -2096,14 +2101,20 @@ proc checkOwnedReturn(a: var Analyzer, s: Stmt, st: StateMap, nst: NullState) =
   ## to hold an object it can give away, or null. What is provably something else breaks the
   ## contract; what cannot be placed is asked about, not believed.
   if not a.curCovered: return
+  # `cKey`: handed out through an out-parameter (`@owns(*out)`) instead of returned
+  let declared = (if s.cKey.len > 0: a.cw("owns") & "(" & s.cKey & ")" else: a.cw("owns"))
+  let gives = (if s.cKey.len > 0: "hands out through '" & s.cKey & "'" else: "returns")
+  let taken = (if s.cKey.len > 0: "what it receives there" else: "its result")
   template broken(what: string) =
-    a.addDiag(s.line, "CONTRACT_NOT_HONORED", "this function is declared " & a.cw("owns") &
-      ", so the caller releases its result, but it returns " & what & ". Return an object " &
-      "allocated for the caller, or remove " & a.cw("owns") & " from the function.")
+    let handed = (if s.cKey.len > 0: "hands out " & what & " through '" & s.cKey & "'"
+                  else: "returns " & what)
+    a.addDiag(s.line, "CONTRACT_NOT_HONORED", "this function is declared " & declared &
+      ", so the caller releases " & taken & ", but it " & handed & ". Hand out an " &
+      "object allocated for the caller, or remove " & declared & " from the function.")
   template unproven(what: string) =
-    a.addDiag(s.line, "OWNED_RETURN_UNPROVEN", "this function is declared " & a.cw("owns") &
-      ", so the caller releases its result, but koichiro cannot tell that it owns what it " &
-      "returns: " & what & a.orUnsafe("return"))
+    a.addDiag(s.line, "OWNED_RETURN_UNPROVEN", "this function is declared " & declared &
+      ", so the caller releases " & taken & ", but koichiro cannot tell that it owns what it " &
+      gives & ": " & what & a.orUnsafe("return"))
   case s.off
   of 1: broken(s.b)
   of 2: unproven(s.b)

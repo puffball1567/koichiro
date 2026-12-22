@@ -311,14 +311,14 @@ in brackets may be left out: a flag is then false, a number 0.
 
 | `op` | members | meaning |
 |---|---|---|
-| `obligation` | `var` | `var` arrives in the function, which has to release it |
+| `obligation` | `var`, [`contract`] (moves, adopts) | `var` arrives in the function, which has to release it — or, with `contract`, take it over: release it, hand it on, or store it where it is followed |
 | `borrow` | `var`, [`from`] | `var` is the caller's; `from` names what it was taken from |
 | `incoming` | `var` | `var` arrives, with nothing declared about it |
 | `realloc` | `var`, [`src`] | `var` holds the resized block of `src`; without `src`, of itself, and the only handle is lost if that fails |
 | `fieldAlloc` | `field`, [`resource`], [`owner`], [`ownerIsLocal`] | a new `resource` is stored straight into the member `field` of `owner` |
 | `fieldStore` | `src`, `field`, [`owner`], [`ownerIsLocal`] | the member `field` of `owner` takes over what `src` names |
 | `ownerLeaves` | `var` | `var` leaves the function whole, with what its members hold |
-| `ownedReturn` | [`var`], `what` (variable, notOwned, unknown, checkedElsewhere), [`why`] | stands before the `return` of a function with `ownsReturn`: what it hands back. For `notOwned` (a literal, static storage) and `unknown` there is no variable, and `why` says it in words; `checkedElsewhere` is for a counted object, whose shares are checked, and for a pointer into a local. A `return` with a `var` is checked without it |
+| `ownedReturn` | [`var`], `what` (variable, notOwned, unknown, checkedElsewhere), [`why`], [`through`] | stands before the `return` of a function with `ownsReturn`: what it hands back. For `notOwned` (a literal, static storage) and `unknown` there is no variable, and `why` says it in words; `checkedElsewhere` is for a counted object, whose shares are checked, and for a pointer into a local. With `through`, the value is not returned but stored through that out-parameter of a function declared `@owns(*out)`. A `return` with a `var` is checked without it |
 | `construct` | `var`, [`class`] | `var` is an object of a `class` whose destructor releases what it holds |
 | `moveInto` | `src`, `dst` | `dst` holds what `src` held, and the name `src` is given up |
 | `arenaAlloc` | `var`, `arena` | `var` points to memory of `arena` and lives as long |

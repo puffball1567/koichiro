@@ -1873,6 +1873,9 @@ proc lowerAssignInner(ctx: var Ctx, targetName, targetKey: string, value: CXCurs
     if (vk == ckCXXNewExpr and ctx.newMayThrow(v)) or (vk == ckCallExpr and ctx.mayThrow(v)):
       outp.add emit(ikMayThrow, line, a = (if vk == ckCXXNewExpr: "new" else: spelling(v)))
     if vk == ckCallExpr: ctx.emitLongjmp(v, line, outp)
+    # `new T(p)`: what the constructor is given is handed to it like to any other call
+    if vk == ckCXXNewExpr:
+      for ch in collectChildren(v): ctx.lowerExprCalls(ch, outp)
     outp.add emit(ikAlloc, line, a = targetName, b = res, aKey = targetKey,
                   cKey = ctx.collectionLink(res, targetKey))
     ctx.tracked[targetKey] = true
@@ -3343,6 +3346,17 @@ proc splitBufOff(ctx: Ctx, c: CXCursor, accOff: int):
 
 proc rcSkipsArgument(ctx: Ctx, arg: CXCursor): bool
 
+proc stdReads(ctor: CXCursor, pos: int): bool =
+  ## A constructor of the standard library whose parameter `pos` can only be read through: a
+  ## pointer to const, or a value / reference of a class (a copy). One that takes a pointer to
+  ## modifiable memory (`std::unique_ptr<T>(T *)`) adopts it, and is not this.
+  if not inStd(ctor): return false
+  let p = clang_Cursor_getArgument(ctor, cuint(pos))
+  if clang_Cursor_isNull(p) != 0: return false
+  let t = clang_getCanonicalType(clang_getCursorType(p))
+  if t.kind == tyPointer: return clang_isConstQualifiedType(clang_getPointeeType(t)) != 0
+  true
+
 proc lowerCallCore(ctx: var Ctx, call: CXCursor, line: int, outp: var seq[Stmt]) =
   # A member call resolves its contracts by the CLASS::method the object dispatches to: the
   # class it was locally constructed as when known (dynType — a virtual call through a base
@@ -3357,6 +3371,9 @@ proc lowerCallCore(ctx: var Ctx, call: CXCursor, line: int, outp: var seq[Stmt])
       let mc = memberCallOn(call)
       if mc.has and mc.key in ctx.dynType: cls = ctx.dynType[mc.key]
       q = cls & "::" & spelling(call)
+    elif clang_getCursorKind(r) == ckConstructor:
+      # a constructor's contracts live under `Class::Class`
+      q = spelling(clang_getCursorSemanticParent(r)) & "::" & spelling(r)
     if q.len > 0 and (ctx.argContracts.hasKey(q) or ctx.bodyContracts.hasKey(q) or
                       ctx.returnContracts.hasKey(q) or q in ctx.nothrowFuncs or
                       ctx.ownsOut.hasKey(q)): q
@@ -3703,14 +3720,19 @@ proc lowerCallCore(ctx: var Ctx, call: CXCursor, line: int, outp: var seq[Stmt])
               stored = true
             if stored: return
   # children: [callee-ref, arg0, arg1, ...] — index args positionally so an
-  # `@frees(N)` contract maps to the right argument even past non-pointer args.
-  let kids = collectChildren(call)
+  # `@frees(N)` contract maps to the right argument even past non-pointer args. A constructor
+  # call has no callee child: every child is an argument, so a place is kept for the callee and
+  # the first argument is looked at like any other (it was skipped, and an owned pointer handed
+  # to a constructor crossed the boundary unseen).
+  var kids = collectChildren(call)
+  let ctorCall = clang_getCursorKind(clang_getCursorReferenced(call)) == ckConstructor
+  if ctorCall: kids.insert(clang_getNullCursor(), 0)
   # The first child is the callee for an ordinary call, but it is an OPERAND where the call is
   # written with an operator or on an object: the left operand of an overloaded operator
   # (`std::cout << *a << "\n"` — the outer `<<` has `std::cout << *a` there) and the object of a
   # member call (`make(p).run()`). A call inside it runs before this one and is lowered like any
   # other; a plain callee reference holds none.
-  if kids.len > 0:
+  if kids.len > 0 and not ctorCall:
     # (a constructor call has no callee child at all — `std::string t = s` is a call whose only
     # child is `s`.) The object a member function is called on directly is handled above.
     let first = unwrap(kids[0])
@@ -3775,6 +3797,14 @@ proc lowerCallCore(ctx: var Ctx, call: CXCursor, line: int, outp: var seq[Stmt])
       let ctorArgs = collectChildren(a)
       if ctorArgs.len == 1:
         let inner = unwrap(ctorArgs[0])
+        # an argument of another type is CONVERTED by the constructor (`submit(p)` building the
+        # parameter's `Host` from a `char *`): it is handed to that constructor, as when written
+        # `submit(Host(p))`, not copied
+        if $clang_getTypeSpelling(clang_getCanonicalType(clang_getCursorType(inner))) !=
+           $clang_getTypeSpelling(clang_getCanonicalType(clang_getCursorType(a))) and
+           clang_getCanonicalType(clang_getCursorType(inner)).kind == tyPointer:
+          ctx.lowerCall(a, startLine(a), outp)
+          continue
         if clang_getCursorKind(inner) == ckDeclRefExpr or clang_getCursorKind(inner) == ckMemberRefExpr:
           a = inner
     # Every ACCESSOR contract on this argument beyond the one the ladder applies (a destructor
@@ -3832,6 +3862,11 @@ proc lowerCallCore(ctx: var Ctx, call: CXCursor, line: int, outp: var seq[Stmt])
       # a nested call argument, e.g. `print(eval(e))` — analyze it too, so the
       # inner call's own argument uses / contracts aren't lost.
       ctx.lowerCall(a, startLine(a), outp)
+      continue
+    if clang_getCursorKind(a).int == 128 or clang_getCursorKind(a) == ckInitListExpr:
+      # a temporary built for the parameter, `submit(Host(p))` / `submit({p})`: what it is
+      # built from is handed to its constructor, a call like any other
+      ctx.lowerExprCalls(a, outp)
       continue
     if clang_getCursorKind(a) == ckMemberRefExpr or
        (clang_getCursorKind(a) == ckArraySubscriptExpr and ctx.tracked.getOrDefault(fieldPath(a).key, false)):
@@ -4064,6 +4099,11 @@ proc lowerCallCore(ctx: var Ctx, call: CXCursor, line: int, outp: var seq[Stmt])
       # a known-safe libc borrow (read / write / format) — a plain use.
       outp.add emit(ikUse, line, a = nm, aKey = key)
       note(ckKnown)
+    elif ctorCall and stdReads(clang_getCursorReferenced(call), ai - 1):
+      # a standard-library constructor that only reads what it is given (`std::string(p)` copies
+      # the characters): a plain use, the caller still owns it
+      outp.add emit(ikUse, line, a = nm, aKey = key)
+      note(ckKnown)
     else:
       # an UNCONTRACTED boundary: this callee declares no @frees / @borrows /
       # @moves contract and is not a known-safe borrow. Don't silently infer a
@@ -4079,8 +4119,11 @@ proc lowerCallCore(ctx: var Ctx, call: CXCursor, line: int, outp: var seq[Stmt])
                     line, a = nm, b = callee, aKey = key,
                     bKey = ctx.calleeParamName(callee, ai - 1), off = ai - 1)
       note(ckUncontracted)
-  # Record one ownership-flow edge per call (only if it passed a tracked pointer).
+  # Record one ownership-flow edge per call (only if it passed a tracked pointer). A standard-
+  # library constructor is the library's own vocabulary, like a libc call: not a body to cover.
   if edgeSeen:
+    if ctorCall and edgeKind != ckUncontracted and inStd(clang_getCursorReferenced(call)):
+      edgeKind = ckKnown
     ctx.callEdges.add CallEdge(callee: callee, line: line, kind: edgeKind)
 
 # --- null safety: deref detection + null-condition parsing ------------------
@@ -6133,16 +6176,17 @@ proc lowerInitList(ctx: var Ctx, d, init: CXCursor, outp: var seq[Stmt]) =
 
 proc rcCountedExpr(ctx: Ctx, e: CXCursor): string      # cfront_counts.nim
 
-proc ownedReturn(ctx: var Ctx, value: CXCursor, line: int, outp: var seq[Stmt]) =
+proc ownedReturn(ctx: var Ctx, value: CXCursor, line: int, outp: var seq[Stmt], outParam = "") =
   ## What an `@owns` function hands back, for the engine to hold against the contract: a variable
   ## or member it follows, something it can judge by itself (a string literal, static storage), or
   ## something whose owner is not known. An allocation, the result of another `@owns` function and
-  ## null are what the contract asks for.
+  ## null are what the contract asks for. `outParam` names the out-parameter (`*out`) the value is
+  ## handed out through, for a function declared `@owns(*out)`.
   let r = unwrap(value)
   let k = clang_getCursorKind(r)
   let text = ctx.cursorTokens(r).join("")
   template say(how: int, what: string) =
-    outp.add emit(ikOwnedReturn, line, b = what, off = how)
+    outp.add emit(ikOwnedReturn, line, b = what, off = how, cKey = outParam)
   # the shares of a counted object are checked, and a pointer into a local is DANGLING_RETURN
   if ctx.rcCountedExpr(r).len > 0 or ctx.pointsIntoLocal(r).yes:
     say(3, "")
@@ -6153,8 +6197,8 @@ proc ownedReturn(ctx: var Ctx, value: CXCursor, line: int, outp: var seq[Stmt]) 
   of ckConditionalOperator:
     let parts = collectChildren(r)
     if parts.len == 3:
-      ctx.ownedReturn(parts[1], line, outp)
-      ctx.ownedReturn(parts[2], line, outp)
+      ctx.ownedReturn(parts[1], line, outp, outParam)
+      ctx.ownedReturn(parts[2], line, outp, outParam)
     else: say(2, "'" & text & "'")
   of ckCallExpr:
     let callee = spelling(r)
@@ -6184,7 +6228,7 @@ proc ownedReturn(ctx: var Ctx, value: CXCursor, line: int, outp: var seq[Stmt]) 
       return
     let key = (if k == ckDeclRefExpr: referencedUsr(r) else: fieldPath(r).key)
     if key.len > 0 and ctx.tracked.getOrDefault(key, false):
-      outp.add emit(ikOwnedReturn, line, a = (if k == ckDeclRefExpr: spelling(r) else: fieldPath(r).disp),
+      outp.add emit(ikOwnedReturn, line, cKey = outParam, a = (if k == ckDeclRefExpr: spelling(r) else: fieldPath(r).disp),
                     aKey = key)
     elif k == ckDeclRefExpr and not hasAutomaticStorage(target) and
          clang_getCursorKind(target) == ckVarDecl:
@@ -6204,7 +6248,7 @@ proc ownedReturn(ctx: var Ctx, value: CXCursor, line: int, outp: var seq[Stmt]) 
         let base = collectChildren(inner)
         if base.len >= 1 and clang_getCursorKind(unwrap(base[0])) == ckDeclRefExpr and
            ctx.tracked.getOrDefault(referencedUsr(unwrap(base[0])), false):
-          outp.add emit(ikOwnedReturn, line, a = spelling(unwrap(base[0])),
+          outp.add emit(ikOwnedReturn, line, cKey = outParam, a = spelling(unwrap(base[0])),
                         aKey = referencedUsr(unwrap(base[0])))
           return
         say(2, "'" & text & "' is a part of another object")
@@ -6224,6 +6268,55 @@ proc ownedReturn(ctx: var Ctx, value: CXCursor, line: int, outp: var seq[Stmt]) 
                  "released from its start")
           return
     say(2, "nothing here says who owns '" & text & "'")
+
+proc outParamStored(ctx: var Ctx, lhs, rhs: CXCursor, line: int, outp: var seq[Stmt]) =
+  ## A store into a `@owns(*p)` out-parameter's pointee, or into a `@owns(p)` reference parameter:
+  ## what is stored is held to the contract like what an `@owns` function returns.
+  var key, disp: string
+  if clang_getCursorKind(lhs) == ckDeclRefExpr and
+     ctx.ownsOutParams.getOrDefault(referencedUsr(lhs), "-") == "":
+    key = referencedUsr(lhs)
+    disp = spelling(lhs)
+  elif ctx.handsOut(lhs):
+    let inner = unwrap(collectChildren(lhs)[0])
+    key = referencedUsr(inner)
+    disp = "*" & spelling(inner)
+  else: return
+  ctx.outStored.incl key
+  ctx.ownedReturn(rhs, line, outp, disp)
+
+proc outParamsHandedOut(ctx: var Ctx, body: CXCursor, line: int,
+                        params: seq[tuple[name, key: string]], outp: var seq[Stmt]) =
+  ## A `@owns(*p)` out-parameter that the body never stores into, and never passes to a function
+  ## declared to store into it, hands nothing out: the caller is told to release what it holds.
+  type Look = tuple[ctx: ptr Ctx, key: string, passed: bool, to: string]
+  proc visit(c, parent: CXCursor, client: CXClientData): CXChildVisitResult {.cdecl.} =
+    let w = cast[ptr Look](client)
+    if clang_getCursorKind(c) == ckCallExpr:
+      let callee = spelling(c)
+      for i in 0 ..< int(clang_Cursor_getNumArguments(c)):
+        let a = unwrap(clang_Cursor_getArgument(c, cuint(i)))
+        if clang_getCursorKind(a) == ckDeclRefExpr and referencedUsr(a) == w.key:
+          var declared = false
+          for (idx, _) in w.ctx[].ownsOut.getOrDefault(callee, @[]):
+            if idx == i: declared = true
+          if declared: w.passed = true
+          elif w.to.len == 0: w.to = callee
+    cvrRecurse
+  for key, acc in ctx.ownsOutParams:
+    if key in ctx.outStored: continue
+    var w: Look = (ctx: addr ctx, key: key, passed: false, to: "")
+    discard clang_visitChildren(body, visit, addr w)
+    if w.passed: continue
+    var disp = key
+    for p in params:
+      if p.key == key: disp = (if acc == "*": "*" & p.name else: p.name)
+    if w.to.len > 0:
+      outp.add emit(ikOwnedReturn, line, cKey = disp, off = 2,
+                    b = "it is passed to '" & w.to & "', which declares nothing about storing into it")
+    else:
+      outp.add emit(ikOwnedReturn, line, cKey = disp, off = 1,
+                    b = "nothing (no path of the function stores into it)")
 
 proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
   let k = clang_getCursorKind(c)
@@ -6383,6 +6476,7 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
       let kids = collectChildren(c)
       if kids.len == 2:
         let lhs = unwrap(kids[0])
+        if ctx.ownsOutParams.len > 0: ctx.outParamStored(lhs, kids[1], startLine(c), outp)
         if clang_getCursorKind(lhs) == ckDeclRefExpr:
           ctx.lowerAssign(spelling(lhs), referencedUsr(lhs), kids[1], startLine(c), outp)
           if ctx.ownsOutParams.getOrDefault(referencedUsr(lhs), "-") == "":
@@ -7270,6 +7364,9 @@ proc applyContract(ctx: var Ctx, fn: FuncSig, kw, param: string,
       # and read as an unaccounted release, and a declared release could not be VERIFIED there.
       if bc.has and (idx, bc.instr, accessor) notin ctx.bodyContracts.getOrDefault(fkey, @[]):
         ctx.bodyContracts.mgetOrPut(fkey, @[]).add (idx, bc.instr, accessor)
+      # `@moves` / `@adopts` open the same obligation as `@frees`; the finding names the contract
+      if bc.has and kw in ["@moves", "@adopts"]:
+        ctx.takenBy[fkey & "|" & $idx & "|" & accessor] = kw[1 .. ^1]
     if positional >= 0:
       if positional < fn.params.len:
         result = true
@@ -9226,6 +9323,7 @@ proc fnVisitor(c, parent: CXCursor, client: CXClientData): CXChildVisitResult {.
     ctx[].scanStableScalars(c)                # CORRELATED BRANCHES: what cannot change here
     var seeded = initHashSet[string]()   # param keys given an ownership-contract seed
     ctx.ownsOutParams = initTable[string, string]()   # `@owns(p)` / `@owns(*p)` out-params
+    ctx.outStored = initHashSet[string]()
     for (idx, acc) in ctx.ownsOut.getOrDefault(fnKey, @[]):
       if idx < params.len: ctx.ownsOutParams[params[idx].key] = acc
     for (idx, instr, accessor) in ctx.bodyContracts.getOrDefault(fnKey, @[]):
@@ -9247,7 +9345,9 @@ proc fnVisitor(c, parent: CXCursor, client: CXClientData): CXChildVisitResult {.
       if key in seeded: continue
       ctx.tracked[key] = true
       seeded.incl key
-      fn.body.add emit(instr, startLine(c), a = disp, aKey = key)
+      let taken = ctx.takenBy.getOrDefault(fnKey & "|" & $idx & "|" & accessor)
+      fn.body.add emit(instr, startLine(c), a = disp, aKey = key, b = taken)
+      if taken.len > 0: continue                        # what the boundary compares is `@frees`
       if instr == ikObligation: fn.freesParams.add (key, disp)
       if accessor.len == 0 and instr in {ikObligation, ikBorrow}:
         fn.paramContracts.add (idx, (if instr == ikObligation: "frees" else: "borrows"))
@@ -9354,6 +9454,10 @@ proc fnVisitor(c, parent: CXCursor, client: CXClientData): CXChildVisitResult {.
           fn.body.add emit(ikFnAssign, st.line, a = st.pointer, b = st.what, off = st.how)
     for child in collectChildren(body):
       ctx[].lowerStmt(child, fn.body)
+    if ctx.ownsOutParams.len > 0:
+      var named: seq[tuple[name, key: string]]
+      for p in params: named.add (p.name, p.key)
+      ctx[].outParamsHandedOut(body, startLine(c), named, fn.body)
     # LANDING PARTS, lowered again now that the whole body has been: the code a longjmp returns
     # into runs after code that comes later in the source — `rows = malloc(…)` below the setjmp
     # is what its `free(rows)` releases, and a first lowering at the setjmp saw `rows` as

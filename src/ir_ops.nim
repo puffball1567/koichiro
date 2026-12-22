@@ -46,7 +46,7 @@ proc o(m: Member): Member =
 
 const opTable: seq[OpSpec] = @[
   # --- ownership ---
-  (ikObligation, "obligation", @[v("var", sA)]),
+  (ikObligation, "obligation", @[v("var", sA), t("contract", sB).o]),
   (ikBorrow, "borrow", @[v("var", sA), t("from", sB).o]),
   (ikIncomingPtr, "incoming", @[v("var", sA)]),
   (ikRealloc, "realloc", @[v("var", sA), v("src", sB).o]),
@@ -57,7 +57,7 @@ const opTable: seq[OpSpec] = @[
   (ikFieldBaseEscape, "ownerLeaves", @[v("var", sA)]),
   (ikOwnedReturn, "ownedReturn", @[v("var", sA).o,
                                     w("what", sOff, "variable", "notOwned", "unknown", "checkedElsewhere"),
-                                    t("why", sB).o]),
+                                    t("why", sB).o, t("through", sCKey).o]),
   (ikRaiiAlloc, "construct", @[v("var", sA), t("class", sB).o]),
   (ikRaiiMove, "moveInto", @[v("src", sA), v("dst", sB)]),
   (ikArenaAlloc, "arenaAlloc", @[v("var", sA), v("arena", sB)]),

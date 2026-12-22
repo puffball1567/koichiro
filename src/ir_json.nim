@@ -346,6 +346,8 @@ proc body(sc: Scope, prog: var Program, nodes: seq[JsonNode], where: string): se
         proc(n: JsonNode, key, where: string): tuple[disp, key: string] = sc.variable(n, key, where))
     else:
       let s = sc.statement(prog, n, at)
+      if s.kind == stInstr and s.ik == ikObligation and s.b notin ["", "moves", "adopts"]:
+        fail(at, "'contract' must be one of \"moves\", \"adopts\"")
       # what an `ownsReturn` function returns is held against that, whoever lowered it
       if sc.ownsReturn and s.kind == stInstr and s.ik == ikReturn and s.aKey.len > 0:
         var said = false         # by the description itself, among what it writes for this return
@@ -679,6 +681,11 @@ proc parseIr*(text, path: string, known = CallContracts(), contractsOnly = false
         fn.body.add instr(ikObligation, fn.line, v.disp, v.key)
         fn.freesParams.add (v.key, v.disp)
       of "borrows": fn.body.add instr(ikBorrow, fn.line, v.disp, v.key)
+      of "moves", "adopts":
+        # the body has to store, release or hand on what the caller gives up
+        var s = instr(ikObligation, fn.line, v.disp, v.key)
+        s.b = effect
+        fn.body.add s
       else: fn.body.add instr(ikIncomingPtr, fn.line, v.disp, v.key)
       if effect in ["frees", "borrows"]: fn.paramContracts.add (j, effect)
     for j, p in list(f, "params", w):
