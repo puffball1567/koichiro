@@ -1,0 +1,23 @@
+{
+ "schemaVersion": 0,
+ "file": "one.src",
+ "resources": [ { "name": "heap", "free": ["free"] } ],
+ "functions": [
+  {
+   "name": "first",
+   "line": 1,
+   "body": [
+    { "op": "alloc", "line": 2, "var": "p", "resource": "heap" },
+    { "op": "free", "line": 3, "var": "p", "by": "free" }
+   ]
+  },
+  {
+   "name": "second",
+   "file": "two.src",
+   "line": 40,
+   "body": [
+    { "op": "alloc", "line": 41, "var": "p", "resource": "heap" }
+   ]
+  }
+ ]
+}

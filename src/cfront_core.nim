@@ -67,6 +67,13 @@ type Ctx* = object of Declared
                                     ## are lowered again once the whole body has been
   jmpLocals*: HashSet[string]       ## the non-volatile automatic locals and parameters of that function
   landingCount*: int                ## landing sites numbered so far in this translation unit
+  initListOf*: Table[int, string]   ## offset of a `{…}` -> the local struct it initialises
+  resultOwns*: bool                 ## the function being lowered returns a value that refers into
+                                    ## nothing outside itself
+  programEnds*: HashSet[int]        ## offsets of the calls and loops behind a `@goto_noreturn`
+                                    ## label of the current function that end the program there
+  noreturnBroken*: Table[int, tuple[line: int, why: string]] ## offset of a `@goto_noreturn`
+                                    ## label whose code does not -> where control gets away
   longjmpEmitted*: HashSet[int]     ## offsets of the calls already lowered as ikMayLongjmp
   liveLocals*: seq[tuple[name, typ, disp: string, line: int]] ## C++: the automatic objects of class
                                     ## type in scope at this point of the function (their
@@ -161,16 +168,19 @@ type Ctx* = object of Declared
                                      ## hold (so a range-for can re-arm one element per iteration)
   foldedFns*: Table[string, int64]   ## `static` functions whose whole body is `return <const>;`:
                                      ## USR -> value, a call to one folds in conditions
-  ctorAllocs*: Table[string, seq[tuple[field: string, line: int, freed: bool]]] ## class -> raw
+  ctorAllocs*: Table[string, seq[tuple[field: string, line: int, freed: bool, file: string]]] ## class -> raw
                                      ## members a CONSTRUCTOR allocates into (`data = malloc(...)`):
                                      ## an `@raii` class's destructor must release each (else LEAK).
                                      ## `freed`: the constructor itself already released it (then
                                      ## the destructor's release is a DOUBLE_FREE)
+  takenBy*: Table[string, string]   ## `fn|index|accessor` -> "moves" / "adopts": a body obligation
+                                    ## opened by that contract rather than by `@frees`
+  outStored*: HashSet[string]       ## `@owns` out-parameters the function being lowered stores into
   curOwnsReturn*: bool              ## the function being lowered is declared `@owns`
   initAddrTaken*: ref Table[string, string] ## INIT: uninitialised locals whose address was taken,
                                      ## not yet passed a call or a store through a pointer
   ctorAllocSites*: Table[string, seq[tuple[ctor: string,
-                   found: seq[tuple[field: string, line: int, freed: bool]]]]] ## class -> each
+                   found: seq[tuple[field: string, line: int, freed: bool, file: string]]]]] ## class -> each
                                      ## constructor (USR) and the members it allocates into
   copyGapClasses*: Table[string, seq[string]] ## `@raii` class -> the copy operations it owes
                                      ## but does not have ("copy constructor" / "copy assignment
@@ -232,6 +242,7 @@ type Ctx* = object of Declared
   threadScope*: bool                ## the function being lowered is under `@threadsafe`
   globalVars*: Table[string, string] ## file-scope variable name -> USR
   lockRecords*: ref Table[string, string] ## record USR -> the name of the lock it holds ("" = none)
+  lambdaOwn*: ref HashSet[string]   ## the structs declared in a lambda that never leave it
   lockSeen*: ref HashSet[string]    ## the field accesses the lock check has been given, so that
                                     ## one the lowering never reached is reported, not dropped
   deadRanges*: seq[tuple[first, last: int]] ## source ranges dropped as unreachable (`if (0)`)
@@ -243,6 +254,13 @@ type Ctx* = object of Declared
                                     ## from the decl, not trusted). Cross-file identity by class name.
   lockClasses*: HashSet[string]    ## the set of declared `@lock_class` names — a contract operand
                                     ## (`@acquires(X)` / `@lock_order(X < Y)`) that names one keys by it.
+  fnptrBroken*: Table[string, tuple[line: int, what: string]]
+                                    ## fnptr DECL USR -> the first store into it that its `@calls` set
+                                    ## does not allow (or that koichiro cannot check): calls through it
+                                    ## do not rely on the set
+  fnptrStores*: seq[tuple[file: string, offset, line, how: int, pointer, what: string]]
+                                    ## every such store, reported in the function it is written in
+  fnptrNames*: Table[string, string] ## fnptr DECL USR -> its name, for messages
   fnptrTargets*: Table[string, HashSet[string]] ## fnptr DECL USR -> its declared target function
                                     ## names. An indirect call resolves through it (an empty/absent
                                     ## set while holding a lock = UNDECLARED_INDIRECT_CALL); an
@@ -356,6 +374,7 @@ type Ctx* = object of Declared
                                     ## release function frees). Every other one is a share.
   rcStrip*: HashSet[string]         ## ... and those it does not
   rcZeroIfs*: seq[tuple[line: int, thenNonZero: bool]] ## ... a release function's zero tests
+  wanted*: seq[CXCursor]            ## the functions those edges lead to
   callEdges*: seq[CallEdge]         ## ownership-relevant call edges of the function
                                     ## currently being lowered (reset per function in
                                     ## fnVisitor, then attached to its Func.calls)

@@ -52,10 +52,11 @@ static void try_then_fallback(int n) {
 }
 
 // ...but a SECOND release through such a handle is still surfaced — as the possible double
-// free it is, not as a verdict koichiro cannot back
+// free it is, not as a verdict koichiro cannot back. On the path that rebinds it, nothing names
+// the allocation any more: it is lost there
 static void ambiguous_released_twice(int n) {
   /* @mem t::e { free: free, owner: t } */
-  char *t = malloc(8);
+  char *t = malloc(8);   //EXPECT LEAK
   if (n > 0)
     t = source();
   free(t);
@@ -72,11 +73,11 @@ static void definitely_freed_twice(int n) {
 }
 
 // a resource handed OUT through a handle that a sibling path rebound is still handed out:
-// the return discharges it, and it is not abandoned
+// the return discharges it on the path that kept it, and it is abandoned on the other
 // @owns
 static char *returns_either(int n) {
   /* @mem t::g { free: free, owner: v } */
-  char *v = malloc(8);
+  char *v = malloc(8);   //EXPECT LEAK
   if (n < 0)
     v = fallback();
   return v;   //EXPECT OWNED_RETURN_UNPROVEN

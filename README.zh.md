@@ -6,7 +6,7 @@
 
 **为与 AI agent 一起编写 C/C++ 而设计。** 通过它的 [MCP 服务器](#与-ai-编程-agent-一起使用-mcp)，agent 检查自己刚写的 C/C++，询问某个结果为何出现、修复应是什么样子，并反复进行，直到检查不再报告任何问题。内存安全由此成为 agent 编写循环的一部分，而不是事后的审查；agent 写下的注解留在代码中，作为 koichiro 持续检查的规则。
 
-> 状态：**v0.5.2**，早期开发阶段。接口、注解词汇以及 JSON 输出仍可能变化。
+> 状态：**v0.5.3**，早期开发阶段。接口、注解词汇以及 JSON 输出仍可能变化。
 >
 > 0.3.4 及之前的版本名为 **kenbi**。
 
@@ -743,11 +743,11 @@ use <var> | free <var> | move <var> | if / else / endif
 外加 `UNKNOWN_RESOURCE` / `STALE_UNSAFE` 卫生检查。在选择加入的轴下：`UNVALIDATED_INDEX`、
 `UNVALIDATED_SIZE`、`INAPPROPRIATE_BOUND`、`INDEX_MAYBE_NEGATIVE`、
 `UNGUARDED_INVARIANT_WRITE`、`INVARIANT_NOT_MAINTAINED`（`@spatial`）、`USE_OF_UNINITIALIZED`
-（`@initcheck`）、`REF_INVALIDATED`、`REF_UNPROVEN`、`REF_RETURN_UNDECLARED`、`REF_NOT_PRESERVED`（`@refcheck`）、`TYPE_CONFUSION`（`@typecheck`），以及 `UNGUARDED_ACCESS`、`GUARDED_ESCAPE`、
+（`@initcheck`）、`REF_INVALIDATED`、`REF_UNPROVEN`、`REF_RETURN_UNDECLARED`、`REF_RETURN_UNPROVEN`、`REF_NOT_PRESERVED`（`@refcheck`）、`TYPE_CONFUSION`（`@typecheck`），以及 `UNGUARDED_ACCESS`、`GUARDED_ESCAPE`、
 `UNDECLARED_SHARED_FIELD`、`SET_ONCE_WRITTEN`、`UNDECLARED_SHARED_DATA`、`CONFINED_SHARED`、`NOT_UNSHARED`、`LENT_TO_THREAD`、`LOCK_SECTION_MISMATCH`、`LOCK_NOT_FOLLOWED`、
 `LOCK_LEAKED`、`DOUBLE_LOCK`、`UNLOCK_WITHOUT_LOCK`、`LOCK_NOT_ACQUIRED`、
 `REQUIRED_LOCK_NOT_HELD`、`LOCK_ORDER_VIOLATION`、`SAME_CLASS_NO_ORDER`、
-`UNDECLARED_INDIRECT_CALL`、`UNDECLARED_FN_TARGET`（`@threadsafe`）。循环
+`UNDECLARED_INDIRECT_CALL`、`UNDECLARED_FN_TARGET`、`FN_TARGET_UNPROVEN`、`FN_TARGETS_NOT_KEPT`（`@threadsafe`）。循环
 （`for`/`while`/`do` 以及声明的 goto 循环）由**有界不动点**分析至收敛，因此跨迭代
 危险会被捕获；`break`/`continue` 和前向 goto 清理阶梯被建模；泄漏在每个函数出口处
 被检查。
@@ -1011,8 +1011,8 @@ koichiro build/parser.koir.json
 ## 测试
 
 `tests/*.mc` 直接驱动引擎（17 个用例），`tests/ir/*.koir.json` 通过 IR 交换格式驱动引擎
-（97 个用例）。`tests/c/*.c` 与 `tests/cpp/*.cpp` 以真实
-C 和 C++ 承载这些场景外加注解专属的检查（413 个用例）；运行器通过 libclang 下降每个
+（103 个用例）。`tests/c/*.c` 与 `tests/cpp/*.cpp` 以真实
+C 和 C++ 承载这些场景外加注解专属的检查（433 个用例）；运行器通过 libclang 下降每个
 文件，并将产生的诊断 —— **连同其源代码行号** —— 与各文件中的 `//EXPECT CODE` 标记进行
 核对（标记位于该行本身，或写作 `//EXPECT CODE@LINE`）。行号错误，或诊断缺失 / 多余，都会
 使测试集失败。`tests/run_tests_project.nim` 检查项目范围的覆盖率结果，`tests/run_tests_*.py`

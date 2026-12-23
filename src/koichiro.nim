@@ -234,6 +234,10 @@ proc findingKey(path: string, d: Diag): string =
   ## Not its line — a finding stays the same finding when the code around it moves.
   displayPath(path) & "\x1f" & d.code & "\x1f" & stableMessage(d.msg)
 
+proc fileOf(r: FileResult, d: Diag): string =
+  ## The file a finding is in.
+  if d.file.len > 0: d.file else: r.path
+
 proc writeBaseline(path: string, results: seq[FileResult]) =
   ## Record the findings of this run. Identical findings in one file are recorded with their
   ## number, so that one more of them later is a new finding.
@@ -241,7 +245,7 @@ proc writeBaseline(path: string, results: seq[FileResult]) =
   for r in results:
     if not r.ok: continue
     for d in r.diags:
-      if d.sev != sevAdvisory: counts.mgetOrPut(findingKey(r.path, d), 0).inc
+      if d.sev != sevAdvisory: counts.mgetOrPut(findingKey(r.fileOf(d), d), 0).inc
   var keys: seq[string]
   for k in counts.keys: keys.add k
   keys.sort()
@@ -282,9 +286,11 @@ proc applyBaseline(results: var seq[FileResult], path: string): BaselineStats =
     if not r.ok: continue
     analysed.incl displayPath(r.path)
     r.known = newSeq[bool](r.diags.len)
+    for fn in r.unit.funcs:
+      if r.unit.source.len > 0 and fn.file.len > 0: analysed.incl displayPath(fn.file)
     for i, d in r.diags:
       if d.sev == sevAdvisory: continue
-      let k = findingKey(r.path, d)
+      let k = findingKey(r.fileOf(d), d)
       if remaining.getOrDefault(k) > 0:
         remaining[k].dec
         r.known[i] = true
@@ -322,7 +328,7 @@ proc renderText(results: seq[FileResult], base: BaselineStats) =
         inc hidden
         continue
       inc shown
-      echo r.path, ":", d.line, ": ", sevStr(d.sev), ": ", d.msg, " [", d.code, "]"
+      echo r.fileOf(d), ":", d.line, ": ", sevStr(d.sev), ": ", d.msg, " [", d.code, "]"
     if shown == 0:
       if hidden > 0:
         echo r.path, ": no new findings — ", hidden, " recorded in the baseline, not shown"
@@ -457,10 +463,10 @@ proc renderSarif(results: seq[FileResult], base: BaselineStats) =
       continue
     var nth = initTable[string, int]()
     for i, d in r.diags:
-      let key = findingKey(r.path, d)
+      let key = findingKey(r.fileOf(d), d)
       let occurrence = nth.getOrDefault(key)
       nth[key] = occurrence + 1
-      var physical = %*{"artifactLocation": {"uri": sarifUri(r.path)}}
+      var physical = %*{"artifactLocation": {"uri": sarifUri(r.fileOf(d))}}
       if d.line >= 1: physical["region"] = %*{"startLine": d.line}
       var res = %*{
         "ruleId": d.code, "ruleIndex": codes.find(d.code), "level": levelOf(d.sev),
@@ -498,7 +504,7 @@ proc renderJson(results: seq[FileResult], base: BaselineStats) =
       continue
     for i, d in r.diags:
       var f = %*{
-        "file": r.path, "line": d.line, "code": d.code,
+        "file": r.fileOf(d), "line": d.line, "code": d.code,
         "severity": sevStr(d.sev), "message": d.msg}
       if base.active and d.sev != sevAdvisory:
         f["baseline"] = %(if r.isKnown(i): "known" else: "new")
@@ -623,7 +629,7 @@ proc emitContracts(results: seq[FileResult]) =
   for r in results:
     if not r.ok: continue
     for fn in r.unit.funcs:
-      let key = (if fn.isStatic and fn.file.len > 0: fn.file & "::" & fn.name else: fn.name)
+      let key = funcKey(fn)
       if key notin r.unit.status: continue
       let st = r.unit.status[key]
       let one: DefVerdict = (st.adopted, st.adopted and st.green, key in c.verifiedFuncs, 1)

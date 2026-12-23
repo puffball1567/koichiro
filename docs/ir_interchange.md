@@ -76,6 +76,8 @@ src/parser.ex:16: error: use of 'n' after free [USE_AFTER_FREE]
 | `checks` | optional | the checks beside ownership the description carries the facts of. See [checks](#checks) |
 | `facts` | optional | what is declared for the whole file. See [facts](#facts) |
 | `effects` | optional | the calls each function makes, for the configured checks. See [effect facts](#effect-facts) |
+| `reached` | optional | functions the ones in `functions` call that are not functions of the file in their own right, such as the instances of a template. See [what a verdict rests on](#what-a-verdict-rests-on) |
+| `headers` | optional | descriptions of included files, each like this one. See [what a verdict rests on](#what-a-verdict-rests-on) |
 
 Every `line` is a line of the source file.
 
@@ -101,7 +103,7 @@ A resource is a kind of thing that is allocated and has to be released, as decla
 | `name` | required | unique in the file, unless marked `overload` |
 | `line` | required | where the function is declared |
 | `overload` | optional | `true`: another function before it has the same name |
-| `file` | optional | the file it is in, where that is not the `file` of the description |
+| `file` | optional | the file it is in, where that is not the `file` of the description. Its findings are reported against it; `comments` are about the functions of the description's own file |
 | `countBody` | optional | the events of its [reference counts](#reference-counts), as statements |
 | `facts` | optional | what is declared about it. See [facts](#facts) |
 | `body` | required | its [statements](#statements), in order |
@@ -109,7 +111,7 @@ A resource is a kind of thing that is allocated and has to be released, as decla
 | `params` | optional | the parameters that carry a contract, each `{ "var": …, "contract": … }`, with an optional `"index"`: the parameter's position, counted from 0, which is what lets another file's view of the function be compared with it |
 | `ownsReturn` | optional | `true`: the caller takes over what the function returns (`@owns`) |
 | `adopted` | optional | `true`: this function is under koichiro's discipline, as with `// @koichiro` above it |
-| `calls` | optional | the calls through which the function hands a resource on, each `{ "callee": …, "line": …, "kind": … }` (`callee` is left out where it is not settled), for the [coverage figures](#calls) |
+| `calls` | optional | the calls through which the function hands a resource on, each `{ "callee": …, "line": …, "kind": … }`, for the [coverage figures](#calls). `callee` is left out where it is not settled. Optional `symbol` and `unsettled`: see [what a verdict rests on](#what-a-verdict-rests-on) |
 
 A parameter's `contract` is one of:
 
@@ -270,6 +272,7 @@ what else a condition establishes:
 | `atLeastOnce` | the body runs at least once. Without `continueExits`, the loop is left only by a jump: `while (true)` |
 | `continueExits` | a `continue` can leave the loop, because the test comes after the body: `do … while (c)`. Needs `atLeastOnce` |
 | `once` | there is no second iteration |
+| `whileNull` | the variables that are null whenever the test lets the body run: `["p"]` for `while (p == null) p = acquire();`. What an earlier turn allocated is then not lost when the next one allocates |
 | `afterContinue` | in `countBody`: how many statements at the end of `step` run only when the body was left by its end, not by `continue` |
 
 ### Switch
@@ -311,14 +314,14 @@ in brackets may be left out: a flag is then false, a number 0.
 
 | `op` | members | meaning |
 |---|---|---|
-| `obligation` | `var` | `var` arrives in the function, which has to release it |
+| `obligation` | `var`, [`contract`] (moves, adopts) | `var` arrives in the function, which has to release it — or, with `contract`, take it over: release it, hand it on, or store it where it is followed |
 | `borrow` | `var`, [`from`] | `var` is the caller's; `from` names what it was taken from |
 | `incoming` | `var` | `var` arrives, with nothing declared about it |
 | `realloc` | `var`, [`src`] | `var` holds the resized block of `src`; without `src`, of itself, and the only handle is lost if that fails |
 | `fieldAlloc` | `field`, [`resource`], [`owner`], [`ownerIsLocal`] | a new `resource` is stored straight into the member `field` of `owner` |
 | `fieldStore` | `src`, `field`, [`owner`], [`ownerIsLocal`] | the member `field` of `owner` takes over what `src` names |
 | `ownerLeaves` | `var` | `var` leaves the function whole, with what its members hold |
-| `ownedReturn` | [`var`], `what` (variable, notOwned, unknown, checkedElsewhere), [`why`] | stands before the `return` of a function with `ownsReturn`: what it hands back. For `notOwned` (a literal, static storage) and `unknown` there is no variable, and `why` says it in words; `checkedElsewhere` is for a counted object, whose shares are checked, and for a pointer into a local. A `return` with a `var` is checked without it |
+| `ownedReturn` | [`var`], `what` (variable, notOwned, unknown, checkedElsewhere), [`why`], [`through`] | stands before the `return` of a function with `ownsReturn`: what it hands back. For `notOwned` (a literal, static storage) and `unknown` there is no variable, and `why` says it in words; `checkedElsewhere` is for a counted object, whose shares are checked, and for a pointer into a local. With `through`, the value is not returned but stored through that out-parameter of a function declared `@owns(*out)`. A `return` with a `var` is checked without it |
 | `construct` | `var`, [`class`] | `var` is an object of a `class` whose destructor releases what it holds |
 | `moveInto` | `src`, `dst` | `dst` holds what `src` held, and the name `src` is given up |
 | `arenaAlloc` | `var`, `arena` | `var` points to memory of `arena` and lives as long |
@@ -335,6 +338,7 @@ in brackets may be left out: a flag is then false, a number 0.
 
 | `op` | members | meaning |
 |---|---|---|
+| `noReturn` | `what` (ends, broken), [`label`], [`why`] | behind a label declared `@goto_noreturn`. `ends`: the program ends here, and what is owned is not leaked. `broken`: the code behind `label` does not end the program, and `why` says so |
 | `mayJump` | `callee`, [`always`], [`declared`], [`landsHere`], [`targetUnknown`], [`otherTarget`], [`mayLeave`], [`skipped`], [`landings`], [`targets`] | a call that can leave by a non-local jump: `always` does, and `declared` says the function declares it. `skipped`: the objects whose destructors do not run, each `name`, `type`, `line`. `landsHere`: it may return to one of `landings` in this function, each an `id` and the `line` up to which locals stay; `targetUnknown`: which one is not known; `mayLeave`: or leave all the same. `otherTarget`: not where the function declares, `targets` being the declared and the actual one |
 | `unsupportedLanding` | `callee` | a landing site the front end could not place |
 | `unsupportedJump` | `callee` | a jump in a place the front end could not translate |
@@ -399,7 +403,7 @@ Read when `checks` names `references`.
 |---|---|---|
 | `refer` | `var` | `var` points into the storage each entry of `into` names, or wherever the locals `like` point; `element`: one element of an array is assigned |
 | `distinct` | [`names`] | the function declares these parameters and globals to be different objects |
-| `referReturned` | `var`, [`into`], [`declaresOther`] | the function returns `var`, which points into its parameter `into`, undeclared |
+| `referReturned` | `var`, [`into`], [`declaresOther`], [`through`] | the function returns `var`, which points into its parameter `into`, undeclared. With `through`: only may, because `var` is the result of the function `through`, which declares nothing about it |
 | `referUsed` | `var`, [`byLoop`] | `var` is used; `byLoop`: by the loop that goes over it |
 | `invalidate` | [`what`], [`callee`], [`root`], [`steps`], [`storage`], `how` (declared, possible, released, globals), [`namesGlobals`] | a call to `callee` may move or release the storage below `steps` of `root` |
 | `notPreserved` | [`what`], [`parameter`], [`callee`], `how` (declared, possible, released, globals), [`form`] | a function that declares it preserves `parameter` hands it to a `callee` that may not |
@@ -419,14 +423,14 @@ Read when `checks` names `locks`.
 | `guardedAddress` | `field`, [`through`] | the address of such a field is taken |
 | `lockedCall` | `callee`, [`lock`] | `callee` declares that `lock` is held when it is called |
 | `indirectCall` | [`pointer`], [`acquires`] | a call through `pointer`. With an id, its targets are declared and take the locks `acquires` |
-| `undeclaredTarget` | `pointer`, `function` | `pointer` is given a `function` outside its declared targets |
+| `undeclaredTarget` | `pointer`, `function`, [`what`] (outside, unproven, callRelies) | `outside` (the default): `pointer` is given a `function` outside its declared targets. `unproven`: it is given a value whose targets are not known, and `function` says what. `callRelies`: a call through `pointer`, whose declared targets a store breaks, and `function` says which. Reported by the ownership check and the lock check alike |
 | `undeclaredShared` | `what`, [`lock`], [`type`], [`through`], [`isVariable`] | data other threads can reach is accessed, with nothing declared about it |
 | `setOnceAccess` | `field`, [`through`], [`writes`] | a field that is set once, before it is shared, is accessed |
 | `confinedUse` | `what`, [`type`], [`through`] | an object of a `type` declared to stay in one thread is used |
 | `confinedShared` | `what`, [`type`], [`through`] | ... is handed to another thread |
 | `unsharedCall` | `callee`, [`argument`], [`var`] | `callee` declares that no other thread has its `argument` |
 | `unshared` | `var` | no other thread has `var` |
-| `mayBeShared` | `var`, [`handle`], [`certain`] | from here another thread may |
+| `mayBeShared` | `var`, [`handle`], [`certain`], [`copied`] | from here another thread may. With `handle`, a local struct it was put into: when that one may be shared. `copied`: `handle` is a copy of `var` and holds what `var` holds |
 | `threadStart` | [`object`], [`handle`], [`eachOf`], [`inFrame`], [`oneAtATime`], [`first`] | a thread starts and is given `object` |
 | `threadJoin` | [`handle`] | the thread of `handle` has ended |
 | `lentUse` | `var`, [`eachOf`] | a local that a thread may have been given is used |
@@ -465,7 +469,7 @@ false, 0 or empty, and an unknown one is refused.
 |---|---|
 | `if` | `landingId`, `landingThen`, `tagFacts`, `condBounds`, `condLockKey`, `condLockDisp`, `condLockOnThen`, `condPtrL`, `condPtrR`, `condPtrOp` |
 | `switch` | `switchKey`, `switchDisp`, `switchPredKey`, `caseValues`, `switchLandingId`, `caseFirst`, `caseLanding`, `firstNoMatch`, `landingNoMatch` |
-| a function | `mustUse`, `isStatic`, `paramContracts`, `invariants`, `lowInvariants`, `copyGaps`, `countRole`, `countSubject`, `countParams`, `countScoped`, `countEnded`, `countEnd`, `countTypes`, `selfAssignCls`, `acquiresLocks`, `releasesLocks`, `callsUnshared`, `unsharedKeys`, `requiresLocks` |
+| a function | `mustUse`, `nothrow`, `isStatic`, `paramContracts`, `invariants`, `lowInvariants`, `copyGaps`, `countRole`, `countSubject`, `countParams`, `countScoped`, `countEnded`, `countEnd`, `countTypes`, `selfAssignCls`, `acquiresLocks`, `releasesLocks`, `callsUnshared`, `unsharedKeys`, `requiresLocks` |
 | the file | `noreturnLabels`, `finallyLabels`, `localPtrVars`, `quarantined`, `counted`, `deepFrees`, `escapesLines`, `reallocLines`, `declaredMoves`, `advisories`, `contractPackages`, `contracts`, `coveredBlocks`, `lockOrder`, `lockSections` |
 
 A bound that a condition establishes, `if (i < 8)`:
@@ -485,6 +489,26 @@ file are then outside the discipline.
 In the summary's count of checks over all functions, a described function is counted under
 the ownership check and under the [checks](#checks) that run on it like any other. For the rest
 it is counted as not checked: the description does not say what it holds for them.
+
+## What a verdict rests on
+
+A function is *verified* when it is clean and every function it hands a resource to is verified as
+well. The `calls` of a function say which ones those are.
+
+- `symbol`, among the `facts` of a function, identifies it where a name does not: two overloads,
+  or the methods of two classes, can share a name. A call names the same `symbol`. Without one the
+  name decides.
+- `"unsettled": true` on a call says that which function runs is not known where the call is
+  written, as with a virtual call or a call through a pointer. No function's verdict then stands
+  for it, and the caller is not verified.
+- `reached` holds functions, written as in `functions`, that are checked for the verdict of their
+  callers and are not counted themselves: the instance of a template with the types a call uses it
+  with. What is found in one is given as the reason its caller is not verified.
+- `headers` holds one description for each included file whose functions are called and are to be
+  checked, with that file's own `resources`, `facts` and adoption. Their findings are given in the
+  same way.
+
+A callee that is in none of these is trusted for what it declares, and the coverage names it.
 
 ## Boundaries with other files
 

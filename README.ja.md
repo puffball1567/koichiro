@@ -6,7 +6,7 @@
 
 **AI エージェントと C/C++ を書くために作りました。** [MCP サーバ](#ai-コーディングエージェントと使う-mcp)を通して、エージェントは書いたばかりの C/C++ を検査し、指摘が出た理由と直し方を確かめ、検査が何も報告しなくなるまで繰り返します。メモリ安全性は、書いた後のレビューではなく、エージェントが書く流れの一部になります。エージェントが書いた注釈は、koichiro が検査し続ける規則としてコードに残ります。
 
-> ステータス: **v0.5.2**、開発初期段階です。インタフェース、注釈の語彙、
+> ステータス: **v0.5.3**、開発初期段階です。インタフェース、注釈の語彙、
 > JSON 出力は今後も変わる可能性があります。
 >
 > 0.3.4 までは **kenbi** という名前でした。
@@ -585,7 +585,7 @@ koichiro が添字や長さとして読めるのは、変数に定数を足し�
 - 関数の上の `// @returns_into(param)` は、戻り値が `param` から届く記憶域の中を指すことを宣言します。
   呼び出し側が受け取ったポインタは、オブジェクトから直接読んだポインタと同じように追われます
   （`// @returns_into()` はどの引数の中も指さないという宣言。`@contract` ブロックでは `returns_into:`）。
-  そのようなポインタを宣言なしで返す関数は `REF_RETURN_UNDECLARED` です。何も宣言していない関数の
+  そのようなポインタを宣言なしで返す関数は `REF_RETURN_UNDECLARED` です。何も宣言していない関数の結果をそのまま返すと `REF_RETURN_UNPROVEN` です（呼び出し先に宣言してください）。同じ実行で参照の検査を受ける呼び出し先は自身の宣言で検査されるので、宣言がなければ引数のどれも指さない結果として扱われます。何も宣言していない関数の
   戻り値は、ポインタ引数のどれかが持つ記憶域の中を指すかもしれないものとして扱い、その引数が
   無効化された後で使うと `REF_UNPROVEN` です。`strchr` や `memcpy` などは、引数のブロックの中を指す
   ポインタを返すものとして既知です。
@@ -806,11 +806,11 @@ use <var> | free <var> | move <var> | if / else / endif
 加えて `UNKNOWN_RESOURCE` / `STALE_UNSAFE` の衛生チェック。opt-in の軸の下では:
 `UNVALIDATED_INDEX`、`UNVALIDATED_SIZE`、`INAPPROPRIATE_BOUND`、`INDEX_MAYBE_NEGATIVE`、
 `UNGUARDED_INVARIANT_WRITE`、`INVARIANT_NOT_MAINTAINED`（`@spatial`）、`USE_OF_UNINITIALIZED`
-（`@initcheck`）、`REF_INVALIDATED`、`REF_UNPROVEN`、`REF_RETURN_UNDECLARED`、`REF_NOT_PRESERVED`（`@refcheck`）、`TYPE_CONFUSION`（`@typecheck`）、そして `UNGUARDED_ACCESS`、`GUARDED_ESCAPE`、
+（`@initcheck`）、`REF_INVALIDATED`、`REF_UNPROVEN`、`REF_RETURN_UNDECLARED`、`REF_RETURN_UNPROVEN`、`REF_NOT_PRESERVED`（`@refcheck`）、`TYPE_CONFUSION`（`@typecheck`）、そして `UNGUARDED_ACCESS`、`GUARDED_ESCAPE`、
 `UNDECLARED_SHARED_FIELD`、`SET_ONCE_WRITTEN`、`UNDECLARED_SHARED_DATA`、`CONFINED_SHARED`、`NOT_UNSHARED`、`LENT_TO_THREAD`、`LOCK_SECTION_MISMATCH`、`LOCK_NOT_FOLLOWED`、
 `LOCK_LEAKED`、`DOUBLE_LOCK`、`UNLOCK_WITHOUT_LOCK`、`LOCK_NOT_ACQUIRED`、
 `REQUIRED_LOCK_NOT_HELD`、`LOCK_ORDER_VIOLATION`、`SAME_CLASS_NO_ORDER`、
-`UNDECLARED_INDIRECT_CALL`、`UNDECLARED_FN_TARGET`（`@threadsafe`）。ループ
+`UNDECLARED_INDIRECT_CALL`、`UNDECLARED_FN_TARGET`、`FN_TARGET_UNPROVEN`、`FN_TARGETS_NOT_KEPT`（`@threadsafe`）。ループ
 （`for`/`while`/`do` および宣言された goto ループ）は収束まで **有界不動点** で
 解析されるので、イテレーション跨ぎのハザードが捕捉されます。`break`/`continue` と前方
 goto クリーンアップ ラダーがモデル化され、リークは関数のすべての exit で検査されます。
@@ -1090,8 +1090,8 @@ koichiro build/parser.koir.json
 ## テスト
 
 `tests/*.mc` はエンジンを直接駆動し（17 ケース）、`tests/ir/*.koir.json` は IR 交換形式を
-通して駆動します（97 ケース）。`tests/c/*.c` と `tests/cpp/*.cpp` は、
-それらのシナリオに加えて注釈固有のチェックを実際の C / C++ で書いたものです（413 ケース）。ランナーは
+通して駆動します（103 ケース）。`tests/c/*.c` と `tests/cpp/*.cpp` は、
+それらのシナリオに加えて注釈固有のチェックを実際の C / C++ で書いたものです（433 ケース）。ランナーは
 各ファイルを libclang で lowering し、生成された診断を —— **その発生行も含めて** —— 各ファイルの
 `//EXPECT CODE` マーカー（その行自体に書くか、`//EXPECT CODE@LINE`）と突き合わせて検証します。
 行が違っても、診断の過不足があっても suite は失敗します。`tests/run_tests_project.nim` は

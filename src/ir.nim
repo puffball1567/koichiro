@@ -128,6 +128,10 @@ type
                  ## a `@frees` obligation; not an RAII owner, whose destructor runs during
                  ## unwinding — is lost on that path: LEAK_ON_THROW. `a` = the callee. Emitted
                  ## for C++ with exceptions on only (never for C or under `-fno-exceptions`).
+    ikNoReturn   ## `@goto_noreturn`: `off` 0, the program ends here (`abort`, `exit`, a function
+                 ## declared `noreturn`, a loop with no way out) in the code behind such a label, so
+                 ## what is still owned is not leaked; `off` 1, stands behind the label `a`, whose
+                 ## code does not end the program: `b` says where control gets away.
     ikMayLongjmp ## control MAY leave the function here by a non-local jump: a call to `longjmp`
                  ## / `siglongjmp` (always jumps) or to a function declared `@longjmps` (may
                  ## jump). Unlike unwinding, nothing runs on the way out: a raw owner still held is
@@ -172,6 +176,8 @@ type
                  ## reached through another.
     ikRefReturn  ## the function returns `a`, which points into what its parameter `b` holds,
                  ## without declaring `@returns_into(b)` (off 1: it declares other parameters).
+                 ## With `cKey`: only may, because `a` is the result of `cKey`, which declares
+                 ## nothing about what its result points into and whose body is not checked.
                  ## off 1: one element of an array is assigned, so what the others hold stays.
     ikRefUse     ## a use of the local `a` (key `aKey`); off 1: by the range-`for` it stands for.
     ikRefInvalidate ## a call to `b` may have reallocated or released storage: everything at or
@@ -401,7 +407,8 @@ type
                  ## 0 the variable or member `a` (key `aKey`), which has to hold an object this
                  ## function can give away; 1 something nobody can release (`b` says what);
                  ## 2 something whose owner is not known (`b` says what); 3 something another
-                 ## check answers for (a counted object, a pointer into a local).
+                 ## check answers for (a counted object, a pointer into a local). With `cKey`: handed
+                 ## out through that out-parameter of a function declared `@owns(*p)`.
     ikInitWrite  ## INIT (definite-assignment): the local `aKey` becomes DEFINITELY ASSIGNED
                  ## here — a plain `v = …`,
                  ## a compound `v += …` (after its read), `v++`, or `&v` (address taken; a
@@ -446,7 +453,10 @@ type
                  ## set in scope). `a` = the pointer's display, `b` = the offending function name. In
                  ## a `@threadsafe` scope this is UNDECLARED_FN_TARGET (default-red): the pointer may
                  ## call a function outside its declared set, so an indirect call through it cannot be
-                 ## resolved. Add `f` to `@calls` or don't assign it. No-op for the other passes.
+                 ## resolved. Add `f` to `@calls` or don't assign it.
+                 ## `off` 1: what is stored cannot be checked against the set (`b` says what);
+                 ## `off` 2: an indirect call through `a`, whose set is broken (`b` says where).
+                 ## Reported by the ownership check and by the lock check alike: both rely on the set.
     ikGuardedEscape ## CONCURRENCY sink: the ADDRESS of a `@guarded_by` field is taken (`&c->data`),
                  ## so a pointer to the guarded data escapes the lock's reach — accesses through it
                  ## cannot be verified against the held-set (an alias can race after the lock is
@@ -646,6 +656,9 @@ type
                            ## multi-statement macro wrapper. There is no second iteration, so no
                            ## fixpoint over the back edge — without this the release in a
                            ## `do { … free(p); } while (0)` read as a double free of itself.
+      whileNull*: seq[tuple[key, disp: string]] ## the pointers the test holds null for the body
+                           ## to run again (`while (!p) p = malloc(n);`): on the way back to it
+                           ## they own nothing. With the test on top, on the first turn as well.
     of stSwitch:
       cases*: seq[seq[Stmt]] ## one body per case group: what runs when control enters at
                              ## its label — the group's own statements, followed by those of
@@ -788,6 +801,10 @@ type
 
   CallEdge* = object
     callee*: string  ## the called function's name (a user function or a known libc op)
+    symbol*: string  ## which function that is, where the front end knows (`Func.symbol`): two
+                     ## overloads, or the methods of two classes, share a name
+    unsettled*: bool ## which function runs is not known where the call is written (a virtual
+                     ## call, a pointer to member): no function's verdict stands for it
     line*: int       ## the call site line
     kind*: CallKind
 
@@ -804,6 +821,8 @@ type
   Func* = object
     ## One C/C++ function: its lowered body plus its declared signature contract.
     name*: string
+    symbol*: string              ## what identifies it among functions of the same name. Empty
+                                 ## where the front end gives none: the name is all there is
     file*: string                ## the translation unit it was defined in (project coverage)
     isStatic*: bool              ## `static` / anonymous-namespace linkage: invisible to other
                                  ## TUs, so a project merge must key it per file, never by name
@@ -814,6 +833,7 @@ type
                                  ## the contracts of its parameters BY POSITION (`frees`,
                                  ## `borrows`), for comparing with what another file takes the
                                  ## function to do. The analysis of the body does not read it.
+    nothrow*: bool               ## `@nothrow`: no exception may leave the body
     mustUse*: bool               ## `@must_use`: discarding the return is a finding
     line*: int                   ## declaration line (for contract diagnostics)
     calls*: seq[CallEdge]        ## ownership-relevant call edges (for per-flow coverage
@@ -996,6 +1016,8 @@ type
                                  ## WITHOUT routing through the funnel is FINALLY_BYPASSED (route
                                  ## it via `goto <funnel>`). Merge completeness (double-free /
                                  ## leak at the convergence) is the inferred analysis as usual.
+    source*: string              ## the file a description is about, where the functions that say
+                                 ## nothing else are. Empty for a program read from its source
     described*: bool             ## the program was read from an interchange description, not
                                  ## lowered from C/C++: messages name a contract the way the
                                  ## description does (`frees`), not as a C comment annotation
@@ -1034,6 +1056,11 @@ type
                                  ## (leak / double-free). Without it a fresh-dest realloc is
                                  ## REALLOC_UNVERIFIED (default-red). Self-reassign is never vouched
                                  ## by this — it is unconditionally broken (REALLOC_SELF_REASSIGN).
+    reached*: seq[Func]          ## the instances of this file's templates that its functions
+                                 ## call: checked for the verdict of their callers, and not
+                                 ## functions of the file in their own right
+    headers*: seq[Program]       ## the functions of included files, under `@koichiro` there,
+                                 ## that these call: each file with its own annotations
     advisories*: seq[Advisory]   ## advisory intents for the AI/human review layer
     contractPackages*: seq[ContractPackage] ## `@contracts_for` declarations seen in this TU
     contracts*: seq[ContractDecl] ## every ownership contract resolved onto a declaration in
@@ -1104,6 +1131,7 @@ proc mayFallOff*(body: seq[Stmt]): bool =
     case s.ik
     of ikBreak, ikContinue, ikReturn, ikGoto, ikThrow: false
     of ikMayLongjmp: (s.off and 1) == 0
+    of ikNoReturn: s.off != 0
     else: true
   of stIf: mayFallOff(s.thenBody) or mayFallOff(s.elseBody)
   else: true

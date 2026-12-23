@@ -273,6 +273,7 @@ proc clang_isVolatileQualifiedType*(t: CXType): cuint
 proc clang_isExpression*(k: cint): cuint
 proc clang_getTypeDeclaration*(t: CXType): CXCursor
 proc clang_getCursorDefinition*(c: CXCursor): CXCursor
+proc clang_getCanonicalCursor*(c: CXCursor): CXCursor
 proc clang_isCursorDefinition*(c: CXCursor): cuint   ## the declaration with the body / members
 proc clang_CXXMethod_isVirtual*(c: CXCursor): cuint
 proc clang_CXXMethod_isConst*(c: CXCursor): cuint
@@ -280,6 +281,11 @@ proc clang_getPointeeType*(t: CXType): CXType
 proc clang_isPODType*(t: CXType): cuint   ## plain old data: moving it is copying it
 proc clang_getArrayElementType*(t: CXType): CXType
 proc clang_Type_getAlignOf*(t: CXType): clonglong
+proc clang_Type_getNumTemplateArguments*(t: CXType): cint
+proc clang_Type_getTemplateArgumentAsType*(t: CXType, i: cuint): CXType
+proc clang_getSpecializedCursorTemplate*(c: CXCursor): CXCursor
+proc clang_Type_visitFields*(t: CXType, v: proc (c: CXCursor, data: pointer): cint {.cdecl.},
+                             data: pointer): cuint
 proc clang_Type_getSizeOf*(t: CXType): clonglong
 proc clang_getArraySize*(t: CXType): clonglong
 proc clang_Cursor_getStorageClass*(c: CXCursor): cint
@@ -486,6 +492,14 @@ var keyAlias*: Table[string, string]
   ## (`char *&dataRef = data;`) IS that variable for its whole lifetime (never reseated), so
   ## every reference to it resolves to the referred variable's identity. Reset per parse.
 
+var subjectFile*: string
+  ## The file whose functions are being lowered, where that is not the main file: a header the
+  ## main file includes and calls into. Reset per parse.
+
+var packParams*: seq[CXCursor]
+  ## The parameters one pack expands to in a template instance (`Args &&...args`). They are
+  ## different objects that share one USR, so the ones after the first are listed here.
+
 proc usr*(c: CXCursor): string =
   ## Unified Symbol Resolution: a stable, declaration-unique identifier. Unlike
   ## the spelling, it distinguishes shadowed / same-named decls in different
@@ -496,6 +510,8 @@ proc usr*(c: CXCursor): string =
   if result.startsWith(pre & "__builtin___"):
     let plain = fortifiedPlain(result[pre.len .. ^1])
     if plain.len > 0: result = pre & plain
+  for i, p in packParams:
+    if clang_equalCursors(p, c) != 0: return result & "#" & $(i + 2)
 
 proc referencedUsr*(c: CXCursor): string =
   ## USR of the declaration a reference (e.g. DeclRefExpr) resolves to — through a C++
@@ -600,6 +616,11 @@ proc offsetOf*(loc: CXSourceLocation): int =
   var line, col, off: cuint
   clang_getFileLocation(loc, nil, addr line, addr col, addr off)
   int(off)
+
+proc inSubjectFile*(loc: CXSourceLocation): bool =
+  ## Is `loc` in the file whose functions are being lowered?
+  if subjectFile.len == 0: clang_Location_isFromMainFile(loc) != 0
+  else: fileOf(loc) == subjectFile
 
 proc startOffset*(c: CXCursor): int =
   offsetOf(clang_getRangeStart(clang_getCursorExtent(c)))
