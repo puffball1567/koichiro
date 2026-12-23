@@ -1,7 +1,8 @@
 ## Test runner for the IR interchange format: for each `tests/ir/*.koir.json`, compare what the
 ## engine reports with the `.expect` file beside it.
 ##
-## An `.expect` file has one line per expected finding, `CODE@LINE`; an empty file means the
+## An `.expect` file has one line per expected finding, `CODE@LINE`, or `CODE@FILE:LINE` where it
+## is in another file than the one the description is about; an empty file means the
 ## description must be clean. A single line `ERROR <text>` means the description must be
 ## refused, with a message that contains `<text>`.
 ##
@@ -26,7 +27,7 @@ for path in names:
   var got, cSpelling: seq[string]
   try:
     for d in analyze(parseIrFile(path)):
-      got.add d.code & "@" & $d.line
+      got.add d.code & "@" & (if d.file.len > 0: d.file & ":" else: "") & $d.line
       if '@' in d.msg: cSpelling.add d.code & ": " & d.msg
   except IrFormatError as e:
     got = @["ERROR " & e.msg]

@@ -1,7 +1,9 @@
 // A local struct whose address is put into another local struct is shared when that one is, and
 // not before: whether it got there by an assignment, an initialiser or a copy.
 // @threadsafe file
-#include <pthread.h>
+typedef unsigned long pthread_t;
+int pthread_create(pthread_t *t, const void *attr, void *(*run)(void *), void *arg);
+int pthread_join(pthread_t t, void **result);
 struct List { char **items; unsigned n; };   // @confined
 struct View { struct List *list; };          // @confined
 struct View *published;                      // @confined
