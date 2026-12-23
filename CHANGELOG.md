@@ -8,6 +8,8 @@ and the JSON output may change in any minor version.
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-24
+
 ### Fixed
 
 - **A result returned by value was reported as leading into a parameter.** Under `@refcheck`,
@@ -701,7 +703,8 @@ which checks ran on which functions, and what a result without findings rests on
 having checked it.
 
 [#48]: https://github.com/puffball1567/koichiro/issues/48
-[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.5.2...HEAD
+[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.5.3...HEAD
+[0.5.3]: https://github.com/puffball1567/koichiro/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/puffball1567/koichiro/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/puffball1567/koichiro/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/puffball1567/koichiro/compare/v0.4.4...v0.5.0
