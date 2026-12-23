@@ -55,10 +55,17 @@ void call_declared_bad(void) {
   pthread_mutex_unlock(&b);
 }
 
-// (4) RED: assigning the slot a function OUTSIDE its declared set — the annotation-vs-implementation
-// check (an indirect call through it could then reach an unverified function).
+// (4) RED: assigning a slot a function OUTSIDE its declared set — the annotation-vs-implementation
+// check. A call through that slot then relies on nothing: its declared targets are not where it goes.
+// @calls(take_disk)
+static void (*hook_bad)(void);    // @confined
 void wire_bad(void) {
-  hook = other;                //EXPECT UNDECLARED_FN_TARGET
+  hook_bad = other;            //EXPECT UNDECLARED_FN_TARGET
+}
+void call_bad(void) {
+  pthread_mutex_lock(&a);
+  hook_bad();                  //EXPECT FN_TARGETS_NOT_KEPT UNDECLARED_INDIRECT_CALL
+  pthread_mutex_unlock(&a);
 }
 
 // (5) GREEN: assigning a declared target is clean.

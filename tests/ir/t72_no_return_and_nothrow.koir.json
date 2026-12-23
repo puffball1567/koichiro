@@ -1,0 +1,30 @@
+{
+ "schemaVersion": 0,
+ "resources": [ { "name": "heap", "free": ["free"] } ],
+ "functions": [
+  {
+   "name": "ends",
+   "line": 1,
+   "body": [
+    { "op": "alloc", "line": 2, "var": "p", "resource": "heap" },
+    { "op": "noReturn", "line": 3, "what": "ends" }
+   ]
+  },
+  {
+   "name": "runsOn",
+   "line": 5,
+   "body": [
+    { "op": "noReturn", "line": 6, "what": "broken", "label": "die", "why": "the code behind it can run on" }
+   ]
+  },
+  {
+   "name": "quiet",
+   "line": 8,
+   "facts": { "nothrow": true },
+   "body": [
+    { "op": "mayThrow", "line": 9, "callee": "work" },
+    { "op": "return", "line": 10 }
+   ]
+  }
+ ]
+}

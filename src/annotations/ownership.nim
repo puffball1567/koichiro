@@ -57,7 +57,9 @@ proc registerOwnership* =
   registerArgContract("@frees", ikFree)       # callsite: the arg is freed
   registerBodyContract("@frees", ikObligation) # body: the param must be freed here
   registerArgContract("@moves", ikMove)        # callsite: the arg is moved out
+  registerBodyContract("@moves", ikObligation) # body: the param must be stored, released or handed on
   registerArgContract("@adopts", ikAdopt)      # callsite: a consumer takes over the release
+  registerBodyContract("@adopts", ikObligation) # body: ... as for `@moves`
   registerArgContract("@borrows", ikUse)       # callsite: a declared safe borrow (no escape)
   registerBodyContract("@borrows", ikBorrow)   # body: the param is borrowed, not owned
   registerReturnContract("@owns", rcOwned)            # return: a fresh owned obligation

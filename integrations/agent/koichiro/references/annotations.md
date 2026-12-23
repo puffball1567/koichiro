@@ -75,7 +75,9 @@ the declared intent and reports where they disagree.
   the caller owns the object.
 - `// @moves(<param>)` — the callee takes the value out (a channel / thread handoff).
   Callsites: the argument is moved; using it afterwards is `USE_AFTER_MOVE`, moving it
-  again is `DOUBLE_MOVE`.
+  again is `DOUBLE_MOVE`. The body is checked: it has to take the value over (release it,
+  hand it on, return it, or store it where it is followed), else `CONTRACT_NOT_HONORED`;
+  the same holds for `@adopts`.
 - `// @adopts(<param>)` — a CONSUMER takes over the release while the object stays valid:
   the container hand-off (`list_append(list, value)`, a registry `register(x)`), where the
   collection frees the element when it is destroyed. The caller no longer owes the release
@@ -83,7 +85,9 @@ the declared intent and reports where they disagree.
   invalidate it, which is why `@moves` is the wrong word here and `@frees` wronger.
   Releasing it in the caller afterwards is `DOUBLE_FREE`.
 - `// @owns` above a factory — the call returns a fresh owned object; the callsite must
-  free it exactly once (declare it with `@mem`, else it is default-red). The body is checked:
+  free it exactly once (declare it with `@mem`, else it is default-red). `@owns(*out)` is
+  checked the same way: what the body stores into `*out` has to be an object it can give
+  away, and a body that never stores into it hands out nothing. The body is checked:
   at every `return` it has to hand back an object it can give away, or null. Static storage,
   a string literal, a borrowed parameter, a pointer into the middle of a block and an arena object
   are `CONTRACT_NOT_HONORED`; something whose owner nothing shows (the result of an undeclared
@@ -177,8 +181,9 @@ the declared intent and reports where they disagree.
   owner still held there is `LEAK_ON_THROW`, an undischarged `@frees` obligation too.
   RAII owners are exempt (unwinding runs their destructors) — the idiomatic fix.
   The nothrow proofs are DECLARED: `noexcept` / `throw()` on the declaration, glibc's
-  `__THROW` (malloc / free / memcpy ...), or the vouch `// @nothrow` above a
-  declaration; `// @nothrow(name)` vouches a callee by name (`@nothrow(operator*)`);
+  `__THROW` (malloc / free / memcpy ...), or `// @nothrow` above a
+  declaration (where the body is there to be read, an exception that can leave it is
+  `CONTRACT_NOT_HONORED`); `// @nothrow(name)` vouches a callee by name (`@nothrow(operator*)`);
   `// @nothrow(new)` declares the allocation-failure policy (OOM terminates, `new`
   never unwinds); `-fno-exceptions` in the compile args turns the axis off. C files
   never carry it.
@@ -431,7 +436,9 @@ the declared intent and reports where they disagree.
   `@contract` key. A function that returns a pointer into what a parameter holds without
   declaring it is `REF_RETURN_UNDECLARED`. The result of a function that declares nothing may
   point into what any pointer argument holds: using it after that argument is invalidated is
-  `REF_UNPROVEN`. `strchr`, `memcpy` and the like are known to return a pointer into
+  `REF_UNPROVEN`, and returning it is `REF_RETURN_UNPROVEN` (declare the callee). A callee
+  this run checks for references is held to its own declaration, so declaring nothing there means
+  its result points into none of its arguments. `strchr`, `memcpy` and the like are known to return a pointer into
   their argument's block; a fresh allocation (`@owns`) points into nothing the caller holds.
 
 ## Reference counting (shared objects)
@@ -547,9 +554,15 @@ along every path. No marker is needed: the check runs wherever ownership is chec
   instances of one class needs a canonical order (`if (a < b) lock a, b; else lock b, a`),
   else `SAME_CLASS_NO_ORDER`.
 - `// @calls(<fn>, ...)` on a function-pointer declaration — its callable targets. A call
-  through a pointer under a lock with no declared targets is `UNDECLARED_INDIRECT_CALL`;
-  assigning it a function outside the set is
-  `UNDECLARED_FN_TARGET`. Declared targets contribute their lock effects to the check.
+  through a pointer under a lock with no declared targets is `UNDECLARED_INDIRECT_CALL`.
+  Every store into the pointer is checked, wherever it is written (an assignment, the
+  initialiser of the declaration, an initialiser list, a constructor's member initialiser, an
+  argument passed for such a parameter): a function outside the set is
+  `UNDECLARED_FN_TARGET`, a value whose targets are not known (the result of a call, another
+  pointer without a kept set, its address handed out) is `FN_TARGET_UNPROVEN`, and a call
+  through a pointer whose set a store breaks is `FN_TARGETS_NOT_KEPT`. The ownership check
+  relies on the set too (argument contracts, whether a call may jump), so these are reported
+  whenever ownership or locks are checked. Declared targets contribute their lock effects.
 - Outside a `@threadsafe` scope these directives are ADVISORY only (`GUARDED_BY`,
   `REQUIRES_LOCK`, `ACQUIRES`, `RELEASES`, `LOCK_ORDER` at severity "advisory" — they
   never gate). `// @llm <text>` is a freeform reviewer instruction (`LLM_REVIEW`).
@@ -558,8 +571,9 @@ along every path. No marker is needed: the check runs wherever ownership is chec
 - A forward cleanup ladder (`if (!p) goto fail; ... fail: free(p);`) is modelled with no
   annotation. A backward goto-loop, a jump into a nested block, or a computed goto is
   refused: `UNSTRUCTURED_GOTO`.
-- `// @goto_noreturn` on a label — a non-returning terminus (abort / exit): paths reaching
-  it are not leaks.
+- `// @goto_noreturn` on a label — the code behind it ends the program (abort / exit / a
+  function declared `noreturn`): what is still owned there is not a leak. The code is followed;
+  if control can get away from it, `CONTRACT_NOT_HONORED`.
 - `// @goto_finally` on a label — the single cleanup funnel: an owning exit that bypasses
   it is `FINALLY_BYPASSED`.
 - `// @goto_backward` on a goto — a declared loop back-edge, analysed as a loop instead

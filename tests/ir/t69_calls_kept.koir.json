@@ -1,0 +1,43 @@
+{
+ "schemaVersion": 0,
+ "functions": [
+  {
+   "name": "wire",
+   "line": 1,
+   "body": [
+    {
+     "op": "undeclaredTarget",
+     "line": 2,
+     "pointer": "hook",
+     "function": "other"
+    }
+   ]
+  },
+  {
+   "name": "look_up",
+   "line": 4,
+   "body": [
+    {
+     "op": "undeclaredTarget",
+     "line": 5,
+     "pointer": "hook",
+     "function": "'lookup(n)', whose target is not known",
+     "what": "unproven"
+    }
+   ]
+  },
+  {
+   "name": "run",
+   "line": 7,
+   "body": [
+    {
+     "op": "undeclaredTarget",
+     "line": 8,
+     "pointer": "hook",
+     "function": "line 2 stores 'other'",
+     "what": "callRelies"
+    }
+   ]
+  }
+ ]
+}

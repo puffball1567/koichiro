@@ -1,0 +1,51 @@
+{
+ "schemaVersion": 0,
+ "functions": [
+  {
+   "name": "ignored",
+   "line": 1,
+   "body": [
+    {
+     "op": "obligation",
+     "line": 1,
+     "var": "p",
+     "contract": "moves"
+    },
+    {
+     "op": "return",
+     "line": 2
+    }
+   ]
+  },
+  {
+   "name": "kept",
+   "line": 4,
+   "body": [
+    {
+     "op": "obligation",
+     "line": 4,
+     "var": "p",
+     "contract": "adopts"
+    },
+    {
+     "op": "free",
+     "line": 5,
+     "var": "p"
+    }
+   ]
+  },
+  {
+   "name": "out",
+   "line": 7,
+   "body": [
+    {
+     "op": "ownedReturn",
+     "line": 8,
+     "what": "notOwned",
+     "why": "'buf', static storage",
+     "through": "*out"
+    }
+   ]
+  }
+ ]
+}

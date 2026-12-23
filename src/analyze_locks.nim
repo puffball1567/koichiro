@@ -304,6 +304,16 @@ proc analyzeLocks(fn: Func, lockOrder: seq[tuple[before, after: string]],
     of ikLockRebind: rebind(st, s.aKey, s.bKey)
     of ikUnsharedStart: st.must.incl(unsharedMark & s.aKey)
     of ikUnsharedEnd:
+      if (s.off and 2) != 0:
+        # a copy of the struct holds what the struct held
+        for f in toSeq(st.holds).mapIt(it.split(lockSep)):
+          if f[0] != s.aKey or f[1] == s.bKey: continue
+          if isUnshared(st, s.bKey): st.holds.incl(s.bKey & lockSep & f[1])
+          else:
+            for x in reachable(st, f[1]):
+              st.must.excl(unsharedMark & x)
+              st.given.incl x
+        return
       # stored in an object that is itself not shared yet, it is not shared either
       if isUnshared(st, s.bKey):
         st.holds.incl(s.bKey & lockSep & s.aKey)
@@ -509,11 +519,8 @@ proc analyzeLocks(fn: Func, lockOrder: seq[tuple[before, after: string]],
                 "' — an AB-BA deadlock via the callback. Reorder so the callback's lock " &
                 "is taken first, or split the call out from the held region.")
     of ikFnAssign:
-      report(s.line, "UNDECLARED_FN_TARGET",
-        "'" & s.a & "' is declared `@calls(...)` but it is assigned '" & s.b &
-        "', which is not in its declared target set — an indirect call through it could " &
-        "then reach an unverified function. Add '" & s.b & "' to `@calls(...)`, or do not " &
-        "assign it here.")
+      let f = fnTargetFinding(s, "`@calls(...)`")
+      report(s.line, f.code, f.msg)
     else: discard
 
   proc toggles(stmts: seq[Stmt], acq, rel: var HashSet[string], rebinds: var bool) =
