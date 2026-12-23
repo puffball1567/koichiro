@@ -1,0 +1,24 @@
+{
+ "schemaVersion": 0,
+ "resources": [ { "name": "heap", "free": ["free"] } ],
+ "functions": [
+  {
+   "name": "untilItSucceeds",
+   "line": 1,
+   "body": [
+    { "op": "loop", "line": 2, "atLeastOnce": true, "continueExits": true, "whileNull": ["p"],
+      "body": [ { "op": "alloc", "line": 3, "var": "p", "resource": "heap" } ] },
+    { "op": "free", "line": 4, "var": "p", "by": "free" }
+   ]
+  },
+  {
+   "name": "forgetsTheEarlierOnes",
+   "line": 6,
+   "body": [
+    { "op": "loop", "line": 7, "atLeastOnce": true, "continueExits": true,
+      "body": [ { "op": "alloc", "line": 8, "var": "p", "resource": "heap" } ] },
+    { "op": "free", "line": 9, "var": "p", "by": "free" }
+   ]
+  }
+ ]
+}

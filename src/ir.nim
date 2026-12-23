@@ -656,6 +656,9 @@ type
                            ## multi-statement macro wrapper. There is no second iteration, so no
                            ## fixpoint over the back edge — without this the release in a
                            ## `do { … free(p); } while (0)` read as a double free of itself.
+      whileNull*: seq[tuple[key, disp: string]] ## the pointers the test holds null for the body
+                           ## to run again (`while (!p) p = malloc(n);`): on the way back to it
+                           ## they own nothing. With the test on top, on the first turn as well.
     of stSwitch:
       cases*: seq[seq[Stmt]] ## one body per case group: what runs when control enters at
                              ## its label — the group's own statements, followed by those of
@@ -798,6 +801,10 @@ type
 
   CallEdge* = object
     callee*: string  ## the called function's name (a user function or a known libc op)
+    symbol*: string  ## which function that is, where the front end knows (`Func.symbol`): two
+                     ## overloads, or the methods of two classes, share a name
+    unsettled*: bool ## which function runs is not known where the call is written (a virtual
+                     ## call, a pointer to member): no function's verdict stands for it
     line*: int       ## the call site line
     kind*: CallKind
 
@@ -814,6 +821,8 @@ type
   Func* = object
     ## One C/C++ function: its lowered body plus its declared signature contract.
     name*: string
+    symbol*: string              ## what identifies it among functions of the same name. Empty
+                                 ## where the front end gives none: the name is all there is
     file*: string                ## the translation unit it was defined in (project coverage)
     isStatic*: bool              ## `static` / anonymous-namespace linkage: invisible to other
                                  ## TUs, so a project merge must key it per file, never by name
@@ -1007,6 +1016,8 @@ type
                                  ## WITHOUT routing through the funnel is FINALLY_BYPASSED (route
                                  ## it via `goto <funnel>`). Merge completeness (double-free /
                                  ## leak at the convergence) is the inferred analysis as usual.
+    source*: string              ## the file a description is about, where the functions that say
+                                 ## nothing else are. Empty for a program read from its source
     described*: bool             ## the program was read from an interchange description, not
                                  ## lowered from C/C++: messages name a contract the way the
                                  ## description does (`frees`), not as a C comment annotation
@@ -1045,6 +1056,11 @@ type
                                  ## (leak / double-free). Without it a fresh-dest realloc is
                                  ## REALLOC_UNVERIFIED (default-red). Self-reassign is never vouched
                                  ## by this — it is unconditionally broken (REALLOC_SELF_REASSIGN).
+    reached*: seq[Func]          ## the instances of this file's templates that its functions
+                                 ## call: checked for the verdict of their callers, and not
+                                 ## functions of the file in their own right
+    headers*: seq[Program]       ## the functions of included files, under `@koichiro` there,
+                                 ## that these call: each file with its own annotations
     advisories*: seq[Advisory]   ## advisory intents for the AI/human review layer
     contractPackages*: seq[ContractPackage] ## `@contracts_for` declarations seen in this TU
     contracts*: seq[ContractDecl] ## every ownership contract resolved onto a declaration in

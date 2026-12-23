@@ -96,7 +96,7 @@ const
              "condLockDisp", "condLockOnThen", "condPtrL", "condPtrR", "condPtrOp"]
   switchFacts = ["switchKey", "switchDisp", "switchPredKey", "caseValues", "switchLandingId",
                  "caseFirst", "caseLanding", "firstNoMatch", "landingNoMatch"]
-  functionFacts = ["mustUse", "nothrow", "isStatic", "paramContracts", "invariants", "lowInvariants",
+  functionFacts = ["symbol", "mustUse", "nothrow", "isStatic", "paramContracts", "invariants", "lowInvariants",
                    "copyGaps", "countRole", "countSubject", "countParams", "countScoped",
                    "countEnded", "countEnd", "countTypes", "selfAssignCls", "acquiresLocks",
                    "releasesLocks", "callsUnshared", "unsharedKeys", "requiresLocks"]
@@ -314,11 +314,15 @@ proc statement(sc: Scope, prog: var Program, n: JsonNode, where: string): Stmt =
       result.predThenNonZero = side == "then"
     n.readFields(result[], ifFacts, w)
   of "loop":
-    members(n, w, ["op", "line", "body"], ["atLeastOnce", "step", "afterContinue", "continueExits", "once"])
+    members(n, w, ["op", "line", "body"], ["atLeastOnce", "step", "afterContinue", "continueExits", "once",
+                                             "whileNull"])
     result = Stmt(line: num(n, "line", w), kind: stLoop)
     result.doWhile = flag(n, "atLeastOnce", w)
     result.contExits = flag(n, "continueExits", w)
     result.noBackEdge = flag(n, "once", w)
+    for i, e in list(n, "whileNull", w):
+      let v = sc.variable(%*{"var": e}, "var", w & ".whileNull[" & $i & "]")
+      result.whileNull.add (key: v.key, disp: v.disp)
     var inner = sc
     inner.canBreak = true
     inner.canContinue = result.contExits or not result.noBackEdge
@@ -557,11 +561,12 @@ proc parseIr*(text, path: string, known = CallContracts(), contractsOnly = false
                $irSchemaVersion & ")")
   members(root, top, ["schemaVersion", "functions"],
           ["language", "file", "adopted", "resources", "imports", "effects", "checks", "facts",
-           "comments"])
+           "comments", "reached", "headers"])
   if "language" in root: discard str(root, "language", top)
   let source = (if "file" in root: str(root, "file", top) else: path)
 
   result.described = true
+  result.source = source
   if "effects" in root:
     result.effects = parseEffects(root["effects"], "effects", absolutePath(path).parentDir)
   result.resources = initTable[string, Resource]()
@@ -614,7 +619,8 @@ proc parseIr*(text, path: string, known = CallContracts(), contractsOnly = false
   for (key, imported) in {"functions": false, "imports": true}:
     for i, f in list(root, key, top):
       let w = key & "[" & $i & "]"
-      if f.kind == JObject and "name" in f and "line" in f:     # checked in full below
+      if f.kind == JObject and "name" in f and "line" in f and     # checked in full below
+         f.getOrDefault("file").getStr(source) == source:          # the comments are of that file
         subjects.add Subject(name: str(f, "name", w), line: num(f, "line", w), imported: imported,
                              names: parameterNames(f, w))
   calls.declared.bindComments(result, subjects, calls.local)
@@ -658,16 +664,18 @@ proc parseIr*(text, path: string, known = CallContracts(), contractsOnly = false
   if result.coveredBlocks.len > 0: result.hasKoichiroMarker = true
 
   var seen: HashSet[string]
-  for i, f in list(root, "functions", top):
-    let w0 = "functions[" & $i & "]"
+  var described: seq[tuple[node: JsonNode, where: string, reached: bool]]
+  for (key, reached) in {"functions": false, "reached": true}:
+    for i, f in list(root, key, top): described.add (f, key & "[" & $i & "]", reached)
+  for (f, w0, reached) in described:
     members(f, w0, ["name", "line", "body"], ["params", "parameters", "ownsReturn", "adopted", "calls", "file",
             "overload", "countBody", "facts"])
     var fn = Func(name: str(f, "name", w0), line: num(f, "line", w0),
                   file: (if "file" in f: str(f, "file", w0) else: source))
     let w = "function '" & fn.name & "'"
-    if fn.name in seen and not flag(f, "overload", w): fail(w, "defined twice")
+    if not reached and fn.name in seen and not flag(f, "overload", w): fail(w, "defined twice")
     f.readFields(fn, functionFacts, w)
-    seen.incl fn.name
+    if not reached: seen.incl fn.name
     let sc = Scope(fn: fn.name, where: w, labels: new HashSet[string], stores: storeLines,
                    calls: calls)
     if "parameters" in f and "params" in f:
@@ -711,14 +719,15 @@ proc parseIr*(text, path: string, known = CallContracts(), contractsOnly = false
     fn.ownsReturn = flag(f, "ownsReturn", w) or
                     calls.local.functions.getOrDefault(fn.name).ownsReturn
     if contractsOnly:
-      result.funcs.add fn
+      if not reached: result.funcs.add fn
       continue
     calls.edges = @[]
     for j, c in list(f, "calls", w):
       let wc = w & ": calls[" & $j & "]"
-      members(c, wc, ["line", "kind"], ["callee"])
+      members(c, wc, ["line", "kind"], ["callee", "symbol", "unsettled"])
       var edge = CallEdge(callee: (if "callee" in c: str(c, "callee", wc) else: ""),
-                          line: num(c, "line", wc))
+                          symbol: (if "symbol" in c: str(c, "symbol", wc) else: ""),
+                          unsettled: flag(c, "unsettled", wc), line: num(c, "line", wc))
       case str(c, "kind", wc)
       of "known": edge.kind = ckKnown
       of "contracted": edge.kind = ckContracted
@@ -734,7 +743,10 @@ proc parseIr*(text, path: string, known = CallContracts(), contractsOnly = false
     if flag(f, "adopted", w):
       result.coveredFuncs.incl fn.name
       result.hasKoichiroMarker = true
-    result.funcs.add fn
+    if reached: result.reached.add fn else: result.funcs.add fn
+  if not contractsOnly:
+    for h in list(root, "headers", top):
+      result.headers.add parseIr($h, path, known)
 
 proc parseIrFile*(path: string, known = CallContracts(), contractsOnly = false): Program =
   parseIr(readFile(path), path, known, contractsOnly)
@@ -953,6 +965,9 @@ proc stmtsNode(prog: Program, om: var Omitted, stmts: seq[Stmt]): JsonNode =
       if s.doWhile: n["atLeastOnce"] = %true
       if s.contExits: n["continueExits"] = %true
       if s.noBackEdge: n["once"] = %true
+      if s.whileNull.len > 0:
+        n["whileNull"] = newJArray()
+        for p in s.whileNull: n["whileNull"].add varNode(p.disp, p.key)
       result.add n
     of stSwitch:
       var cases = newJArray()
@@ -989,9 +1004,10 @@ proc emitIr*(prog: Program, source: string): JsonNode =
     when field in programFacts or
          field in ["resources", "funcs", "allCovered", "coveredFuncs", "hasKoichiroMarker",
                    "spatialAll", "spatialFuncs", "concurrentAll", "concurrentFuncs", "initAll",
-                   "initFuncs", "typecheckAll", "typecheckFuncs", "refAll", "refFuncs"]:
+                   "initFuncs", "typecheckAll", "typecheckFuncs", "refAll", "refFuncs", "reached",
+                   "headers"]:
       discard                                   # written below
-    elif field in ["effects", "effectMarkers", "described"]:
+    elif field in ["effects", "effectMarkers", "described", "source"]:
       discard        # `effects` is written by `effectsNode`; every description is `described`
     else:
       if not unset(v): cannot("the program's '" & field & "'")
@@ -1024,8 +1040,10 @@ proc emitIr*(prog: Program, source: string): JsonNode =
     resources.add n
   if resources.len > 0: result["resources"] = resources
   var functions = newJArray()
+  var reached = newJArray()
   var defined: seq[string]
-  for fn in prog.funcs:
+  for i, fn in prog.funcs & prog.reached:
+    let own = i < prog.funcs.len
     for field, v in fieldPairs(fn):
       when field in ["name", "file", "line", "body", "freesParams", "ownsReturn", "calls",
                      "countBody"] or field in functionFacts:
@@ -1033,7 +1051,7 @@ proc emitIr*(prog: Program, source: string): JsonNode =
       else:
         if not unset(v): cannot("function '" & fn.name & "' with '" & field & "'")
     var f = %*{"name": fn.name, "line": fn.line}
-    if fn.name in defined: f["overload"] = %true
+    if own and fn.name in defined: f["overload"] = %true
     defined.add fn.name
     if fn.file.len > 0 and fn.file != source: f["file"] = %fn.file
     f.writeFields(fn, functionFacts)
@@ -1063,10 +1081,17 @@ proc emitIr*(prog: Program, source: string): JsonNode =
                             of ckContracted: "contracted"
                             of ckUncontracted: "uncontracted")}
       if c.callee.len > 0: calls.elems[^1]["callee"] = %c.callee
+      if c.symbol.len > 0: calls.elems[^1]["symbol"] = %c.symbol
+      if c.unsettled: calls.elems[^1]["unsettled"] = %true
     if calls.len > 0: f["calls"] = calls
     f["body"] = stmtsNode(prog, om, fn.body[first .. ^1])
-    functions.add f
+    if own: functions.add f else: reached.add f
   result["functions"] = functions
+  if reached.len > 0: result["reached"] = reached
+  if prog.headers.len > 0:
+    result["headers"] = newJArray()
+    for h in prog.headers:
+      result["headers"].add emitIr(h, (if h.funcs.len > 0: h.funcs[0].file else: source))
   # what the statements did not say already: a declared store carries its own line
   var rest = prog
   for line in om.declaredStores: rest.escapesLines.excl line

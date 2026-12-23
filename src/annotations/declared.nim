@@ -25,6 +25,7 @@ type Declared* = object of RootObj
   prog*: Program
   ownerRes*: Table[string, string]  ## owner var name -> resource name (from @mem)
   memByLine*: seq[(int, string)]    ## (decl line, resource name) for nearest-above fallback
+  memElsewhere*: Table[string, seq[(int, string)]] ## the same for the files included, by file
   moveLines*: seq[int]              ## lines carrying a `@move` annotation
   copyLines*: Table[int, string]    ## line carrying `@copy` -> resource name ("" if unspecified)
   drainLines*: Table[int, string]   ## line carrying `@drains(head)` -> the head handle's NAME:
@@ -161,7 +162,7 @@ proc ownerTail*(varName: string): string =
     if at >= 0: t = t[at + sep.len .. ^1]
   t
 
-proc resourceFor*(ctx: Declared, varName: string, line: int, isNew = -1): string =
+proc resourceFor*(ctx: Declared, varName: string, line: int, isNew = -1, file = ""): string =
   ## Resolve which declared resource an allocation belongs to: the nearest @mem ABOVE the line
   ## whose `owner` names this variable — by its full spelling or by its last path component, so
   ## `owner: data` covers `b->data = malloc(…)`. Nearest-above and not merely "any @mem naming
@@ -177,10 +178,13 @@ proc resourceFor*(ctx: Declared, varName: string, line: int, isNew = -1): string
   ## unrelated `@mem … { free: free, owner: data }` took on THAT resource's identity and
   ## `delete obj` read as WRONG_DEALLOCATOR against a resource it has nothing to do with.
   ## An allocation nothing names at all resolves to "" — UNKNOWN_RESOURCE, declare it.
+  ##
+  ## `file`: the included file `line` is a line of, where it is not one of the file analysed.
+  let declared = (if file in ctx.memElsewhere: ctx.memElsewhere[file] else: ctx.memByLine)
   var best = ""
   var bestLine = -1
   let tail = ownerTail(varName)
-  for (l, name) in ctx.memByLine:
+  for (l, name) in declared:
     if l <= line and l > bestLine:
       let owner = ctx.prog.resources.getOrDefault(name).ownerId
       if owner == varName or owner == tail:
@@ -188,7 +192,7 @@ proc resourceFor*(ctx: Declared, varName: string, line: int, isNew = -1): string
   if best.len > 0: return best
   if varName in ctx.ownerRes: return ctx.ownerRes[varName]
   bestLine = -1
-  for (l, name) in ctx.memByLine:
+  for (l, name) in declared:
     if l <= line and l > bestLine:
       if isNew >= 0:
         let f = ctx.prog.resources.getOrDefault(name).freeId

@@ -5,7 +5,7 @@
 ## Flow-sensitive state is tracked as a *set* of possible AllocStates per origin
 ## so that branches merge soundly (may-set: the union of both paths).
 
-import std/[tables, algorithm, sets, sequtils, strutils]
+import std/[tables, algorithm, os, sets, sequtils, strutils]
 import ir
 
 type
@@ -43,6 +43,8 @@ type
 
   Diag* = object
     line*: int
+    file*: string       ## the file `line` is in, where it is not the one analysed (a description
+                        ## can hold the functions of several)
     code*: string
     msg*: string
     sev*: Severity
@@ -121,6 +123,8 @@ type
     settled*: int      ## functions no check left unchecked: for each check it either ran or the
                        ## function holds nothing it looks at
 
+  FuncStatus* = tuple[adopted, green, vouched: bool]
+
   ProjectUnit* = object
     ## What one analysed translation unit contributes to PROJECT-level coverage: its
     ## functions and, per function, whether it is adopted and GREEN. Merging these lets a
@@ -128,9 +132,13 @@ type
     ## GREEN that rests on nothing unverified) can span the project instead of stopping at
     ## every file boundary.
     funcs*: seq[Func]
+    source*: string            ## the file a description is about (`Program.source`)
     imports*: seq[ImportDecl]  ## functions defined elsewhere, as this file takes them to be
-    status*: Table[string, tuple[adopted, green, vouched: bool]]
-    flows*: seq[FlowInfo]   ## this file's entry-point flows, re-resolved by projectCoverage
+    status*: Table[string, FuncStatus]  ## by `funcKey`
+    entries*: seq[string]   ## the functions no other adopted function of the file calls, by key
+    reached*: seq[tuple[fn: Func, status: FuncStatus, finding: string]]
+                            ## the template instances and the functions of included files its
+                            ## functions call, with the first finding of each that has one
     unsafeVouches*: seq[tuple[fn: string, line: int, code: string]]   ## its `@unsafe` trust residue
     blocks*: int            ## its block-level `@koichiro` adoptions
     contractPackages*: seq[ContractPackage]  ## the shipped contract sets it applied
@@ -156,14 +164,6 @@ type
     ## `amb` the set that a join already found bound on one side and rebound on the other:
     ## both travel with the path, because a handle that may point at an unrelated object must
     ## not be identified with a resource at the next join either.
-
-  LabelDeposit = tuple[st: StateMap, nst: NullState,
-                       tie: Table[string, tuple[other: string, srcDisp: string,
-                                                resDisp: string, line: int, isResult: bool]],
-                       stale: HashSet[string], mv: Table[string, int]]
-    ## a state deposited on a forward-goto's target label. The realloc facts ride along: a
-    ## `goto` that leaves while a realloc pair is unsettled must not have that fact laundered
-    ## by whichever edge happens to reach the label last.
 
   PredFacts = Table[string, tuple[exact: bool, val: int]]
     ## CORRELATED BRANCHES: what THIS path has learned about the stable scalars it tested.
@@ -322,7 +322,7 @@ type
                                      ## jumps to top-level labels. Every other goto is refused
                                      ## where it stands (UNSTRUCTURED_GOTO), so the function stays
                                      ## red while its modelable gotos are still followed.
-    pendingLabels: Table[string, seq[LabelDeposit]]
+    pendingLabels: Table[string, seq[PathState]]
                                      ## label name -> states deposited by forward gotos
                                      ## not yet merged; drained when the label is reached.
     tryFrames: seq[seq[TryDeposit]]
@@ -371,7 +371,7 @@ type
     nulledByRelease: HashSet[string]
     tryFrames: seq[seq[TryDeposit]]
     movedHandles: Table[string, int]
-    pendingLabels: Table[string, seq[LabelDeposit]]
+    pendingLabels: Table[string, seq[PathState]]
       ## goto-exit deposits are snapshot/restored across fixpoint passes too: a forward
       ## goto OUT of a loop must deposit once (from the final diag pass), not once per dry
       ## run — else the post-loop label would merge stale duplicate exit states.
@@ -530,7 +530,7 @@ proc sameOriginKind(a: Analyzer, o1, o2: int): bool =
   ## per-origin property sets agree, so unifying them at a join loses no check.
   for s in [a.borrowedOrigins, a.arenaObjects, a.contractOrigins, a.raiiOrigins,
             a.undeclaredParams, a.fieldOrigins, a.adoptedOrigins,
-            a.leakedOrigins, a.throwReported, a.longjmpReported]:
+            a.throwReported, a.longjmpReported]:
     if (o1 in s) != (o2 in s): return false
   (o1 in a.arenaOf) == (o2 in a.arenaOf)
 
@@ -871,6 +871,8 @@ proc reallocUnsettled(a: var Analyzer, key, disp: string, line: int, verb: strin
   false
 
 proc checkOwnedReturn(a: var Analyzer, s: Stmt, st: StateMap, nst: NullState)
+
+proc leakOne(a: var Analyzer, o: int, st: StateMap, atExit = true)
 
 proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) =
   # A handle given a new identity here is of known provenance again, whatever an earlier
@@ -1417,6 +1419,16 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
     nst.del s.keyA                  # rebound: no longer the null constant
     let o = a.nextOrigin
     inc a.nextOrigin
+    # in a loop, `o` still stands for what this allocation gave on the turn before: if nothing
+    # released it and no other name holds it, this is where it is lost
+    var held = false
+    for k, other in a.varOrigin:
+      if other == o and k != s.keyA: held = true
+    if not held and asOwned in st.getOrDefault(o) and o notin a.leakedOrigins and
+       o notin a.fieldOrigins:
+      a.originRes[o] = s.b
+      a.originDecl[o] = s.line
+      a.leakOne(o, st, atExit = false)
     a.varOrigin[s.keyA] = o
     a.interiorVar[s.keyA] = false
     a.originRes[o] = s.b
@@ -1691,6 +1703,8 @@ proc applyInstr(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState) 
       # the handle was rebound to something koichiro cannot place, so this release is the
       # default-red question — never a double free of the resource it used to name
       if a.curCovered: a.untrackedRelease(s.line, s.a)
+      # (on another path into a loop it holds what an earlier turn allocated: released here)
+      if s.keyA in a.varOrigin: st[a.varOrigin[s.keyA]] = {asFreed}
       return
     let o = a.originOf(s.keyA, s.a, s.line)
     if o < 0: return
@@ -2009,42 +2023,59 @@ proc scanLeaks(a: var Analyzer, st: StateMap) =
   ## (reported once, at its declaration line) so multiple exits don't double-report.
   a.scanLeftover(st)
   for o in 0 ..< a.nextOrigin:
-    if o in st and asOwned in st[o] and o notin a.leakedOrigins:
-      if o in a.borrowedOrigins or
-         asMaybeFreed in st[o] or o in a.undeclaredParams or o in a.raiiOrigins:
-        discard
-      elif o in a.fieldOrigins:
-        a.fieldExitLeak(o, st)
-      elif o in a.contractOrigins:
-        a.leakedOrigins.incl o
-        let kind = a.contractKind.getOrDefault(o, "frees")
-        a.addDiag(a.originDecl[o], "CONTRACT_NOT_HONORED",
-          "'" & a.originDisp.getOrDefault(o, "?") & "' is declared " & a.contractWord(kind) &
-          (if kind == "frees": " but is not freed"
-           else: " but nothing here is shown to take it over: it is not released, handed on, " &
-                 "or stored where koichiro follows it, and the caller has given it up"))
-      elif a.hasFinally and not a.passedFinally:
-        # opt-in single-funnel discipline: this path exits still owning the resource WITHOUT
-        # routing through the declared `@goto_finally` cleanup — a bypass, not a bare leak.
-        # The fix is to funnel the release (`goto <funnel>`), so say that precisely.
-        a.leakedOrigins.incl o
-        a.addDiag(a.originDecl[o], "FINALLY_BYPASSED",
-          "'" & a.originRes.getOrDefault(o, "?") & "' is owned here but this path exits without " &
-          "routing through the declared cleanup funnel '" & a.finallyName & "' — `goto " &
-          a.finallyName & "` so the release happens at the funnel (declared `@goto_finally`).")
-      else:
-        a.leakedOrigins.incl o
-        # Only a DECLARED resource can be a definite leak. If its ownership is undeclared
-        # (a plain malloc with no `@mem`), the allocation site already emitted
-        # UNKNOWN_RESOURCE ("declare it") — koichiro does NOT also assert LEAK: with the
-        # ownership model undeclared, whether this must be freed HERE is unknown, so a
-        # "definite leak" would be a false accusation on top of the honest refusal. Once
-        # declared (`@mem`), the leak scan verifies it. (Every LEAK test declares its
-        # resource, so this suppresses only the double-report, not real detection.)
-        let resName = a.originRes.getOrDefault(o, "")
-        if resName in a.prog.resources:
-          a.addDiag(a.originDecl[o], "LEAK",
-            "leak: '" & resName & "' allocated here is never freed or moved")
+    if o in st and asOwned in st[o] and o notin a.leakedOrigins: a.leakOne(o, st)
+
+proc leakOne(a: var Analyzer, o: int, st: StateMap, atExit = true) =
+  ## Report one origin nothing will release any more: at an exit of the function, or — with
+  ## `atExit` off — on a path that gave up the last name it had.
+  if o in a.borrowedOrigins or
+     asMaybeFreed in st[o] or o in a.undeclaredParams or o in a.raiiOrigins:
+    discard
+  elif o in a.fieldOrigins:
+    a.fieldExitLeak(o, st)
+  elif o in a.contractOrigins:
+    a.leakedOrigins.incl o
+    let kind = a.contractKind.getOrDefault(o, "frees")
+    a.addDiag(a.originDecl[o], "CONTRACT_NOT_HONORED",
+      "'" & a.originDisp.getOrDefault(o, "?") & "' is declared " & a.contractWord(kind) &
+      (if kind == "frees": " but is not freed"
+       else: " but nothing here is shown to take it over: it is not released, handed on, " &
+             "or stored where koichiro follows it, and the caller has given it up"))
+  elif atExit and a.hasFinally and not a.passedFinally:
+    # opt-in single-funnel discipline: this path exits still owning the resource WITHOUT
+    # routing through the declared `@goto_finally` cleanup — a bypass, not a bare leak.
+    # The fix is to funnel the release (`goto <funnel>`), so say that precisely.
+    a.leakedOrigins.incl o
+    a.addDiag(a.originDecl[o], "FINALLY_BYPASSED",
+      "'" & a.originRes.getOrDefault(o, "?") & "' is owned here but this path exits without " &
+      "routing through the declared cleanup funnel '" & a.finallyName & "' — `goto " &
+      a.finallyName & "` so the release happens at the funnel (declared `@goto_finally`).")
+  else:
+    a.leakedOrigins.incl o
+    # Only a DECLARED resource can be a definite leak. If its ownership is undeclared
+    # (a plain malloc with no `@mem`), the allocation site already emitted
+    # UNKNOWN_RESOURCE ("declare it") — koichiro does NOT also assert LEAK: with the
+    # ownership model undeclared, whether this must be freed HERE is unknown, so a
+    # "definite leak" would be a false accusation on top of the honest refusal. Once
+    # declared (`@mem`), the leak scan verifies it. (Every LEAK test declares its
+    # resource, so this suppresses only the double-report, not real detection.)
+    let resName = a.originRes.getOrDefault(o, "")
+    if resName in a.prog.resources:
+      a.addDiag(a.originDecl[o], "LEAK",
+        "leak: '" & resName & "' allocated here is never freed or moved")
+
+proc leakOrphans(a: var Analyzer, st: var StateMap) =
+  ## Report what the path that ends here still owns and no longer names (`if (c) p = malloc(2);`
+  ## over a `p` that holds a block): nothing on it can release that any more. It has to be said
+  ## before the path joins others, where the variable names one object for all of them and the
+  ## one left behind on this path cannot be told from what `p` holds on the rest.
+  var named: HashSet[int]
+  for _, o in a.varOrigin: named.incl o
+  for o in 0 ..< a.nextOrigin:
+    if o in named or asOwned notin st.getOrDefault(o) or o in a.fieldOrigins or
+       o in a.raiiOrigins or o in a.borrowedOrigins or o in a.undeclaredParams: continue
+    if o notin a.leakedOrigins: a.leakOne(o, st, atExit = false)
+    st.del o
 
 proc checkReturn(a: var Analyzer, s: Stmt, st: var StateMap, nst: NullState) =
   ## A `return <var>` leaves the function carrying that pointer. Two escape bugs
@@ -2206,6 +2237,14 @@ proc dropOrphanedFreed(st: var StateMap, vo: Table[string, int]) =
     if o notin live and asOwned notin s and (asFreed in s or asMoved in s): drop.add o
   for o in drop: st.del o
 
+proc repeatsWhileNull(s: Stmt, st: var StateMap, vo: Table[string, int]) =
+  ## The way back to the start of a loop tested at its end: it is taken only while the pointers
+  ## `whileNull` names are null, and a null pointer owns nothing.
+  if not s.doWhile: return
+  for p in s.whileNull:
+    let o = vo.getOrDefault(p.key, -1)
+    if o >= 0 and asOwned in st.getOrDefault(o): st[o] = {}
+
 proc joinBindings(a: var Analyzer, st: var StateMap,
                   other: Table[string, int], otherInterior: Table[string, bool],
                   otherOff: Table[string, int],
@@ -2312,6 +2351,29 @@ proc joinBindings(a: var Analyzer, st: var StateMap,
     a.varOrigin.del k
     a.interiorVar.del k
 
+proc currentPath(a: Analyzer, st: StateMap, nst: NullState): PathState =
+  (st, nst, a.varOrigin, a.interiorVar, a.interiorOff, a.unknownOrigin, a.ambiguousHandles,
+   a.reallocTie, a.staleAfterRealloc, a.movedHandles)
+
+proc enterJoin(a: var Analyzer, paths: seq[PathState], st: var StateMap, nst: var NullState) =
+  ## Continue from the join of `paths` (at least one): states merged, bindings reconciled.
+  st = paths[0].st
+  nst = paths[0].nst
+  a.varOrigin = paths[0].vo; a.interiorVar = paths[0].iv; a.interiorOff = paths[0].io
+  a.unknownOrigin = paths[0].uo; a.ambiguousHandles = paths[0].amb
+  a.reallocTie = paths[0].tie; a.staleAfterRealloc = paths[0].stale
+  a.movedHandles = paths[0].mv
+  for k in 1 ..< paths.len:
+    mergeStateInto(st, paths[k].st)
+    mergeNullInto(nst, paths[k].nst)
+    a.joinBindings(st, paths[k].vo, paths[k].iv, paths[k].io, paths[k].uo, paths[k].amb,
+                   paths[k].tie, paths[k].stale, paths[k].mv)
+
+proc settled(ps: PathState): PathState =
+  ## A path at a join, with what it released and no longer names dropped (see dropOrphanedFreed).
+  result = ps
+  dropOrphanedFreed(result.st, result.vo)
+
 proc analyzeIteration(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState): bool
 
 proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
@@ -2338,25 +2400,17 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
       # join point. Merge every incoming edge: the fall-through (unless this path is
       # already gone) plus every forward-goto state deposited for this label.
       if a.gotoMode:
-        var incoming: seq[LabelDeposit]
-        if not gone: incoming.add (st, nst, a.reallocTie, a.staleAfterRealloc, a.movedHandles)
+        # As at an if-join, what a variable names on each edge is reconciled with the states.
+        var incoming: seq[PathState]
+        if not gone:
+          a.leakOrphans(st)
+          incoming.add settled(a.currentPath(st, nst))
         if s.labelName in a.pendingLabels:
-          for p in a.pendingLabels[s.labelName]: incoming.add p
+          for p in a.pendingLabels[s.labelName]: incoming.add settled(p)
           a.pendingLabels.del s.labelName
         if incoming.len > 0:
-          var mst = incoming[0].st
-          var mnst = incoming[0].nst
-          for i in 1 ..< incoming.len:
-            mergeStateInto(mst, incoming[i].st)
-            mergeNullInto(mnst, incoming[i].nst)
-          st = mst; nst = mnst; gone = false
-          # an unsettled realloc, and the staleness a settled one leaves behind, are may-facts
-          # here exactly as at an if-join: true on any incoming edge, true after it
-          for inc in incoming:
-            for k, v in inc.tie:
-              if k notin a.reallocTie: a.reallocTie[k] = v
-            for k in inc.stale: a.staleAfterRealloc.incl k
-            for k, o in inc.mv: a.movedHandles[k] = o
+          a.enterJoin(incoming, st, nst)
+          gone = false
         # incoming.len == 0: a label nothing reaches (dead) — stay gone.
       # not gotoMode: the label is inert; its body was lowered inline after it.
       continue
@@ -2387,9 +2441,11 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
         a.scanLongjmp(s, st, nst)
         if (s.off and 1) != 0: gone = true   # `longjmp` itself: nothing after it runs
       elif s.ik == ikBreak:
+        a.leakOrphans(st)
         a.breakStates.add (st, nst, a.varOrigin, a.interiorVar, a.interiorOff, a.unknownOrigin, a.ambiguousHandles, a.reallocTie, a.staleAfterRealloc, a.movedHandles)  # routed to the loop/switch exit join
         gone = true
       elif s.ik == ikContinue:
+        a.leakOrphans(st)
         a.continueStates.add (st, nst, a.varOrigin, a.interiorVar, a.interiorOff, a.unknownOrigin, a.ambiguousHandles, a.reallocTie, a.staleAfterRealloc, a.movedHandles) # routed to the loop back edge
         gone = true
       elif s.ik == ikGoto:
@@ -2398,9 +2454,8 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
           gone = true
         elif a.gotoMode and cast[int](s) in a.modelledGotos:
           # deposit the current state at the target's join bucket; this path leaves here.
-          if s.a in a.pendingLabels:
-            a.pendingLabels[s.a].add (st, nst, a.reallocTie, a.staleAfterRealloc, a.movedHandles)
-          else: a.pendingLabels[s.a] = @[(st, nst, a.reallocTie, a.staleAfterRealloc, a.movedHandles)]
+          a.leakOrphans(st)
+          a.pendingLabels.mgetOrPut(s.a, @[]).add a.currentPath(st, nst)
           gone = true
         elif a.curCovered:
           a.addDiag(s.line, "UNSTRUCTURED_GOTO", unstructuredGotoMsg)
@@ -2463,6 +2518,7 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
       let m0 = a.ambiguousHandles
       let mv0 = a.movedHandles
       let thenDiv = a.analyzeBody(s.thenBody, thenSt, thenN)
+      if not thenDiv: a.leakOrphans(thenSt)
       let mv1 = a.movedHandles
       let v1 = a.varOrigin
       let i1 = a.interiorVar
@@ -2503,6 +2559,7 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
           a.dischargeNull(s.condKey, elseSt)       # else-branch: condKey is null
           a.settleRealloc(s.condKey, false, elseN)
       let elseDiv = a.analyzeBody(s.elseBody, elseSt, elseN)
+      if not elseDiv: a.leakOrphans(elseSt)
       dropOrphanedFreed(elseSt, a.varOrigin)
 
       if thenDiv and elseDiv:
@@ -2677,11 +2734,13 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
           for k, o in a.movedHandles: newMoved[k] = o
         if not bodyDiverged:
           dropOrphanedFreed(bodySt, a.varOrigin)  # a replaced-and-released buffer no handle names
+          repeatsWhileNull(s, bodySt, a.varOrigin)
           mergeStateInto(newHead, bodySt)
           mergeNullInto(newHeadN, bodyN)
         for cs in a.continueStates:
           var cst = cs.st
           dropOrphanedFreed(cst, cs.vo)     # liveness as it was on THAT path
+          repeatsWhileNull(s, cst, cs.vo)
           mergeStateInto(newHead, cst)
           mergeNullInto(newHeadN, cs.nst)
         # every back edge's unknowns join into the head's (unknown outranks a binding)
@@ -2847,6 +2906,7 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
         var cn = nst
         let nBreaks = a.breakStates.len
         let d = a.analyzeBody(caseBody, cs, cn)
+        if not d: a.leakOrphans(cs)
         dropRepeats(a.diags, mark, caseStart)
         dropOrphanedFreed(cs, a.varOrigin)
         if not d:
@@ -2944,29 +3004,6 @@ proc containsLanding(body: seq[Stmt], id: int): bool =
     if containsLanding(s, id): return true
   false
 
-proc currentPath(a: Analyzer, st: StateMap, nst: NullState): PathState =
-  (st, nst, a.varOrigin, a.interiorVar, a.interiorOff, a.unknownOrigin, a.ambiguousHandles,
-   a.reallocTie, a.staleAfterRealloc, a.movedHandles)
-
-proc enterJoin(a: var Analyzer, paths: seq[PathState], st: var StateMap, nst: var NullState) =
-  ## Continue from the join of `paths` (at least one): states merged, bindings reconciled.
-  st = paths[0].st
-  nst = paths[0].nst
-  a.varOrigin = paths[0].vo; a.interiorVar = paths[0].iv; a.interiorOff = paths[0].io
-  a.unknownOrigin = paths[0].uo; a.ambiguousHandles = paths[0].amb
-  a.reallocTie = paths[0].tie; a.staleAfterRealloc = paths[0].stale
-  a.movedHandles = paths[0].mv
-  for k in 1 ..< paths.len:
-    mergeStateInto(st, paths[k].st)
-    mergeNullInto(nst, paths[k].nst)
-    a.joinBindings(st, paths[k].vo, paths[k].iv, paths[k].io, paths[k].uo, paths[k].amb,
-                   paths[k].tie, paths[k].stale, paths[k].mv)
-
-proc settled(ps: PathState): PathState =
-  ## A path at a join, with what it released and no longer names dropped (see dropOrphanedFreed).
-  result = ps
-  dropOrphanedFreed(result.st, result.vo)
-
 proc runLoopHeader(a: var Analyzer, s: Stmt, diverged: bool, st: var StateMap,
                    nst: var NullState): bool =
   ## The loop's own statements — a `for`'s increment, the effects of the condition — after the
@@ -3005,10 +3042,16 @@ proc runLoopHeader(a: var Analyzer, s: Stmt, diverged: bool, st: var StateMap,
 proc analyzeIteration(a: var Analyzer, s: Stmt, st: var StateMap, nst: var NullState): bool =
   ## One iteration of the loop `s` from the head state. Returns true when no path reaches the
   ## end of the iteration by falling through (as analyzeBody does).
+  if not s.doWhile:
+    for p in s.whileNull:                        # the test let the body run, so they are null
+      a.dischargeNull(p.key, st)
+      nst[p.key] = nkNull
   if s.headerAt < 0 or s.headerAt >= s.loopBody.len:
-    return a.analyzeBody(s.loopBody, st, nst)      # no statements of the loop's own
-  let diverged = a.analyzeBody(s.loopBody[0 ..< s.headerAt], st, nst)
-  a.runLoopHeader(s, diverged, st, nst)
+    result = a.analyzeBody(s.loopBody, st, nst)      # no statements of the loop's own
+  else:
+    let diverged = a.analyzeBody(s.loopBody[0 ..< s.headerAt], st, nst)
+    result = a.runLoopHeader(s, diverged, st, nst)
+  if not result: a.leakOrphans(st)
 
 proc analyzeFrom(a: var Analyzer, body: seq[Stmt], id: int, st: var StateMap,
                  nst: var NullState): bool =
@@ -3158,7 +3201,7 @@ proc analyzeFunc(a: var Analyzer, fn: Func, covered: bool) =
   a.curReturned = initHashSet[string]()
   a.curReleases = initHashSet[string]()
   (a.gotoMode, a.modelledGotos) = modelledGotos(fn.body, a.prog.noreturnLabels)
-  a.pendingLabels = initTable[string, seq[LabelDeposit]]()
+  a.pendingLabels = initTable[string, seq[PathState]]()
   a.tryFrames = @[]
   a.movedHandles = initTable[string, int]()
   a.breakStates = @[]
@@ -3371,25 +3414,69 @@ proc countAxes(fn: Func, ran: set[Axis], described: bool,
       left = true
   if not left: inc settled
 
-proc mergeKey(fn: Func): string =
-  ## The name a function is known by when several files are merged: a `static` one is
-  ## invisible outside its TU, so it is keyed per file and can never be confused with a
-  ## same-named static elsewhere.
-  if fn.isStatic and fn.file.len > 0: fn.file & "::" & fn.name else: fn.name
+proc funcKey*(fn: Func): string =
+  ## What a function is known by when several files are merged: its symbol, or its name where the
+  ## front end gives none. A `static` one is invisible outside its TU, so it is keyed per file and
+  ## can never be confused with a same-named static elsewhere.
+  let id = (if fn.symbol.len > 0: fn.symbol else: fn.name)
+  if fn.isStatic and fn.file.len > 0: fn.file & "::" & id else: id
 
-proc resolveCallee(callerFile, callee: string,
-                   byName: Table[string, string]): string =
-  ## The merge key a call edge resolves to: a `static` definition in the CALLER's own file
-  ## first (that is what the call can reach), else an external-linkage definition anywhere
-  ## in the project. Empty when nothing analysed defines it — the genuine outside.
-  let local = callerFile & "::" & callee
-  if local in byName: return local
-  if callee in byName: return callee
-  ""
+type
+  CallNode = object
+    shown: string            ## its name, with the finding that keeps it from being GREEN
+    status: FuncStatus
+    calls: seq[tuple[key, shown: string, kind: CallKind]]  ## `key` "" where nothing analysed is
+                             ## the function called
+  CallGraph = object
+    nodes: Table[string, CallNode]
 
-proc computeFlowCoverage(prog: Program,
-                         status: Table[string, tuple[adopted, green, vouched: bool]],
-                         cov: var CoverageStats) =
+proc callGraph(units: seq[ProjectUnit]): CallGraph =
+  ## The calls between the functions of `units`. A call names its function by symbol; the name
+  ## alone decides only where one of the two sides has no symbol (a description written without
+  ## them), and there only when a single function has it. A function reached through one file (a
+  ## template instance, a function of an included file) is known to that file's calls only.
+  var byName = initTable[string, seq[string]]()       # name, or file::name -> keys
+  proc within(unit: int, symbol: string): string = "#" & $unit & "#" & symbol
+  proc known(g: var CallGraph, key: string, fn: Func, status: FuncStatus, shown: string) =
+    g.nodes[key] = CallNode(shown: shown, status: status)
+  for i, u in units:
+    for fn in u.funcs:
+      let key = funcKey(fn)
+      result.known(key, fn, u.status.getOrDefault(key), fn.name)
+      let name = (if fn.isStatic and fn.file.len > 0: fn.file & "::" & fn.name else: fn.name)
+      if key notin byName.getOrDefault(name): byName.mgetOrPut(name, @[]).add key
+    for (fn, status, finding) in u.reached:
+      result.known(within(i, fn.symbol), fn, status,
+                   fn.name & (if finding.len > 0: " (" & finding & ")" else: ""))
+  proc resolve(g: CallGraph, unit: int, caller: Func, e: CallEdge): string =
+    if e.unsettled: return ""
+    if e.symbol.len > 0:
+      for key in [within(unit, e.symbol), caller.file & "::" & e.symbol, e.symbol]:
+        if key in g.nodes: return key
+    for name in [caller.file & "::" & e.callee, e.callee]:
+      var keys = byName.getOrDefault(name)
+      if e.symbol.len > 0:                          # a function with another symbol is another one
+        keys.keepItIf(it == name)
+      if keys.len == 1: return keys[0]
+      if keys.len > 1: return ""
+    ""
+  proc connect(g: var CallGraph, unit: int, key: string, fn: Func) =
+    for e in fn.calls:
+      if e.kind == ckKnown: continue                # a libc operation: a leaf of the flow
+      let callee = g.resolve(unit, fn, e)
+      let name = (if callee.len > 0: g.nodes[callee].shown
+                  elif e.callee.len > 0: e.callee
+                  else: "call whose function is not known (line " & $e.line & ")")
+      g.nodes[key].calls.add (callee, name, e.kind)
+  for i, u in units:
+    for fn in u.funcs: result.connect(i, funcKey(fn), fn)
+    for (fn, _, _) in u.reached: result.connect(i, within(i, fn.symbol), fn)
+
+proc covered(g: CallGraph, key: string): bool =
+  let st = g.nodes.getOrDefault(key).status
+  st.adopted and st.green and not st.vouched
+
+proc flowCoverage(units: seq[ProjectUnit], cov: var CoverageStats) =
   ## Per-flow / trusted-frontier coverage.
   ## A GREEN function is *verified* when its whole **contracted**-call dependency
   ## closure is itself covered (adopted + GREEN) — no trusted residue. A contracted
@@ -3397,77 +3484,64 @@ proc computeFlowCoverage(prog: Program,
   ## body koichiro never verified (the honest "your GREEN depends on unverified X").
   ## Uncontracted edges are not trust — they are RED at the caller (UNCONTRACTED_
   ## ESCAPE), so a GREEN function has none and the closure walks contracted edges only.
-  var adj = initTable[string, seq[string]]()      # caller -> contracted callees
-  var allAdj = initTable[string, seq[tuple[callee: string, kind: CallKind]]]() # + uncontracted
-  for fn in prog.funcs:
-    var outs: seq[string]
-    var allOuts: seq[tuple[callee: string, kind: CallKind]]
-    for e in fn.calls:
-      if e.kind == ckContracted: outs.add e.callee
-      if e.kind != ckKnown: allOuts.add (e.callee, e.kind)   # ownership edges (not libc)
-    if outs.len > 0: adj[fn.name] = outs
-    if allOuts.len > 0: allAdj[fn.name] = allOuts
+  let g = callGraph(units)
   var frontier = initHashSet[string]()
-  for fn in prog.funcs:
-    let st = status.getOrDefault(fn.name, (false, false, false))
-    if not (st.adopted and st.green) or not memRelevant(fn): continue  # GREEN roots only
-    var seen = initHashSet[string]()
-    var stack = adj.getOrDefault(fn.name, @[])
-    var clean = not st.vouched     # its own `@unsafe` is residue before any callee is walked
-    while stack.len > 0:
-      let c = stack.pop()
-      if c in seen: continue
-      seen.incl c
-      let cs = status.getOrDefault(c, (false, false, false))
-      if cs.adopted and cs.green and not cs.vouched:    # verified link — recurse in
-        for nx in adj.getOrDefault(c, @[]): stack.add nx
-      else:
-        clean = false                                    # rests on something unverified
-        if not cs.adopted: frontier.incl c               # uncovered -> trusted frontier
-        # (an adopted-but-RED callee is the RED axis, not trust residue: skip it here)
-    if clean:
-      inc cov.verified
-      cov.verifiedFuncs.incl fn.name
-  var fr: seq[string]
-  for x in frontier: fr.add x
-  cov.trustedFrontier = sorted(fr)
+  for u in units:
+    for fn in u.funcs:
+      let root = funcKey(fn)
+      let st = g.nodes[root].status
+      if not (st.adopted and st.green) or not memRelevant(fn): continue  # GREEN roots only
+      var seen = [root].toHashSet
+      var stack = @[root]
+      var clean = not st.vouched     # its own `@unsafe` is residue before any callee is walked
+      while stack.len > 0:
+        for e in g.nodes[stack.pop()].calls:
+          if e.kind != ckContracted: continue
+          if e.key.len > 0 and g.covered(e.key):            # verified link — recurse in
+            if not seen.containsOrIncl(e.key): stack.add e.key
+          else:
+            clean = false                                    # rests on something unverified
+            if e.key.len == 0 or not g.nodes[e.key].status.adopted:
+              # report the bare name: what the reader must cover / annotate next
+              let at = e.shown.rfind("::")
+              frontier.incl (if at >= 0: e.shown[at + 2 .. ^1] else: e.shown)
+            # (an adopted-but-RED callee is the RED axis, not trust residue: skip it here)
+      if clean:
+        inc cov.verified
+        cov.verifiedFuncs.incl root
+  for x in frontier: cov.trustedFrontier.add x
+  cov.trustedFrontier.sort()
 
   # --- per-flow view: entry points + their blockers --------------------
-  # An entry point is an adopted, memory-relevant function that no *other* adopted
-  # function calls (the root of an ownership flow — the WebAPI handler image).
-  var calledByAdopted = initHashSet[string]()
-  for fn in prog.funcs:
-    let st = status.getOrDefault(fn.name, (false, false, false))
-    if not st.adopted: continue
-    for e in allAdj.getOrDefault(fn.name, @[]): calledByAdopted.incl e.callee
-  for fn in prog.funcs:
-    let st = status.getOrDefault(fn.name, (false, false, false))
-    if not st.adopted or not memRelevant(fn): continue
-    if fn.name in calledByAdopted: continue              # not a root
-    # BFS all ownership edges from the entry; collect blockers.
-    var blockers = initHashSet[string]()
-    var seen = initHashSet[string]()
-    var stack = @[fn.name]
-    while stack.len > 0:
-      let c = stack.pop()
-      if c in seen: continue
-      seen.incl c
-      for e in allAdj.getOrDefault(c, @[]):
-        let es = status.getOrDefault(e.callee, (false, false, false))
-        if e.kind == ckUncontracted:
-          blockers.incl e.callee                          # RED escape boundary
-        elif es.adopted and es.green and not es.vouched:
-          stack.add e.callee                              # verified link — follow
-        elif not es.adopted:
-          blockers.incl e.callee                          # trusted frontier
-        else:
-          blockers.incl e.callee                          # adopted but RED
-    var bl: seq[string]
-    for b in blockers: bl.add b
-    cov.flows.add FlowInfo(entry: fn.name,
-                           verified: st.green and bl.len == 0 and not st.vouched,
-                           blockers: sorted(bl))
+  for u in units:
+    for entry in u.entries:
+      # every ownership edge from the entry; what is not covered blocks it
+      var blockers = initHashSet[string]()
+      var seen = [entry].toHashSet
+      var stack = @[entry]
+      while stack.len > 0:
+        for e in g.nodes[stack.pop()].calls:
+          if e.kind != ckUncontracted and e.key.len > 0 and g.covered(e.key):
+            if not seen.containsOrIncl(e.key): stack.add e.key
+          else: blockers.incl e.shown
+      var bl: seq[string]
+      for b in blockers: bl.add b
+      cov.flows.add FlowInfo(entry: g.nodes[entry].shown,
+                             verified: g.covered(entry) and bl.len == 0, blockers: sorted(bl))
   cov.flows.sort(proc (x, y: FlowInfo): int = cmp(x.entry, y.entry))
+
+proc entryPoints(unit: ProjectUnit): seq[string] =
+  ## An entry point is an adopted, memory-relevant function that no *other* adopted function of
+  ## the file calls (the root of an ownership flow — the WebAPI handler image).
+  let g = callGraph(@[unit])
+  var called = initHashSet[string]()
+  for key, node in g.nodes:
+    if not node.status.adopted: continue
+    for e in node.calls:
+      if e.key.len > 0: called.incl e.key
+  for fn in unit.funcs:
+    let key = funcKey(fn)
+    if g.nodes[key].status.adopted and memRelevant(fn) and key notin called: result.add key
 
 type SpBound = object
   ## SPATIAL: what a validated scalar value is known to satisfy on a path. Either a
@@ -4593,25 +4667,68 @@ proc axesOf*(prog: Program, fn: Func): set[Axis] =
   if prog.typecheckAll or fn.name in prog.typecheckFuncs: result.incl axUnions
   if prog.refAll or fn.name in prog.refFuncs: result.incl axRefs
 
+proc runChecks(a: var Analyzer, prog: Program, fn: Func, axes: set[Axis]) =
+  ## Every check that applies to `fn`, its findings added to `a.diags`.
+  a.analyzeFunc(fn, axOwnership in axes)
+  # SPATIAL (bounds) axis — independent opt-in (`@spatial`), so temporal-only files
+  # are never bounds-checked. Emitted findings join the gate like any other.
+  if axBounds in axes:
+    for d in analyzeSpatial(fn): a.diags.add d
+  # CONCURRENCY (lock discipline) axis — independent opt-in (`@threadsafe`).
+  if axLocks in axes:
+    for d in analyzeLocks(fn, prog.lockOrder, prog.quarantined):
+      # a declared `@calls` set is reported once, by the ownership check when it ran
+      if axOwnership in axes and d.code in fnTargetCodes: continue
+      a.diags.add d
+  elif fn.callsUnshared:
+    # what such a function relies on is for every caller to keep, opted in or not
+    for d in analyzeLocks(fn, prog.lockOrder, prog.quarantined):
+      if d.code == "NOT_UNSHARED": a.diags.add d
+  # INIT (definite-assignment) axis — independent opt-in (`@initcheck`).
+  if axInit in axes:
+    for d in analyzeInit(fn): a.diags.add d
+  # TYPE-CONFUSION (tagged union) axis — independent opt-in (`@typecheck`).
+  if axUnions in axes:
+    for d in analyzeTypeConfusion(fn): a.diags.add d
+  # REFERENCE VALIDITY axis — independent opt-in (`@refcheck`). The promise of a function
+  # that declares `@preserves` is checked on every function, opted in or not.
+  for d in analyzeRefs(fn, axRefs in axes): a.diags.add d
+  # REFERENCE COUNTING — the shares of the types declared `@refcounted`, part of the
+  # ownership axis: a file that declares none has nothing to follow.
+  if axOwnership in axes and prog.counted.len > 0:
+    for d in analyzeCounts(prog, fn): a.diags.add d
+
+proc verdictOf(found: seq[Diag], fn: Func, adopted: bool, vouches: HashSet[int]):
+    tuple[fn: Func, status: FuncStatus, finding: string] =
+  ## Where a function stands given the findings on it, with the first one no `@unsafe` answers for.
+  result.fn = fn
+  for d in found:
+    if d.sev != sevError: continue
+    if d.line in vouches: result.status.vouched = true
+    elif result.finding.len == 0:
+      result.finding = d.code & " at " & fn.file.extractFilename & ":" & $d.line
+  result.status.adopted = adopted
+  result.status.green = adopted and result.finding.len == 0
+
 proc analyzeFull*(prog: Program): tuple[diags: seq[Diag], cov: CoverageStats, unit: ProjectUnit] =
   ## Analyze + compute adoption/safety coverage. `analyze*` is the diags-only view. `unit` is
   ## this file's contribution to PROJECT coverage (see projectCoverage).
   var a = Analyzer(prog: prog)
   var cov: CoverageStats
   var unit = ProjectUnit(funcs: prog.funcs, resources: prog.resources,
-                         status: initTable[string, tuple[adopted, green, vouched: bool]]())
+                         status: initTable[string, FuncStatus]())
   # A file with no `@koichiro` marker is un-adopted: treat it as all-covered for GATING
   # (a single-file / fixture check), but NOT as adopted for the coverage metric — a
   # marker turns opt-in ON.
-  # name -> (adopted, green) so the coverage graph below can ask, for any callee,
-  # whether its body is itself covered + clean (verified) or trusted residue.
-  var status = initTable[string, tuple[adopted, green, vouched: bool]]()
   if prog.funcs.len > 0:
     for fn in prog.funcs:
       let axes = axesOf(prog, fn)
       let adopted = prog.allCovered or fn.name in prog.coveredFuncs  # explicit marker only
       let mark = a.diags.len
-      a.analyzeFunc(fn, axOwnership in axes)
+      a.runChecks(prog, fn, axes)
+      let elsewhere = prog.source.len > 0 and fn.file.len > 0 and fn.file != prog.source
+      if elsewhere:
+        for i in mark ..< a.diags.len: a.diags[i].file = fn.file
       if a.curReturned.len > 0:
         var names: seq[string]
         for r in a.curReturned: names.add r
@@ -4620,46 +4737,18 @@ proc analyzeFull*(prog: Program): tuple[diags: seq[Diag], cov: CoverageStats, un
         var names: seq[string]
         for r in a.curReleases: names.add r
         unit.releases[fn.name] = names
-      # SPATIAL (bounds) axis — independent opt-in (`@spatial`), so temporal-only files
-      # are never bounds-checked. Emitted findings join the gate like any other.
-      if axBounds in axes:
-        for d in analyzeSpatial(fn): a.diags.add d
-      # CONCURRENCY (lock discipline) axis — independent opt-in (`@threadsafe`).
-      if axLocks in axes:
-        for d in analyzeLocks(fn, prog.lockOrder, prog.quarantined):
-          # a declared `@calls` set is reported once, by the ownership check when it ran
-          if axOwnership in axes and d.code in fnTargetCodes: continue
-          a.diags.add d
-      elif fn.callsUnshared:
-        # what such a function relies on is for every caller to keep, opted in or not
-        for d in analyzeLocks(fn, prog.lockOrder, prog.quarantined):
-          if d.code == "NOT_UNSHARED": a.diags.add d
-      # INIT (definite-assignment) axis — independent opt-in (`@initcheck`).
-      if axInit in axes:
-        for d in analyzeInit(fn): a.diags.add d
-      # TYPE-CONFUSION (tagged union) axis — independent opt-in (`@typecheck`).
-      if axUnions in axes:
-        for d in analyzeTypeConfusion(fn): a.diags.add d
-      # REFERENCE VALIDITY axis — independent opt-in (`@refcheck`). The promise of a function
-      # that declares `@preserves` is checked on every function, opted in or not.
-      for d in analyzeRefs(fn, axRefs in axes): a.diags.add d
-      # REFERENCE COUNTING — the shares of the types declared `@refcounted`, part of the
-      # ownership axis: a file that declares none has nothing to follow.
-      if axOwnership in axes and prog.counted.len > 0:
-        for d in analyzeCounts(prog, fn): a.diags.add d
       var hasRed = false
       var vouched = false
       for i in mark ..< a.diags.len:
         if a.diags[i].sev != sevError: continue
-        if a.diags[i].line in prog.quarantined:
+        if a.diags[i].line in prog.quarantined and not elsewhere:
           # an `@unsafe` that actually suppresses something: the author is asserting what
           # koichiro could not check. GREEN, because the boundary is declared — never `verified`.
           vouched = true
           cov.unsafeVouches.add (fn: fn.name, line: a.diags[i].line, code: a.diags[i].code)
         else: hasRed = true
       if fn.name.len > 0:
-        status[fn.name] = (adopted, adopted and not hasRed, vouched)
-        unit.status[mergeKey(fn)] = (adopted, adopted and not hasRed, vouched)
+        unit.status[funcKey(fn)] = (adopted, adopted and not hasRed, vouched)
       inc cov.allFuncs
       countAxes(fn, axes, prog.described, cov.axes, cov.settled)
       if memRelevant(fn):
@@ -4667,14 +4756,30 @@ proc analyzeFull*(prog: Program): tuple[diags: seq[Diag], cov: CoverageStats, un
         if adopted:
           inc cov.adopted
           if hasRed: inc cov.red else: inc cov.green
-    computeFlowCoverage(prog, status, cov)
+    # what these functions call outside the file's own: checked the same way, for the verdict
+    # only. A finding there is reported where the file it is in is analysed.
+    for fn in prog.reached:
+      let mark = a.diags.len
+      a.runChecks(prog, fn, axesOf(prog, fn))
+      let adopted = prog.allCovered or fn.name in prog.coveredFuncs
+      unit.reached.add verdictOf(a.diags[mark .. ^1], fn, adopted, prog.quarantined)
+      a.diags.setLen(mark)
+    for h in prog.headers:
+      var other = Analyzer(prog: h)
+      for fn in h.funcs:
+        let mark = other.diags.len
+        other.runChecks(h, fn, axesOf(h, fn))
+        let adopted = h.allCovered or fn.name in h.coveredFuncs
+        unit.reached.add verdictOf(other.diags[mark .. ^1], fn, adopted, h.quarantined)
+    unit.entries = entryPoints(unit)
+    flowCoverage(@[unit], cov)
     unit.allFuncs = cov.allFuncs
     unit.axes = cov.axes
     unit.settled = cov.settled
     cov.blocks = prog.coveredBlocks.len
-    unit.flows = cov.flows
     unit.unsafeVouches = cov.unsafeVouches
     unit.imports = prog.imports
+    unit.source = prog.source
     unit.lockSections = prog.lockSections
     unit.blocks = cov.blocks
     unit.contractPackages = prog.contractPackages
@@ -4686,7 +4791,7 @@ proc analyzeFull*(prog: Program): tuple[diags: seq[Diag], cov: CoverageStats, un
     var kept: seq[Diag]
     var covered = initHashSet[int]()
     for d in a.diags:
-      if d.line in prog.quarantined: covered.incl d.line
+      if d.line in prog.quarantined and d.file.len == 0: covered.incl d.line
       else: kept.add d
     a.diags = kept
     for ln in prog.quarantined:
@@ -4722,7 +4827,8 @@ proc analyzeFull*(prog: Program): tuple[diags: seq[Diag], cov: CoverageStats, un
     # the contracts go by their names: the source described has no C comments to write them in
     for d in a.diags.mitems: d.msg = d.msg.replace("@", "")
   a.diags.sort(proc (x, y: Diag): int =
-    result = cmp(x.line, y.line)
+    result = cmp(x.file, y.file)
+    if result == 0: result = cmp(x.line, y.line)
     if result == 0: result = cmp(x.code, y.code))
   (a.diags, cov, unit)
 
@@ -4876,10 +4982,11 @@ proc sectionFindings*(units: seq[ProjectUnit]): seq[tuple[unit: int, diag: Diag]
   for ui, u in units:
     for s in u.lockSections:
       let here: Said = (ui, s.name, s.lock, s.file, s.line)
+      let at = (if u.source.len > 0 and s.file != u.source: s.file else: "")
       if s.name notin lockOf: lockOf[s.name] = here
       elif lockOf[s.name].lock != s.lock:
         let o = lockOf[s.name]
-        result.add (ui, Diag(line: s.line, code: "LOCK_SECTION_MISMATCH", sev: sevError,
+        result.add (ui, Diag(line: s.line, file: at, code: "LOCK_SECTION_MISMATCH", sev: sevError,
           msg: "the section '" & s.name & "' names another lock here than at " & o.file & ":" &
                $o.line & ": threads that hold one do not keep out those that hold the other. " &
                "Give them different names, or declare `@lock_class` on the lock when it is one " &
@@ -4888,7 +4995,7 @@ proc sectionFindings*(units: seq[ProjectUnit]): seq[tuple[unit: int, diag: Diag]
       if s.data notin nameOf: nameOf[s.data] = here
       elif nameOf[s.data].name != s.name:
         let o = nameOf[s.data]
-        result.add (ui, Diag(line: s.line, code: "LOCK_SECTION_MISMATCH", sev: sevError,
+        result.add (ui, Diag(line: s.line, file: at, code: "LOCK_SECTION_MISMATCH", sev: sevError,
           msg: "'" & s.disp & "' is used here in the section '" & s.name & "', and at " & o.file &
                ":" & $o.line & " in the section '" & o.name & "': two locks for the same data " &
                "protect it from neither side."))
@@ -4900,14 +5007,14 @@ proc projectCoverage*(units: seq[ProjectUnit]): CoverageStats =
   ## that file's verdict, so a GREEN function whose dependencies are all analysed and GREEN
   ## counts as `verified` — and `trustedFrontier` narrows to the names nothing in the project
   ## defines (the genuine outside: a library shipped as a binary, the OS, an FFI edge).
-  var status = initTable[string, tuple[adopted, green, vouched: bool]]()
-  var byName = initTable[string, string]()      # merge key -> itself (membership + resolution)
-  var funcs: seq[Func]
   for u in units:
     for fn in u.funcs:
-      funcs.add fn
-      byName[mergeKey(fn)] = mergeKey(fn)
-    for k, v in u.status: status[k] = v
+      if not memRelevant(fn): continue
+      inc result.totalMem
+      let st = u.status.getOrDefault(funcKey(fn))
+      if st.adopted:
+        inc result.adopted
+        if st.green: inc result.green else: inc result.red
     for v in u.unsafeVouches: result.unsafeVouches.add v
     result.blocks += u.blocks
     result.allFuncs += u.allFuncs
@@ -4922,65 +5029,4 @@ proc projectCoverage*(units: seq[ProjectUnit]): CoverageStats =
         if have.name == pk.name and have.file == pk.file and have.line == pk.line:
           seen = true; break
       if not seen: result.contractPackages.add pk
-  # contracted adjacency over merge keys
-  var adj = initTable[string, seq[string]]()
-  for fn in funcs:
-    var outs: seq[string]
-    for e in fn.calls:
-      if e.kind != ckContracted: continue
-      let k = resolveCallee(fn.file, e.callee, byName)
-      outs.add (if k.len > 0: k else: e.callee)   # unresolved stays a name: the outside
-    if outs.len > 0: adj[mergeKey(fn)] = outs
-  var frontier = initHashSet[string]()
-  for fn in funcs:
-    let key = mergeKey(fn)
-    let st = status.getOrDefault(key, (false, false, false))
-    if not memRelevant(fn): continue
-    inc result.totalMem
-    if st.adopted:
-      inc result.adopted
-      if st.green: inc result.green else: inc result.red
-    if not (st.adopted and st.green): continue
-    var seen = initHashSet[string]()
-    var stack = adj.getOrDefault(key, @[])
-    var clean = not st.vouched     # its own `@unsafe` is residue before any callee is walked
-    while stack.len > 0:
-      let c = stack.pop()
-      if c in seen: continue
-      seen.incl c
-      let cs = status.getOrDefault(c, (false, false, false))
-      if cs.adopted and cs.green and not cs.vouched:
-        for nx in adj.getOrDefault(c, @[]): stack.add nx
-      else:
-        clean = false
-        if not cs.adopted:
-          # report the bare name: what the reader must cover / annotate next
-          let bare = (let i = c.rfind("::"); if i >= 0: c[i + 2 .. ^1] else: c)
-          frontier.incl bare
-    if clean:
-      inc result.verified
-      result.verifiedFuncs.incl key
-  var fr: seq[string]
-  for x in frontier: fr.add x
-  result.trustedFrontier = sorted(fr)
-  # Flows, re-resolved against the project: a blocker that another analysed file defines and
-  # keeps GREEN is no longer a blocker, and a flow with none left is verified.
-  var fileOfFunc = initTable[string, string]()
-  for fn in funcs:
-    if fn.name notin fileOfFunc: fileOfFunc[fn.name] = fn.file
-  for u in units:
-    for fl in u.flows:
-      var f = fl
-      var left: seq[string]
-      for b in fl.blockers:
-        let k = resolveCallee(fileOfFunc.getOrDefault(fl.entry, ""), b, byName)
-        let bs = status.getOrDefault((if k.len > 0: k else: b), (false, false, false))
-        if not (bs.adopted and bs.green) or bs.vouched: left.add b
-      f.blockers = left
-      # the entry itself must be GREEN, and its OWN `@unsafe` is residue too — a flow cannot be
-      # verified because everything it calls is, while the entry has a finding or rests on an
-      # assertion koichiro could not check
-      let ek = resolveCallee(fileOfFunc.getOrDefault(fl.entry, ""), fl.entry, byName)
-      let es = status.getOrDefault((if ek.len > 0: ek else: fl.entry), (false, false, false))
-      f.verified = left.len == 0 and es.adopted and es.green and not es.vouched
-      result.flows.add f
+  flowCoverage(units, result)

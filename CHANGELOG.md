@@ -56,6 +56,39 @@ and the JSON output may change in any minor version.
   declared parameter, taking its address — by both checks. A value whose targets are not known is
   `FN_TARGET_UNPROVEN`, and a call through a pointer whose set a store breaks relies on nothing:
   `FN_TARGETS_NOT_KEPT`.
+- **A block whose last pointer was overwritten on one side of a branch, or in a loop, was not
+  reported.** `p = malloc(1); if (c) p = malloc(2); free(p);` loses the first block when `c`
+  holds. It is a `LEAK` where the paths meet, and in a loop also for the block an earlier turn
+  allocated. `while (!p) p = malloc(n);` loses nothing and stays clean.
+- **Variables were not followed through a `goto`.** Where a jump met the other paths at a label,
+  each path's variables were not brought together: `if (c) { free(p); p = malloc(2); goto out; }
+  … out: free(p);` was reported as a leak and a double free.
+- **A pointer released at the top of a loop and allocated further down was not followed.**
+  `p = NULL; while (n--) { free(p); p = malloc(2); }` was reported as `UNCONTRACTED_RELEASE`.
+- **An owner used after its content was moved out was missed in many places.** `p->n = 1`,
+  `(*p).n = 1`, `int x = p->n;` and `f(p->n)` after `std::move(p)` were not seen as uses of `p`.
+  Every `->`, `*` and `[]` on an owner now is. A class with an owner member that is built from
+  `std::move(p)` was reported as moving `p` twice.
+- **Member initialisers were not checked.** What `: q(std::move(p)), x((free(p), 1))` moves,
+  releases and hands on is now checked with the constructor's body, in the order of the members.
+- **A function whose body is a `try` block was not analysed at all.**
+- **Annotations about a line acted on the wrong file.** `@unsafe`, `@escapes`, `@realloc` and the
+  others that apply to the line they stand on were taken from included files as well, and acted on
+  the same line number of the file analysed.
+- **Functions of the same name shared one verdict.** Overloads, and methods of different classes,
+  are now told apart, so that a clean one no longer stands for another.
+- **Findings on a description that covers several files** were all reported under the first one.
+
+### Added
+
+- **Verdicts that follow a call into templates, member pointers and included files.** The
+  constructor or function template a call selects is checked as the instance that is called, with
+  `std::forward` and argument packs followed. `(obj.*method)(…)` is resolved where `method` is a
+  constant. Functions of an included file that is itself under `@koichiro` are checked under that
+  file's own annotations. A call whose target is only known at run time — a virtual call, a
+  pointer to member that can change — is named in the coverage instead of being left blank.
+- **In the interchange format:** `symbol` for functions and calls, `unsettled` for calls,
+  `reached`, `headers`, and `whileNull` for loops.
 
 ## [0.5.2] - 2026-12-21
 

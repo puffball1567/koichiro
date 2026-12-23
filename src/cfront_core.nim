@@ -168,7 +168,7 @@ type Ctx* = object of Declared
                                      ## hold (so a range-for can re-arm one element per iteration)
   foldedFns*: Table[string, int64]   ## `static` functions whose whole body is `return <const>;`:
                                      ## USR -> value, a call to one folds in conditions
-  ctorAllocs*: Table[string, seq[tuple[field: string, line: int, freed: bool]]] ## class -> raw
+  ctorAllocs*: Table[string, seq[tuple[field: string, line: int, freed: bool, file: string]]] ## class -> raw
                                      ## members a CONSTRUCTOR allocates into (`data = malloc(...)`):
                                      ## an `@raii` class's destructor must release each (else LEAK).
                                      ## `freed`: the constructor itself already released it (then
@@ -180,7 +180,7 @@ type Ctx* = object of Declared
   initAddrTaken*: ref Table[string, string] ## INIT: uninitialised locals whose address was taken,
                                      ## not yet passed a call or a store through a pointer
   ctorAllocSites*: Table[string, seq[tuple[ctor: string,
-                   found: seq[tuple[field: string, line: int, freed: bool]]]]] ## class -> each
+                   found: seq[tuple[field: string, line: int, freed: bool, file: string]]]]] ## class -> each
                                      ## constructor (USR) and the members it allocates into
   copyGapClasses*: Table[string, seq[string]] ## `@raii` class -> the copy operations it owes
                                      ## but does not have ("copy constructor" / "copy assignment
@@ -374,6 +374,7 @@ type Ctx* = object of Declared
                                     ## release function frees). Every other one is a share.
   rcStrip*: HashSet[string]         ## ... and those it does not
   rcZeroIfs*: seq[tuple[line: int, thenNonZero: bool]] ## ... a release function's zero tests
+  wanted*: seq[CXCursor]            ## the functions those edges lead to
   callEdges*: seq[CallEdge]         ## ownership-relevant call edges of the function
                                     ## currently being lowered (reset per function in
                                     ## fnVisitor, then attached to its Func.calls)

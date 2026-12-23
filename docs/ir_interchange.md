@@ -76,6 +76,8 @@ src/parser.ex:16: error: use of 'n' after free [USE_AFTER_FREE]
 | `checks` | optional | the checks beside ownership the description carries the facts of. See [checks](#checks) |
 | `facts` | optional | what is declared for the whole file. See [facts](#facts) |
 | `effects` | optional | the calls each function makes, for the configured checks. See [effect facts](#effect-facts) |
+| `reached` | optional | functions the ones in `functions` call that are not functions of the file in their own right, such as the instances of a template. See [what a verdict rests on](#what-a-verdict-rests-on) |
+| `headers` | optional | descriptions of included files, each like this one. See [what a verdict rests on](#what-a-verdict-rests-on) |
 
 Every `line` is a line of the source file.
 
@@ -101,7 +103,7 @@ A resource is a kind of thing that is allocated and has to be released, as decla
 | `name` | required | unique in the file, unless marked `overload` |
 | `line` | required | where the function is declared |
 | `overload` | optional | `true`: another function before it has the same name |
-| `file` | optional | the file it is in, where that is not the `file` of the description |
+| `file` | optional | the file it is in, where that is not the `file` of the description. Its findings are reported against it; `comments` are about the functions of the description's own file |
 | `countBody` | optional | the events of its [reference counts](#reference-counts), as statements |
 | `facts` | optional | what is declared about it. See [facts](#facts) |
 | `body` | required | its [statements](#statements), in order |
@@ -109,7 +111,7 @@ A resource is a kind of thing that is allocated and has to be released, as decla
 | `params` | optional | the parameters that carry a contract, each `{ "var": …, "contract": … }`, with an optional `"index"`: the parameter's position, counted from 0, which is what lets another file's view of the function be compared with it |
 | `ownsReturn` | optional | `true`: the caller takes over what the function returns (`@owns`) |
 | `adopted` | optional | `true`: this function is under koichiro's discipline, as with `// @koichiro` above it |
-| `calls` | optional | the calls through which the function hands a resource on, each `{ "callee": …, "line": …, "kind": … }` (`callee` is left out where it is not settled), for the [coverage figures](#calls) |
+| `calls` | optional | the calls through which the function hands a resource on, each `{ "callee": …, "line": …, "kind": … }`, for the [coverage figures](#calls). `callee` is left out where it is not settled. Optional `symbol` and `unsettled`: see [what a verdict rests on](#what-a-verdict-rests-on) |
 
 A parameter's `contract` is one of:
 
@@ -270,6 +272,7 @@ what else a condition establishes:
 | `atLeastOnce` | the body runs at least once. Without `continueExits`, the loop is left only by a jump: `while (true)` |
 | `continueExits` | a `continue` can leave the loop, because the test comes after the body: `do … while (c)`. Needs `atLeastOnce` |
 | `once` | there is no second iteration |
+| `whileNull` | the variables that are null whenever the test lets the body run: `["p"]` for `while (p == null) p = acquire();`. What an earlier turn allocated is then not lost when the next one allocates |
 | `afterContinue` | in `countBody`: how many statements at the end of `step` run only when the body was left by its end, not by `continue` |
 
 ### Switch
@@ -486,6 +489,26 @@ file are then outside the discipline.
 In the summary's count of checks over all functions, a described function is counted under
 the ownership check and under the [checks](#checks) that run on it like any other. For the rest
 it is counted as not checked: the description does not say what it holds for them.
+
+## What a verdict rests on
+
+A function is *verified* when it is clean and every function it hands a resource to is verified as
+well. The `calls` of a function say which ones those are.
+
+- `symbol`, among the `facts` of a function, identifies it where a name does not: two overloads,
+  or the methods of two classes, can share a name. A call names the same `symbol`. Without one the
+  name decides.
+- `"unsettled": true` on a call says that which function runs is not known where the call is
+  written, as with a virtual call or a call through a pointer. No function's verdict then stands
+  for it, and the caller is not verified.
+- `reached` holds functions, written as in `functions`, that are checked for the verdict of their
+  callers and are not counted themselves: the instance of a template with the types a call uses it
+  with. What is found in one is given as the reason its caller is not verified.
+- `headers` holds one description for each included file whose functions are called and are to be
+  checked, with that file's own `resources`, `facts` and adoption. Their findings are given in the
+  same way.
+
+A callee that is in none of these is trusted for what it declares, and the coverage names it.
 
 ## Boundaries with other files
 
