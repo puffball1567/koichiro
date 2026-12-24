@@ -2,13 +2,13 @@ name: Release binaries
 
 # Builds koichiro for Linux, macOS and Windows from a release tag, runs every test suite on each,
 # and attaches the three archives and their checksums to the release of that tag. On a pull
-# request that changes this file the archives are built and tested but not published.
+# request that changes this file or the Nim setup the archives are built and tested but not published.
 
 on:
   push:
     tags: ['v*']
   pull_request:
-    paths: ['.github/workflows/release.yml']
+    paths: ['.github/workflows/release.yml', '.github/actions/**']
 
 permissions:
   contents: write
@@ -36,35 +36,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The Nim setup unpacks its Windows archive with `unzip`, which the runner image does
-      # not always provide.
-      - name: Provide unzip
-        if: runner.os == 'Windows'
-        run: command -v unzip || choco install unzip -y --no-progress
-
       - name: Install Nim
-        uses: jiro4989/setup-nim-action@v2
-        with:
-          nim-version: 'stable'
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
+        uses: ./.github/actions/setup-nim
 
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
-      - name: Install libclang (Linux)
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libclang1-14 libclang-common-14-dev
-
-      - name: Install libclang (macOS)
-        if: runner.os == 'macOS'
+      - name: Install libclang
         run: |
-          brew install llvm@18
-          echo "KOICHIRO_LIBCLANG=$(brew --prefix llvm@18)/lib/libclang.dylib" >> "$GITHUB_ENV"
-
-      - name: Python under the name the suites use (Windows)
-        if: runner.os == 'Windows'
-        run: command -v python3 || cp "$(command -v python)" "$(dirname "$(command -v python)")/python3.exe"
+          case "$RUNNER_OS" in
+            Linux) sudo apt-get update && sudo apt-get install -y libclang1-14 libclang-common-14-dev ;;
+            macOS) brew install llvm@18
+                   echo "KOICHIRO_LIBCLANG=$(brew --prefix llvm@18)/lib/libclang.dylib" >> "$GITHUB_ENV" ;;
+            Windows) "/c/Program Files/LLVM/bin/clang.exe" --version ;;   # the LLVM the runner has
+          esac
 
       - name: Build
         run: |
