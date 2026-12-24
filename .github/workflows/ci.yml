@@ -12,6 +12,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 # A new push to a pull request replaces the run of the one before it.
 concurrency:
@@ -79,8 +80,10 @@ jobs:
         run: nimble testall
 
   # The same suites on macOS and on Windows, with a libclang from the range the expectations were
-  # measured with.
+  # measured with. GitHub often has no macOS runner to give for a long time, so this job runs on
+  # request only (Actions > CI > Run workflow); elsewhere it is skipped, which counts as passed.
   macos-15:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-15
     timeout-minutes: 60
     defaults:
