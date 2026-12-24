@@ -538,8 +538,9 @@ sink(p);  // @move demo::buf   — obligation transferred out; p is now moved-fr
 
 Common forward gotos are modelled automatically (no annotation): a forward cleanup
 ladder (`if(!p) goto fail; … fail: free()`) is analysed via join-merge, and a forward
-goto out of a loop/switch to a cleanup label is admitted. A *backward* goto-loop, a jump
-to a nested label, or a computed goto stays refused (`UNSTRUCTURED_GOTO`) — sound by
+goto out of a loop/switch to a cleanup label is admitted, as is one to a label at the end of an
+enclosing loop's body (the `continue` of an outer loop). A *backward* goto-loop, a jump
+into a nested block, or a computed goto stays refused (`UNSTRUCTURED_GOTO`) — sound by
 refusal. The optional vocabulary lets you declare a goto's structured meaning so koichiro
 models it and cross-checks the shape:
 
@@ -1081,7 +1082,7 @@ the declared contracts. It does not mean:
   `compile_commands.json`, or a different target was not analysed.
 
 What koichiro cannot model it refuses rather than skips: `UNSTRUCTURED_GOTO` (backward gotos,
-jumps to nested labels, computed gotos), `LOOP_FIXPOINT_LIMIT`, `UNSUPPORTED_CONSTRUCT`, and
+jumps into nested blocks, computed gotos), `LOOP_FIXPOINT_LIMIT`, `UNSUPPORTED_CONSTRUCT`, and
 `unverified` under `--safety`. On large real code these refusals are part of the result — a
 function that contains one stays RED until it is restructured or declared.
 
@@ -1135,8 +1136,8 @@ operation, which is reported. See [docs/ir_interchange.md](docs/ir_interchange.m
 ## Tests
 
 `tests/*.mc` drive the engine directly (17 cases), and `tests/ir/*.koir.json` do so through
-the IR interchange format (103 cases). `tests/c/*.c` and `tests/cpp/*.cpp` carry
-those scenarios plus the annotation-specific checks in real C and C++ (438 cases); the runner
+the IR interchange format (104 cases). `tests/c/*.c` and `tests/cpp/*.cpp` carry
+those scenarios plus the annotation-specific checks in real C and C++ (440 cases); the runner
 lowers each through libclang and asserts the produced diagnostics — **including their source
 line** — against the `//EXPECT CODE` markers in each file (on the line itself, or
 `//EXPECT CODE@LINE`). A wrong line or a missing/extra

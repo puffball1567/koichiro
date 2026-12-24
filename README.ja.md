@@ -1090,8 +1090,8 @@ koichiro build/parser.koir.json
 ## テスト
 
 `tests/*.mc` はエンジンを直接駆動し（17 ケース）、`tests/ir/*.koir.json` は IR 交換形式を
-通して駆動します（103 ケース）。`tests/c/*.c` と `tests/cpp/*.cpp` は、
-それらのシナリオに加えて注釈固有のチェックを実際の C / C++ で書いたものです（438 ケース）。ランナーは
+通して駆動します（104 ケース）。`tests/c/*.c` と `tests/cpp/*.cpp` は、
+それらのシナリオに加えて注釈固有のチェックを実際の C / C++ で書いたものです（440 ケース）。ランナーは
 各ファイルを libclang で lowering し、生成された診断を —— **その発生行も含めて** —— 各ファイルの
 `//EXPECT CODE` マーカー（その行自体に書くか、`//EXPECT CODE@LINE`）と突き合わせて検証します。
 行が違っても、診断の過不足があっても suite は失敗します。`tests/run_tests_project.nim` は
