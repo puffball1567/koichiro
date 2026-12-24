@@ -662,6 +662,57 @@ proc dispatchesElsewhere(ctx: Ctx, call, target: CXCursor): bool =
 
 const releasedResName = "unique_ptr::released"
 
+proc ownsAtExit(ctx: Ctx, e, ret: CXCursor): bool =
+  ## Does the expression name a local variable or a parameter taken by value, of the function the
+  ## `return` leaves? What a lambda captured by reference lives on after the lambda returns.
+  if clang_getCursorKind(e) != ckDeclRefExpr: return false
+  let d = clang_getCursorReferenced(e)
+  if clang_getCanonicalType(clang_getCursorType(d)).kind != tyRecord: return false
+  for l in ctx.lambdaSpans:
+    if startOffset(ret) >= l.first and startOffset(ret) < l.last and
+       not (startOffset(d) >= l.first and startOffset(d) < l.last): return false
+  clang_getCursorKind(d) == ckParmDecl or
+    (clang_getCursorKind(d) == ckVarDecl and hasAutomaticStorage(d))
+
+proc deletesItsObject(owner: CXCursor): bool =
+  ## Is it a `std::unique_ptr` with the deleter of the library? What another one does is not known.
+  let t = clang_getCanonicalType(clang_getCursorType(owner))
+  clang_Type_getNumTemplateArguments(t) == 2 and
+    spelling(clang_getTypeDeclaration(clang_Type_getTemplateArgumentAsType(t, 1))) == "default_delete"
+
+proc isCopied(ctx: Ctx, key: string): bool =
+  ## Is naming the variable `key`, without `std::move`, a copy that leaves it what it holds? A class
+  ## value is copied, and so is a shared owner; a pointer passes on the object it points to.
+  let owner = ctx.raiiVars.getOrDefault(key)
+  owner == movedValueType or owner in ["shared_ptr", "weak_ptr"]
+
+proc callsStd(call: CXCursor): bool =
+  ## Is what `call` calls declared in namespace std?
+  let d = calledDecl(call)
+  clang_Cursor_isNull(d) == 0 and "@N@std@" in usr(d)
+
+proc releasesItself(t: CXType, ctx: Ctx, depth = 0): bool =
+  ## Does the end of an object of type `t` release everything it holds? A smart pointer, an `@raii`
+  ## class, and whatever is made of such only. A raw pointer in it is somebody's to release.
+  let c = clang_getCanonicalType(t)
+  if depth > 8 or c.kind == tyPointer: return false
+  if c.kind == 112: return releasesItself(clang_getArrayElementType(c), ctx, depth + 1)
+  if c.kind != tyRecord: return c.kind notin [tyLValueReference, 104]
+  let name = raiiBaseName($clang_getTypeSpelling(c))
+  if name != movedValueType and name in ctx.raiiTypes: return true
+  let decl = clang_getTypeDeclaration(c)
+  if "@N@std@" in usr(decl):
+    for i in 0 ..< int(clang_Type_getNumTemplateArguments(c)):
+      let a = clang_Type_getTemplateArgumentAsType(c, cuint(i))
+      if a.kind == 0: continue                    # a value, as the size of a `std::array`
+      if spelling(clang_getTypeDeclaration(a)) in ["allocator", "default_delete"]: continue
+      if not releasesItself(a, ctx, depth + 1): return false
+    return true
+  for m in collectChildren(decl):
+    if clang_getCursorKind(m) in [ckFieldDecl, ckCXXBaseSpecifier] and
+       not releasesItself(clang_getCursorType(m), ctx, depth + 1): return false
+  true
+
 proc ensureReleasedResource(ctx: var Ctx) =
   ## The raw pointer a built-in owner hands out through `.release()` is a KNOWN resource kind
   ## (koichiro's own vocabulary, like the owner itself): freed by `delete`. Registered so that a
@@ -1742,6 +1793,10 @@ proc declaredNoreturn(ctx: Ctx, call: CXCursor): bool =
       if w == "{": break
       if w.strip(chars = {'_'}).toLowerAscii == "noreturn" or
          ("NORETURN" in w and w == w.toUpperAscii): return true
+    for ch in collectChildren(d):                 # `[[noreturn]]` in front is not in its extent
+      if clang_getCursorKind(ch).int == 400:
+        for w in ctx.cursorTokens(ch):
+          if w.strip(chars = {'_'}) == "noreturn": return true
   false
 
 type Fate = object
@@ -1821,6 +1876,13 @@ proc fateOf(ctx: Ctx, run: seq[CXCursor], labels: Table[string, seq[CXCursor]],
         elif ctx.declaredNoreturn(u):
           ends.incl startOffset(u)
           f = Fate()
+        elif spelling(u) == "operator()" and collectChildren(u).len > 0:
+          # `[&] { abort(); }()` runs here; a `return` in it only leaves the lambda
+          let called = unwrap(collectChildren(u)[0])
+          let inner = collectChildren(called)
+          if clang_getCursorKind(called) == ckLambdaExpr and inner.len > 0:
+            let g = ctx.fateOf(@[inner[^1]], labels, seen, ends)
+            f.falls = g.falls or g.leaves
     result.breaks = result.breaks or f.breaks
     result.continues = result.continues or f.continues
     result.leaves = result.leaves or f.leaves
@@ -2282,6 +2344,7 @@ proc lowerAssignInner(ctx: var Ctx, targetName, targetKey: string, value: CXCurs
       if ctx.mayThrow(v): outp.add emit(ikMayThrow, line, a = mc.meth)
       outp.add emit(ikUse, line, a = mc.disp, aKey = ok)   # the seam USES the handle (moved = UAM)
       if mc.meth == "get":
+        ctx.rawHandedOut.incl ok
         outp.add emit(ikInterior, line, a = targetName, b = mc.disp, aKey = targetKey, bKey = ok)
         ctx.tracked[targetKey] = true
         return
@@ -3880,6 +3943,16 @@ proc lowerDiscarded(ctx: var Ctx, e: CXCursor, outp: var seq[Stmt]) =
   let kids = collectChildren(c)
   case clang_getCursorKind(c)
   of ckCallExpr, ckCXXNewExpr:
+    let mc = memberCallOn(c)
+    if mc.has and mc.meth == "release" and mc.key in ctx.raiiVars and callsStd(c):
+      # `p.release();` gives the object up to nobody, unless its raw pointer went somewhere before
+      if mc.key notin ctx.rawHandedOut:
+        ctx.ensureReleasedResource()
+        let key = "temporary:" & $startOffset(c)
+        outp.add emit(ikMove, startLine(c), a = mc.disp, aKey = mc.key)
+        outp.add emit(ikAlloc, startLine(c), a = mc.disp & ".release()", b = releasedResName, aKey = key)
+        ctx.tracked[key] = true
+      return
     discard ctx.lowerTemporary(c, outp, lowered = true)
   of ckUnaryOperator, ckMemberRefExpr, ckArraySubscriptExpr:
     # an address in the object leads back to it: `&make()->n`, or a member that is an array
@@ -3935,6 +4008,7 @@ proc lowerCallCore(ctx: var Ctx, call: CXCursor, line: int, outp: var seq[Stmt])
         if clang_getCursorKind(obj) == ckLambdaExpr:
           let lb = collectChildren(obj)
           if lb.len >= 1:
+            ctx.lambdaSpans.add (startOffset(obj), endOffset(obj))
             for st in withoutRefEvents(ctx.lowerBody(@[lb[^1]])): outp.add st
           return
   if callee == "operator=":
@@ -4252,7 +4326,7 @@ proc lowerCallCore(ctx: var Ctx, call: CXCursor, line: int, outp: var seq[Stmt])
               let a = unwrap(mk[ai])
               if clang_getCursorKind(a) != ckDeclRefExpr: continue
               let k = referencedUsr(a)
-              if not ctx.tracked.getOrDefault(k, false): continue
+              if not ctx.tracked.getOrDefault(k, false) or ctx.isCopied(k): continue
               let isLocal = base.key in ctx.localVars
               outp.add emit(ikFieldStore, line, a = spelling(a), aKey = k,
                             b = slot.disp, bKey = slot.key,
@@ -4262,6 +4336,23 @@ proc lowerCallCore(ctx: var Ctx, call: CXCursor, line: int, outp: var seq[Stmt])
               if isLocal: ctx.fieldBaseVars.incl base.key
               stored = true
             if stored: return
+  block ownerSwap:
+    # `p.swap(q)` / `std::swap(p, q)`: each owner holds what the other did, and both still release.
+    # Not where a raw pointer into one was handed on, which now leads into the other.
+    if spelling(call) != "swap" or not callsStd(call): break ownerSwap
+    let parts = collectChildren(call)
+    var both: seq[tuple[key, disp: string]]
+    let mc = memberCallOn(call)
+    if mc.has: both.add (mc.key, mc.disp)
+    for i in 1 ..< parts.len:
+      let r = ownerRef(parts[i])
+      if r.has: both.add (r.key, r.disp)
+    if both.len != 2: break ownerSwap
+    for o in both:
+      if ctx.raiiVars.getOrDefault(o.key) notin ["unique_ptr", "shared_ptr"] or
+         o.key in ctx.rawHandedOut: break ownerSwap
+    for o in both: outp.add emit(ikUse, line, a = o.disp, aKey = o.key)
+    return
   # children: [callee-ref, arg0, arg1, ...] — index args positionally so an
   # `@frees(N)` contract maps to the right argument even past non-pointer args. A constructor
   # call has no callee child: every child is an argument, so a place is kept for the callee and
@@ -4346,7 +4437,8 @@ proc lowerCallCore(ctx: var Ctx, call: CXCursor, line: int, outp: var seq[Stmt])
       # a followed class-type value handed to a call is READ by it — by reference or as
       # a copy; nothing of it passes to the callee unless the argument is `std::move(v)`
       let r = ownerRef(kids[ai])
-      if r.has and ctx.raiiVars.getOrDefault(r.key, "") == movedValueType:
+      if r.has and (ctx.raiiVars.getOrDefault(r.key, "") == movedValueType or
+                    (ctx.isCopied(r.key) and callsStd(call))):
         outp.add emit(ikUse, line, a = r.disp, aKey = r.key)
         continue
     if clang_getCursorKind(a) != ckDeclRefExpr and ctx.lambdaMemOp.len > 0:
@@ -4432,6 +4524,7 @@ proc lowerCallCore(ctx: var Ctx, call: CXCursor, line: int, outp: var seq[Stmt])
         let od = mc.disp
         outp.add emit(ikUse, line, a = od, aKey = ok)   # the seam USES the handle (moved = UAM)
         if mc.meth == "get":
+          ctx.rawHandedOut.incl ok
           let syn = ok & "::get()"
           outp.add emit(ikInterior, line, a = od & ".get()", b = od, aKey = syn, bKey = ok)
           if (ci.has and ci.instr == ikFree) or callee in ctx.deallocators:
@@ -4445,7 +4538,10 @@ proc lowerCallCore(ctx: var Ctx, call: CXCursor, line: int, outp: var seq[Stmt])
           let disp = od & ".release()"
           ctx.ensureReleasedResource()
           outp.add emit(ikAlloc, line, a = disp, b = releasedResName, aKey = syn)
-          if ci.has and ci.instr == ikFree:
+          if ctorCall and spelling(clang_getCursorSemanticParent(clang_getCursorReferenced(call))) in
+                          ctx.raiiTypes:          # `P(p.release())`: another owner takes it
+            outp.add emit(ikMove, line, a = disp, aKey = syn); note(ckContracted)
+          elif ci.has and ci.instr == ikFree:
             outp.add emit(ikFree, line, a = disp, aKey = syn); note(ckContracted)
           elif ci.has and ci.instr == ikMove:
             outp.add emit(ikMove, line, a = disp, aKey = syn); note(ckContracted)
@@ -4457,6 +4553,32 @@ proc lowerCallCore(ctx: var Ctx, call: CXCursor, line: int, outp: var seq[Stmt])
             outp.add emit(ikEscapeCall, line, a = disp, b = callee, aKey = syn,
                           bKey = ctx.calleeParamName(callee, ai - 1), off = ai - 1); note(ckUncontracted)
           continue
+    if clang_getCursorKind(a) == ckConditionalOperator:
+      # `take(c ? p : q)` is `if (c) take(p); else take(q);`
+      let taken = ctorCall and spelling(clang_getCursorSemanticParent(clang_getCursorReferenced(call))) in
+                               ctx.raiiTypes
+      proc eachSide(ctx: var Ctx, e: CXCursor, outp: var seq[Stmt]) =
+        let v = unwrap(e)
+        let parts = collectChildren(v)
+        if clang_getCursorKind(v) == ckConditionalOperator and parts.len == 3:
+          ctx.lowerExprCalls(parts[0], outp)
+          let s = Stmt(line: startLine(v), kind: stIf)
+          ctx.parseNullCond(parts[0], s)
+          ctx.parsePredCond(parts[0], s)
+          ctx.eachSide(parts[1], s.thenBody)
+          ctx.eachSide(parts[2], s.elseBody)
+          if s.thenBody.len + s.elseBody.len > 0: outp.add s
+          return
+        var t = ctx.lowerTemporary(v, outp)
+        if t.key.len == 0:
+          let r = ownerRef(v)
+          let isPointer = clang_getCanonicalType(clang_getCursorType(v)).kind == tyPointer
+          if r.has and isPointer and ctx.tracked.getOrDefault(r.key, false): t = (r.key, r.disp)
+        if t.key.len == 0: ctx.lowerExprCalls(v, outp)
+        elif taken: outp.add emit(ikMove, line, a = t.disp, aKey = t.key)
+        else: handOver(t.disp, t.key)
+      ctx.eachSide(a, outp)
+      continue
     block temporary:
       # `look(malloc(n))`: nothing names the block but this argument, and it is handed over like
       # one held in a variable. An owner class built from it takes it.
@@ -4781,6 +4903,17 @@ proc lowerExprCalls(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
     return
   if clang_getCursorKind(cu) == ckCallExpr:
     ctx.lowerCall(cu, startLine(cu), outp)
+    return
+  if clang_getCursorKind(cu) == ckConditionalOperator and collectChildren(cu).len == 3:
+    # `c ? std::move(v) : v`: only one side is evaluated
+    let parts = collectChildren(cu)
+    ctx.lowerExprCalls(parts[0], outp)
+    let s = Stmt(line: startLine(cu), kind: stIf)
+    ctx.parseNullCond(parts[0], s)
+    ctx.parsePredCond(parts[0], s)
+    ctx.lowerExprCalls(parts[1], s.thenBody)
+    ctx.lowerExprCalls(parts[2], s.elseBody)
+    if s.thenBody.len + s.elseBody.len > 0: outp.add s
     return
   if clang_getCursorKind(cu) == ckDeclRefExpr and
      ctx.raiiVars.getOrDefault(referencedUsr(cu), "") == movedValueType:
@@ -7070,6 +7203,8 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
           let lam = unwrap(kids[^1])
           let lb = collectChildren(lam)
           if lb.len >= 1:
+            let l = unwrap(kids[^1])
+            ctx.lambdaSpans.add (startOffset(l), endOffset(l))
             ctx.lambdaBodies[usr(d)] = ctx.lowerBody(@[lb[^1]])
             if ctx.holdsMemoryOp(lam): ctx.lambdaMemOp.incl usr(d)
           continue
@@ -7098,6 +7233,12 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
             ctx.tracked[usr(d)] = true
             ctx.raiiVars[usr(d)] = tn
             if mvs.len > 0: ctx.addOwnerEdge(kids[^1], startLine(d))
+            elif kids.len > 0:                  # what the calls in the initializer take
+              let init = unwrap(kids[^1])
+              if clang_getCursorKind(init) == ckCallExpr and
+                 clang_getCursorKind(clang_getCursorReferenced(init)) == ckConstructor:
+                for ch in collectChildren(init): ctx.lowerExprCalls(ch, outp)   # not the copy itself
+              else: ctx.lowerExprCalls(init, outp)
             if mvs.len == 1 and ctx.raiiVars.getOrDefault(mvs[0].key, "") == tn:
               # `T y = std::move(x)` between owners of the same class: the resource stays in
               # view — y holds it now (a borrow taken from x stays valid); only the handle x is
@@ -7204,7 +7345,8 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
           let tgt = ctx.containerStoreTarget(lhs)
           let rhs = unwrap(kids[1])
           if clang_getCursorKind(rhs) == ckDeclRefExpr and
-             ctx.tracked.getOrDefault(referencedUsr(rhs), false):
+             ctx.tracked.getOrDefault(referencedUsr(rhs), false) and
+             not ctx.isCopied(referencedUsr(rhs)):
             let isLocal = tgt.baseKey in ctx.localVars
             outp.add emit(ikFieldStore, startLine(c), a = spelling(rhs), aKey = referencedUsr(rhs),
                           b = tgt.slotDisp, bKey = tgt.slotKey,
@@ -7416,6 +7558,16 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
         let tk = "$ret@" & $startLine(c)
         outp.add emit(ikLocalAddr, startLine(c), a = local.disp, aKey = tk)
         outp.add emit(ikReturn, startLine(c), a = local.disp, aKey = tk)
+        return
+      let mc = memberCallOn(r)
+      if mc.has and mc.meth == "get" and ctx.raiiVars.getOrDefault(mc.key) == "unique_ptr" and
+         callsStd(r) and not ctx.curOwnsReturn and
+         deletesItsObject(unwrap(containerObjectOf(r))) and
+         ctx.ownsAtExit(unwrap(containerObjectOf(r)), c):
+        # `return p.get();` of an owner that ends with the function, and releases the object
+        let tk = "$ret@" & $startLine(c)
+        outp.add emit(ikLocalAddr, startLine(c), a = mc.disp & ".get()", aKey = tk)
+        outp.add emit(ikReturn, startLine(c), a = mc.disp & ".get()", aKey = tk)
         return
       let g = ctx.handedBack(r)
       if g.key.len > 0:                         # `return strcpy(p, s);` returns p
@@ -10178,6 +10330,8 @@ proc lowerFunction(ctx: ptr Ctx, c: CXCursor): Func =
   ctx.uninitLocals = initHashSet[string]()   # INIT: per-function definite-assignment candidates
   ctx.initAddrTaken = new Table[string, string]
   ctx[].scanStableScalars(c)                # CORRELATED BRANCHES: what cannot change here
+  ctx.rawHandedOut = initHashSet[string]()
+  ctx.lambdaSpans = @[]
   var seeded = initHashSet[string]()   # param keys given an ownership-contract seed
   ctx.ownsOutParams = initTable[string, string]()   # `@owns(p)` / `@owns(*p)` out-params
   ctx.outStored = initHashSet[string]()
@@ -10200,6 +10354,14 @@ proc lowerFunction(ctx: ptr Ctx, c: CXCursor): Func =
     # twice created two obligations for one parameter, and the single `free(p)` discharged
     # only the second: a false CONTRACT_NOT_HONORED on a function that honours its contract.
     if key in seeded: continue
+    if instr == ikObligation and accessor.len == 0:
+      # taken by value: the parameter's destructor releases what it was given. A struct of the
+      # program may hold a handle that is a plain number, so `@frees` on one is still checked.
+      let t = clang_getCanonicalType(clang_getCursorType(clang_Cursor_getArgument(c, cuint(idx))))
+      if t.kind == tyRecord and clang_isPODType(t) == 0 and releasesItself(t, ctx[]) and
+         (raiiBaseName($clang_getTypeSpelling(t)) in ctx.raiiTypes or
+          "@N@std@" in usr(clang_getTypeDeclaration(t)) or
+          ctx.takenBy.getOrDefault(fnKey & "|" & $idx & "|" & accessor).len > 0): continue
     ctx.tracked[key] = true
     seeded.incl key
     let taken = ctx.takenBy.getOrDefault(fnKey & "|" & $idx & "|" & accessor)

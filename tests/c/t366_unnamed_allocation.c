@@ -41,6 +41,20 @@ void released_on_one_side(int c) {
   free(p);                                              //EXPECT DOUBLE_FREE
 }
 
+// As an argument, each side is handed over on its own.
+void lost_on_the_other_side(int c) { char *p = malloc(1); free(c ? p : NULL); }  //EXPECT LEAK
+void given_on_one_side(int c) { take(c ? malloc(1) : NULL); }
+void given_and_released(int c) {
+  char *p = malloc(1);
+  take(c ? p : NULL);
+  free(p);                                              //EXPECT DOUBLE_FREE
+}
+void read_after_release(int c) {
+  char *p = malloc(1);
+  free(p);
+  look(c ? p : NULL);                                   //EXPECT USE_AFTER_FREE
+}
+
 // These functions of the C library return their first argument.
 char *filled(void) { return strcpy(malloc(2), "x"); }
 char *filled_twice(void) { return strcat(strcpy(malloc(3), "x"), "y"); }
