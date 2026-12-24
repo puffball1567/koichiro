@@ -2948,44 +2948,81 @@ proc analyzeBody(a: var Analyzer, body: seq[Stmt], st: var StateMap,
   return gone
 
 proc modelledGotos(body: seq[Stmt], noreturn: HashSet[string]): tuple[ok: bool, gotos: HashSet[int]] =
-  ## Which of this function's gotos the engine follows via join-merge. A goto is modelled
-  ## when it is a *forward* jump to a *top-level* label: the C cleanup-ladder idiom, and a
-  ## forward goto OUT of a loop/switch to a top-level cleanup label (the error-exit pattern) —
-  ## the exit deposits into the label's join, and the loop fixpoint snapshots pendingLabels so
-  ## the exit is recorded once. Back-edges (goto-loops), jumps to a nested label, irreducible
-  ## flow and computed gotos (ikUnsupportedGoto) are not modelled; each of those is refused
-  ## where it stands, which keeps the function red, so a free reached only via an unmodelled
-  ## jump cannot slip past as a false GREEN. One unmodelled goto no longer drags the function's
-  ## modelable gotos into refusal with it. "Forward" = target's top-level index > the goto's
-  ## enclosing top-level index. `ok` is false only when a top-level label name repeats, in which
-  ## case no goto is modelled.
-  var labelIdx = initTable[string, int]()
-  for i, s in body:
-    if s.kind == stLabel:
-      if s.labelName in labelIdx: return (false, initHashSet[int]())   # duplicate top-level label
-      labelIdx[s.labelName] = i
+  ## Which of this function's gotos the engine follows via join-merge. A goto is modelled when it
+  ## jumps *forward* to a label of a block it stands in, at any depth: the C cleanup-ladder idiom,
+  ## the error exit OUT of a loop / switch to a cleanup label of the function, and the jump to a
+  ## label at the end of an enclosing loop's body (the `continue` of an outer loop). The state is
+  ## deposited into the label's join, and the loop fixpoint snapshots pendingLabels so the exit is
+  ## recorded once. Back-edges (goto-loops), jumps into a nested block, irreducible flow and
+  ## computed gotos (ikUnsupportedGoto) are not modelled; each of those is refused where it
+  ## stands, which keeps the function red, so a free reached only via an unmodelled jump cannot
+  ## slip past as a false GREEN. One unmodelled goto no longer drags the function's modelable
+  ## gotos into refusal with it. "Forward" = in the block that holds the label, the label comes
+  ## after the statement the goto stands in. States meet by label name, so a jump to a name that
+  ## occurs twice is not modelled; `ok` is false when a top-level name repeats, and then no goto is.
+  var occurs = initCountTable[string]()
+  var topNames = initHashSet[string]()
+  for s in body:
+    if s.kind == stLabel and topNames.containsOrIncl(s.labelName):
+      return (false, initHashSet[int]())
   result.ok = true
   var found = initHashSet[int]()
-  proc scan(stmts: seq[Stmt], topIdx: int, atTop: bool) =
-    for j, s in stmts:
-      let ti = if atTop: j else: topIdx     # the enclosing top-level statement index
+  proc count(stmts: seq[Stmt]) =
+    for s in stmts:
       case s.kind
-      of stLabel: discard                   # a nested label is inert: nothing jumps to it modelled
+      of stLabel: occurs.inc s.labelName
+      of stInstr: discard
+      of stIf: count(s.thenBody); count(s.elseBody)
+      of stLoop: count(s.loopBody)
+      of stSwitch:
+        for c in s.cases: count(c)
+      of stTry:
+        count(s.tryBody)
+        for h in s.handlers: count(h)
+  count(body)
+  proc scan(stmts: seq[Stmt], ahead: HashSet[string]) =
+    ## `ahead`: the labels a goto in these statements can reach by jumping forward and outward.
+    var later = initCountTable[string]()       # the labels of this block not passed yet
+    for s in stmts:
+      if s.kind == stLabel: later.inc s.labelName
+    for s in stmts:
+      var reach = ahead
+      for name, n in later:
+        if n > 0: reach.incl name
+      case s.kind
+      of stLabel: later.inc(s.labelName, -1)
       of stInstr:
-        if s.ik == ikGoto and s.a notin noreturn and s.a in labelIdx and labelIdx[s.a] > ti:
+        if s.ik == ikGoto and s.a notin noreturn and s.a in reach and occurs[s.a] == 1:
           found.incl cast[int](s)
       of stIf:
-        scan(s.thenBody, ti, false)
-        scan(s.elseBody, ti, false)
-      of stLoop:
-        scan(s.loopBody, ti, false)
+        scan(s.thenBody, reach)
+        scan(s.elseBody, reach)
+      of stLoop: scan(s.loopBody, reach)
       of stSwitch:
-        for c in s.cases: scan(c, ti, false)
+        for c in s.cases: scan(c, reach)
       of stTry:
-        scan(s.tryBody, ti, false)
-        for h in s.handlers: scan(h, ti, false)
-  scan(body, -1, true)
+        scan(s.tryBody, reach)
+        for h in s.handlers: scan(h, reach)
+  scan(body, initHashSet[string]())
   result.gotos = found
+
+proc jumpsIn(body: seq[Stmt]): tuple[gotos, computed: bool] =
+  ## Does the body hold a `goto`, and one whose target is not known?
+  for s in body:
+    var parts: seq[seq[Stmt]]
+    case s.kind
+    of stLabel: discard
+    of stInstr:
+      if s.ik == ikGoto: result.gotos = true
+      elif s.ik == ikUnsupportedGoto: result = (true, true)
+    of stIf: parts = @[s.thenBody, s.elseBody]
+    of stLoop: parts = @[s.loopBody]
+    of stSwitch: parts = s.cases
+    of stTry: parts = @[s.tryBody] & s.handlers
+    for p in parts:
+      let inner = jumpsIn(p)
+      result.gotos = result.gotos or inner.gotos
+      result.computed = result.computed or inner.computed
 
 proc containsLanding(body: seq[Stmt], id: int): bool
 proc containsLanding(s: Stmt, id: int): bool =
@@ -3597,9 +3634,10 @@ proc analyzeSpatial(fn: Func): seq[Diag] =
   for lo in fn.lowInvariants:
     lowInvByField[lo.fieldKey] = lo.lowConst
   proc diverges(stmts: seq[Stmt]): bool =
-    # does `stmts` end by leaving: a `return`, or a `break` / `continue`, whose state is joined
-    # where it goes (breakFrames / contFrames) rather than after `stmts`
-    stmts.len > 0 and stmts[^1].kind == stInstr and stmts[^1].ik in {ikReturn, ikBreak, ikContinue}
+    # does `stmts` end by leaving: a `return`, or a `break` / `continue` / `goto`, whose state is
+    # joined where it goes (breakFrames / contFrames / labelIn) rather than after `stmts`
+    stmts.len > 0 and stmts[^1].kind == stInstr and stmts[^1].ik in {ikReturn, ikBreak, ikContinue,
+                                                                                ikGoto}
   proc joinValid(x, y: Table[string, SpBound]): Table[string, SpBound] =
     ## The bounds that hold where two paths meet: a bound only if on BOTH paths and COMPATIBLE,
     ## and then the weaker one.
@@ -3631,15 +3669,32 @@ proc analyzeSpatial(fn: Func): seq[Diag] =
   # (`break`) and the innermost loop (`continue`): they join the state after it / at its head.
   var breakFrames: seq[seq[tuple[v: Table[string, SpBound], l: Table[string, int]]]]
   var contFrames: seq[seq[tuple[v: Table[string, SpBound], l: Table[string, int]]]]
+  # What holds at every `goto` to a label, joined. A jump back is met again in the next round.
+  var labelIn: Table[string, tuple[v: Table[string, SpBound], l: Table[string, int]]]
+  let jumps = jumpsIn(fn.body)
   # `low[key]` = a known LOWER bound on a scalar (`value >= low[key]`). Tracked in parallel
   # with the upper-bound `valid` table so a signed index can be shown to be `>= 0` (the
   # access reads `i + k`, needing `i + k >= 0`). An unsigned index gets `>= 0` from its type
   # at the sink and needs no entry here.
   proc walk(stmts: seq[Stmt], valid: var Table[string, SpBound], low: var Table[string, int]) =
+    var gone = false                               # the statement before does not run on into this one
     for s in stmts:
+      if s.kind == stLabel:
+        if jumps.computed: valid.clear(); low.clear()
+        elif s.labelName in labelIn:
+          let at = labelIn[s.labelName]
+          valid = (if gone: at.v else: joinValid(valid, at.v))
+          low = (if gone: at.l else: joinLow(low, at.l))
+        gone = false
+        continue
+      if s.kind == stInstr and s.ik in {ikReturn, ikBreak, ikContinue, ikGoto}: gone = true
       case s.kind
       of stInstr:
         case s.ik
+        of ikGoto:
+          if s.a in labelIn:
+            labelIn[s.a] = (joinValid(labelIn[s.a].v, valid), joinLow(labelIn[s.a].l, low))
+          else: labelIn[s.a] = (valid, low)
         of ikValidate:
           if s.bKey.len > 0:                                     # symbolic: value < sym + off
             valid[s.keyA] = SpBound(symKey: s.bKey, symDisp: s.b, symOff: s.off)
@@ -4248,9 +4303,16 @@ proc analyzeSpatial(fn: Func): seq[Diag] =
           valid = accV
           low = accL
       of stLabel: discard
-  var valid = initTable[string, SpBound]()
-  var low = initTable[string, int]()
-  walk(fn.body, valid, low)
+  for round in 0 .. 8:
+    let before = labelIn
+    var valid = initTable[string, SpBound]()
+    var low = initTable[string, int]()
+    diags.setLen 0
+    walk(fn.body, valid, low)
+    if labelIn == before: break
+    if round >= 3:                                 # a bound that still moves has no limit to keep
+      for name, at in labelIn.mpairs:
+        if before.getOrDefault(name) != at: at.v.clear(); at.l.clear()
   diags
 
 include analyze_locks
@@ -4263,15 +4325,27 @@ proc analyzeInit(fn: Func): seq[Diag] =
   ## analyzeConcurrency; switch handles `default:` so an exhaustive switch is not a false red.
   var diags: seq[Diag]
   proc diverges(stmts: seq[Stmt]): bool =
-    stmts.len > 0 and stmts[^1].kind == stInstr and stmts[^1].ik == ikReturn
+    stmts.len > 0 and stmts[^1].kind == stInstr and stmts[^1].ik in {ikReturn, ikGoto}
   proc inter(x, y: HashSet[string]): HashSet[string] =
     for k in x:
       if k in y: result.incl k
+  var labelIn: Table[string, HashSet[string]]      # what is assigned at every `goto` to a label
+  let jumps = jumpsIn(fn.body)
   proc walk(stmts: seq[Stmt], asgn: var HashSet[string]) =
+    var gone = false                               # the statement before does not run on into this one
     for s in stmts:
+      if s.kind == stLabel:
+        if jumps.computed: asgn.clear()
+        elif s.labelName in labelIn:
+          asgn = (if gone: labelIn[s.labelName] else: inter(asgn, labelIn[s.labelName]))
+        gone = false
+        continue
+      if s.kind == stInstr and s.ik in {ikReturn, ikBreak, ikContinue, ikGoto}: gone = true
       case s.kind
       of stInstr:
         case s.ik
+        of ikGoto:
+          labelIn[s.a] = (if s.a in labelIn: inter(labelIn[s.a], asgn) else: asgn)
         of ikInitWrite: asgn.incl s.aKey
         of ikInitRead:
           if s.aKey notin asgn:
@@ -4323,8 +4397,12 @@ proc analyzeInit(fn: Func): seq[Diag] =
           acc = inter(acc, hv)
         asgn = acc
       of stLabel: discard
-  var asgn = initHashSet[string]()
-  walk(fn.body, asgn)
+  while true:                                      # what a label keeps only shrinks: this ends
+    let before = labelIn
+    var asgn = initHashSet[string]()
+    diags.setLen 0
+    walk(fn.body, asgn)
+    if labelIn == before: break
   diags
 
 proc analyzeTypeConfusion(fn: Func): seq[Diag] =
@@ -4335,15 +4413,27 @@ proc analyzeTypeConfusion(fn: Func): seq[Diag] =
   ## reading the wrong union member). The C analogue of a Rust enum's checked discriminant.
   var diags: seq[Diag]
   proc diverges(stmts: seq[Stmt]): bool =
-    stmts.len > 0 and stmts[^1].kind == stInstr and stmts[^1].ik == ikReturn
+    stmts.len > 0 and stmts[^1].kind == stInstr and stmts[^1].ik in {ikReturn, ikGoto}
   proc inter(x, y: Table[string, int]): Table[string, int] =
     for k, v in x:
       if y.getOrDefault(k, low(int)) == v: result[k] = v   # held only if both agree on the value
+  var labelIn: Table[string, Table[string, int]]   # what is known at every `goto` to a label
+  let jumps = jumpsIn(fn.body)
   proc walk(stmts: seq[Stmt], known: var Table[string, int]) =
+    var gone = false                               # the statement before does not run on into this one
     for s in stmts:
+      if s.kind == stLabel:
+        if jumps.computed: known.clear()
+        elif s.labelName in labelIn:
+          known = (if gone: labelIn[s.labelName] else: inter(known, labelIn[s.labelName]))
+        gone = false
+        continue
+      if s.kind == stInstr and s.ik in {ikReturn, ikBreak, ikContinue, ikGoto}: gone = true
       case s.kind
       of stInstr:
-        if s.ik == ikVariantAccess:
+        if s.ik == ikGoto:
+          labelIn[s.a] = (if s.a in labelIn: inter(labelIn[s.a], known) else: known)
+        elif s.ik == ikVariantAccess:
           if known.getOrDefault(s.bKey, low(int)) != s.off:
             diags.add Diag(line: s.line, code: "TYPE_CONFUSION",
               msg: "'" & s.a & "' is the `@variant` active only when '" & s.b & " == " & $s.off &
@@ -4387,8 +4477,12 @@ proc analyzeTypeConfusion(fn: Func): seq[Diag] =
           walk(h, hv)
         # after the try only the entry facts stand
       of stLabel: discard
-  var known = initTable[string, int]()
-  walk(fn.body, known)
+  while true:                                      # what a label keeps only shrinks: this ends
+    let before = labelIn
+    var known = initTable[string, int]()
+    diags.setLen 0
+    walk(fn.body, known)
+    if labelIn == before: break
   diags
 
 proc analyzeRefs(fn: Func, axisOn: bool): seq[Diag] =

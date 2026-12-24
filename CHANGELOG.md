@@ -8,6 +8,17 @@ and the JSON output may change in any minor version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A forward `goto` to a label inside an enclosing loop was refused** as `UNSTRUCTURED_GOTO`, and
+  what followed was analysed as if the jump did not happen, which could add a false `DOUBLE_FREE`.
+  A jump that only leaves blocks is now followed wherever the label's block is. In the interchange
+  format this is how `continue` of an outer loop is written.
+- **What holds at a label was read from the statement before it only.** The checks for uninitialised
+  variables, bounds and tagged unions did not look at the `goto`s that arrive there: a variable one
+  of them left unassigned, or an index one of them had not checked, was not reported, and
+  `if (i >= n) goto out; use(a[i]);` was reported although the index is checked.
+
 ## [0.5.4] - 2026-12-24
 
 ### Fixed
