@@ -6,7 +6,7 @@
 
 **Pensado para escribir C/C++ con agentes de IA.** A través de su [servidor MCP](#con-agentes-de-programación-con-ia-mcp), un agente comprueba el C/C++ que acaba de escribir, pregunta por qué aparece un hallazgo y cómo es la corrección, y repite hasta que las comprobaciones no informan de nada. La seguridad de memoria pasa a formar parte del ciclo de escritura del agente en lugar de una revisión posterior, y las anotaciones que escribe quedan en el código como reglas que koichiro sigue comprobando.
 
-> Estado: **v0.5.3**, desarrollo temprano. Las interfaces, el vocabulario de anotaciones y la
+> Estado: **v0.5.4**, desarrollo temprano. Las interfaces, el vocabulario de anotaciones y la
 > salida JSON aún pueden cambiar.
 >
 > Antes se llamaba **kenbi** (hasta la versión 0.3.4).
@@ -1146,7 +1146,7 @@ inglés).
 
 `tests/*.mc` accionan el motor directamente (17 casos), y `tests/ir/*.koir.json` lo hacen a
 través del formato de intercambio de IR (103 casos). `tests/c/*.c` y `tests/cpp/*.cpp` llevan
-esos escenarios más las comprobaciones específicas de anotaciones en C y C++ reales (433 casos); el
+esos escenarios más las comprobaciones específicas de anotaciones en C y C++ reales (438 casos); el
 runner baja cada uno vía libclang y verifica los diagnósticos producidos — **incluida su línea de
 origen** — frente a los marcadores `//EXPECT CODE` de cada archivo (en la propia línea, o
 `//EXPECT CODE@LINE`). Una línea incorrecta o un diagnóstico faltante / sobrante hace fallar la

@@ -8,6 +8,36 @@ and the JSON output may change in any minor version.
 
 ## [Unreleased]
 
+## [0.5.4] - 2026-12-24
+
+### Fixed
+
+- **An allocation no variable holds was not followed.** `look(malloc(n))` with a function that only
+  borrows, `puts(strdup(s))`, `make();` for a function declared `@owns`, `if (malloc(n))` and
+  `make()->n` lose the block, and nothing was reported. Such an allocation is now owned like one
+  held in a variable: a `LEAK` unless something takes it, `UNCONTRACTED_ESCAPE` where the callee
+  declares nothing.
+- **What `c ? a : b` does on each side was not followed.** `c ? free(p) : (void)0; free(p);` was
+  not reported, and `p = c ? malloc(n) : NULL; free(p);` was reported as a release of something
+  unknown. Both are now checked like the `if` they stand for.
+- **A copy into a container was taken for a move.** `if (c) v.push_back(std::move(x)); else
+  v.push_back(x); return v;` was reported as `USE_AFTER_MOVE` of `v[]`. Naming a class value or a
+  `std::shared_ptr` copies it, and leaves the variable what it holds.
+- **`std::move` inside an initializer or on one side of `c ? a : b` was not seen.** After
+  `auto b = wrap(std::move(a));` or `keep(c ? std::move(a) : nullptr);`, using `a` is now
+  `USE_AFTER_MOVE`.
+- **An owner class taken by value and declared `@moves`** was reported as not taken over. Its
+  destructor releases what it was given.
+- **`return p.get();` of a `std::unique_ptr` that ends with the function** is now
+  `DANGLING_RETURN`, and `p.release();` whose result is dropped a `LEAK`. Swapping two owners is no
+  longer reported.
+- **`[[noreturn]]` in front of a declaration was not read**, so a `@goto_noreturn` label that calls
+  such a function was reported as `CONTRACT_NOT_HONORED`. A lambda called on the spot is looked into
+  as well.
+- **The result of `strcpy`, `memcpy` and the others that return their first argument** was not
+  known to be that argument: `return strcpy(p, s);` was reported as a leak of `p`, and
+  `q = strcpy(p, s); free(p); free(q);` was not reported as a double free.
+
 ## [0.5.3] - 2026-12-24
 
 ### Fixed
@@ -703,7 +733,8 @@ which checks ran on which functions, and what a result without findings rests on
 having checked it.
 
 [#48]: https://github.com/puffball1567/koichiro/issues/48
-[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.5.3...HEAD
+[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.5.4...HEAD
+[0.5.4]: https://github.com/puffball1567/koichiro/compare/v0.5.3...v0.5.4
 [0.5.3]: https://github.com/puffball1567/koichiro/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/puffball1567/koichiro/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/puffball1567/koichiro/compare/v0.5.0...v0.5.1
