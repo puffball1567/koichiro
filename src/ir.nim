@@ -74,8 +74,8 @@ type
                  ## to the loop's back edge (the fixpoint head). A `continue` inside a
                  ## switch targets the enclosing loop, not the switch.
     ikGoto       ## a *forward* `goto <label>` (operand `a` = the target label name) that
-                 ## koichiro CAN model: control transfers to a top-level label later in the
-                 ## function. The engine deposits the current ownership state into the
+                 ## koichiro CAN model: control transfers to a label later in a block the goto
+                 ## stands in. The engine deposits the current ownership state into the
                  ## target label's join bucket and ends this straight-line path; the label
                  ## merges every incoming goto state with the fall-through (join-merge), so
                  ## the C cleanup-ladder idiom (`if(!p) goto fail; ... fail: free(...)`) is
@@ -693,8 +693,8 @@ type
     of stLabel:
       labelName*: string     ## a `goto` target. A JOIN point: the engine merges the
                              ## fall-through state with every ikGoto state targeting it
-                             ## (join-merge). Only top-level labels are modelled; a label
-                             ## nested in an if/loop makes the function fall back to refusal.
+                             ## (join-merge). A jump forward to a label of a block the goto
+                             ## stands in is modelled; any other is refused.
 
   BoundEffect* = object
     ## SPATIAL: one bound a condition places on a value. By default an UPPER bound

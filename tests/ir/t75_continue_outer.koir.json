@@ -1,0 +1,7 @@
+{"schemaVersion": 0, "language": "example", "file": "outer.ex", "adopted": true,
+ "resources": [{"name": "heap", "alloc": ["alloc"], "free": ["free"]}],
+ "functions": [
+  {"name": "skips_the_release", "line": 1, "body": [{"op": "loop", "line": 2, "body": [{"op": "alloc", "line": 3, "var": "x", "resource": "heap"}, {"op": "loop", "line": 4, "body": [{"op": "if", "line": 5, "then": [{"op": "goto", "line": 5, "label": "next"}]}, {"op": "break", "line": 6}]}, {"op": "free", "line": 7, "var": "x", "by": "free"}, {"op": "label", "line": 8, "name": "next"}]}, {"op": "return", "line": 9}]},
+  {"name": "deferred", "line": 11, "body": [{"op": "loop", "line": 12, "body": [{"op": "alloc", "line": 13, "var": "x", "resource": "heap"}, {"op": "loop", "line": 14, "body": [{"op": "if", "line": 15, "then": [{"op": "free", "line": 15, "var": "x", "by": "free"}, {"op": "goto", "line": 15, "label": "next"}]}, {"op": "break", "line": 16}]}, {"op": "free", "line": 17, "var": "x", "by": "free"}, {"op": "label", "line": 18, "name": "next"}]}, {"op": "return", "line": 19}]},
+  {"name": "released_twice", "line": 21, "body": [{"op": "loop", "line": 22, "body": [{"op": "alloc", "line": 23, "var": "x", "resource": "heap"}, {"op": "loop", "line": 24, "body": [{"op": "if", "line": 25, "then": [{"op": "free", "line": 25, "var": "x", "by": "free"}, {"op": "goto", "line": 25, "label": "next"}]}, {"op": "break", "line": 26}]}, {"op": "label", "line": 27, "name": "next"}, {"op": "free", "line": 28, "var": "x", "by": "free"}]}, {"op": "return", "line": 29}]}
+ ]}

@@ -171,7 +171,7 @@ Each statement is an object with an `op` and a `line`.
 | `switch` | `cases`, optional `hasDefault` | one of several statement lists runs. See [switch](#switch) |
 | `break` | | leaves the innermost `loop` or `switch` |
 | `continue` | | goes on to the next iteration of the innermost `loop` |
-| `goto` | `label` | jumps to the `label` of that name in the same function |
+| `goto` | `label` | jumps to the `label` of that name in the same function. A forward jump to a label of a block the `goto` stands in is followed, at any depth: `continue` of an outer loop is a `goto` to a `label` at the end of that loop's `body` |
 | `label` | `name` | where a `goto` arrives; unique in the function |
 | `unsupportedGoto` | | a jump whose target is not known. The function is refused: `UNSTRUCTURED_GOTO` |
 | `unsupported` | `what` | a construct the front end could not translate; `what` names it |

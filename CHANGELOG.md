@@ -8,6 +8,19 @@ and the JSON output may change in any minor version.
 
 ## [Unreleased]
 
+## [0.5.5] - 2026-12-25
+
+### Fixed
+
+- **A forward `goto` to a label inside an enclosing loop was refused** as `UNSTRUCTURED_GOTO`, and
+  what followed was analysed as if the jump did not happen, which could add a false `DOUBLE_FREE`.
+  A jump that only leaves blocks is now followed wherever the label's block is. In the interchange
+  format this is how `continue` of an outer loop is written.
+- **What holds at a label was read from the statement before it only.** The checks for uninitialised
+  variables, bounds and tagged unions did not look at the `goto`s that arrive there: a variable one
+  of them left unassigned, or an index one of them had not checked, was not reported, and
+  `if (i >= n) goto out; use(a[i]);` was reported although the index is checked.
+
 ## [0.5.4] - 2026-12-24
 
 ### Fixed
@@ -733,7 +746,8 @@ which checks ran on which functions, and what a result without findings rests on
 having checked it.
 
 [#48]: https://github.com/puffball1567/koichiro/issues/48
-[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.5.4...HEAD
+[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.5.5...HEAD
+[0.5.5]: https://github.com/puffball1567/koichiro/compare/v0.5.4...v0.5.5
 [0.5.4]: https://github.com/puffball1567/koichiro/compare/v0.5.3...v0.5.4
 [0.5.3]: https://github.com/puffball1567/koichiro/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/puffball1567/koichiro/compare/v0.5.1...v0.5.2
