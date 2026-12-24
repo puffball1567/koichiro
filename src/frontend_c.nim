@@ -1997,6 +1997,28 @@ proc collectionLink(ctx: Ctx, res, targetKey: string): string =
   if ty.len > 0: return ctx.listTypes.getOrDefault(ty, "")
   ""
 
+const returnFirstArg = ["strcpy", "strncpy", "strcat", "strncat", "memcpy", "memmove", "memset",
+                        "wcscpy", "wcsncpy", "wcscat", "wcsncat", "wmemcpy", "wmemmove", "wmemset"]
+  ## C library functions whose result IS their first argument.
+
+proc givesBack(e: CXCursor): CXCursor =
+  ## The object `e` hands on: `strcpy(p, s)` is `p`.
+  result = unwrap(e)
+  while clang_getCursorKind(result) == ckCallExpr and spelling(result) in returnFirstArg and
+        clang_Cursor_getNumArguments(result) >= 1 and
+        clang_getCursorKind(clang_getCursorReferenced(result)) == ckFunctionDecl:
+    result = unwrap(collectChildren(result)[1])
+
+proc handedBack(ctx: Ctx, e: CXCursor): tuple[key, disp: string] =
+  ## The followed pointer or unnamed allocation a call gives back as its result, once the call has
+  ## been lowered. Empty for any other expression.
+  let v = unwrap(e)
+  let g = givesBack(v)
+  if clang_equalCursors(v, g) != 0: return
+  let key = (if clang_getCursorKind(g) == ckDeclRefExpr: referencedUsr(g)
+             else: "temporary:" & $startOffset(g))
+  if ctx.tracked.getOrDefault(key, false): return (key, spelling(g))
+
 proc lowerAssignInner(ctx: var Ctx, targetName, targetKey: string, value: CXCursor,
                       line: int, outp: var seq[Stmt]) =
   ## Lower an initializer / RHS bound to `target` into one IR instruction.
@@ -2157,6 +2179,13 @@ proc lowerAssignInner(ctx: var Ctx, targetName, targetKey: string, value: CXCurs
         let sym = ctx.allocCountSym(kids[ai])
         if sym.symKey.len > 0: ctx.bufSizeSym[targetKey] = (sym.symKey, sym.symDisp, 0)
     return
+  if vk == ckCallExpr and spelling(v) in returnFirstArg:
+    ctx.lowerExprCalls(v, outp)
+    let g = ctx.handedBack(v)
+    if g.key.len > 0:
+      outp.add emit(ikCopy, line, a = targetName, b = g.disp, aKey = targetKey, bKey = g.key)
+      ctx.tracked[targetKey] = true
+    return
   if vk == ckDeclRefExpr:
     let srcKey = referencedUsr(v)
     # `char **p = (char **)v` where `*v`'s slot carries a contract: the copy derefs to the same
@@ -2309,6 +2338,20 @@ proc declaredMove(ctx: var Ctx, value: CXCursor, targetName, targetKey: string, 
     outp.add emit(ikRaiiMove, line, a = spelling(v), b = targetName, aKey = referencedUsr(v),
                   bKey = targetKey)
 
+proc ownedResult(ctx: Ctx, e: CXCursor): tuple[owned: bool, res: string]
+proc parseNullCond(ctx: Ctx, cond: CXCursor, s: Stmt)
+proc parsePredCond(ctx: Ctx, cond: CXCursor, s: Stmt)
+proc scanDerefs(ctx: Ctx, c: CXCursor, outp: var seq[Stmt])
+
+proc choosesAllocation(ctx: Ctx, e: CXCursor): bool =
+  ## `c ? malloc(n) : other`: does the condition decide whether something is allocated?
+  let v = unwrap(e)
+  if clang_getCursorKind(v) != ckConditionalOperator: return false
+  let parts = collectChildren(v)
+  if parts.len != 3: return false
+  for arm in parts[1 .. 2]:
+    if ctx.ownedResult(arm).owned or ctx.choosesAllocation(arm): return true
+
 proc lowerAssign(ctx: var Ctx, targetName, targetKey: string, value: CXCursor,
                  line: int, outp: var seq[Stmt]) =
   ## Lower an assignment, then make sure the target's OLD identity does not survive it.
@@ -2316,6 +2359,19 @@ proc lowerAssign(ctx: var Ctx, targetName, targetKey: string, value: CXCursor,
   ## none of them recognised (a read out of an untracked field, an uncontracted call's
   ## result, an arbitrary expression) used to emit nothing at all for the target, which
   ## silently left a tracked handle naming a resource it no longer points at. See ikRebind.
+  if ctx.choosesAllocation(value):
+    # `p = c ? malloc(n) : NULL;` is `if (c) p = malloc(n); else p = NULL;`
+    let parts = collectChildren(unwrap(value))
+    ctx.scanDerefs(parts[0], outp)
+    ctx.lowerExprCalls(parts[0], outp)
+    let s = Stmt(line: line, kind: stIf)
+    ctx.parseNullCond(parts[0], s)
+    ctx.parsePredCond(parts[0], s)
+    ctx.tracked[targetKey] = true
+    ctx.lowerAssign(targetName, targetKey, parts[1], line, s.thenBody)
+    ctx.lowerAssign(targetName, targetKey, parts[2], line, s.elseBody)
+    outp.add s
+    return
   let wasTracked = ctx.tracked.getOrDefault(targetKey, false)
   ctx.valueReadsOutsideCalls(value, outp)
   let before = outp.len
@@ -3778,6 +3834,62 @@ proc addOwnerEdge(ctx: var Ctx, init: CXCursor, line: int) =
   if clang_getCursorKind(target) == ckConstructor and not inStd(target):
     ctx.addCallEdge(e, spelling(e), line, ckContracted)
 
+proc allocatedResource(ctx: Ctx, rhs: CXCursor, owner: string, line: int):
+    tuple[allocates: bool, res: string]
+
+proc ownedResult(ctx: Ctx, e: CXCursor): tuple[owned: bool, res: string] =
+  ## Does `e` hand its reader an object to release: an allocation, or a call declared `@owns`? An
+  ## object returned by value releases itself, and `realloc` is about the block it is given.
+  let a = unwrap(e)
+  let k = clang_getCursorKind(a)
+  if k notin [ckCallExpr, ckCXXNewExpr]: return
+  let line = startLine(a)
+  if k == ckCallExpr and (spelling(a) == "realloc" or spelling(a) in ctx.customRealloc or
+                          clang_getCanonicalType(clang_getCursorType(a)).kind == 105): return
+  let al = ctx.allocatedResource(a, "", line)
+  if al.allocates: return (true, al.res)
+  if k == ckCallExpr and spelling(a) in ctx.returnContracts and
+     ctx.returnContracts[spelling(a)].kind == rcOwned:
+    return (true, ctx.resourceFor("", line))
+
+proc lowerTemporary(ctx: var Ctx, e: CXCursor, outp: var seq[Stmt], lowered = false):
+    tuple[key, disp: string] =
+  ## An allocation no variable receives (`look(malloc(n))`, `make();`), lowered as if one did:
+  ## it is owned here until something takes it. Empty when `e` allocates nothing. `lowered`: the
+  ## call itself has been.
+  let al = ctx.ownedResult(e)
+  if not al.owned: return
+  let a = unwrap(e)
+  let k = clang_getCursorKind(a)
+  let line = startLine(a)
+  if lowered: discard
+  elif k == ckCallExpr: ctx.lowerCall(a, line, outp)
+  else:
+    ctx.scanMayThrow(a, outp)
+    for ch in collectChildren(a): ctx.lowerExprCalls(ch, outp)
+  result = ("temporary:" & $startOffset(a),
+            (if k == ckCallExpr: spelling(a) & "(…)" else: "new …"))
+  outp.add emit(ikAlloc, line, a = result.disp, b = al.res, aKey = result.key)
+  ctx.tracked[result.key] = true
+
+proc lowerDiscarded(ctx: var Ctx, e: CXCursor, outp: var seq[Stmt]) =
+  ## The allocations whose result an expression uses up without keeping it: dropped as a statement
+  ## of its own, tested (`if (malloc(n))`), read or written through (`*make() = 0`). The calls
+  ## in it have been lowered.
+  let c = unwrap(e)
+  let kids = collectChildren(c)
+  case clang_getCursorKind(c)
+  of ckCallExpr, ckCXXNewExpr:
+    discard ctx.lowerTemporary(c, outp, lowered = true)
+  of ckUnaryOperator, ckMemberRefExpr, ckArraySubscriptExpr:
+    # an address in the object leads back to it: `&make()->n`, or a member that is an array
+    if ctx.firstTokenSpelling(c) != "&" and not isArrayType(c):
+      for ch in kids: ctx.lowerDiscarded(ch, outp)
+  of ckBinaryOperator:
+    if kids.len == 2 and ctx.binOperator(c) in ["==", "!=", "&&", "||", "<", ">", "<=", ">="]:
+      for ch in kids: ctx.lowerDiscarded(ch, outp)
+  else: discard
+
 proc lowerCallCore(ctx: var Ctx, call: CXCursor, line: int, outp: var seq[Stmt]) =
   # A member call resolves its contracts by the CLASS::method the object dispatches to: the
   # class it was locally constructed as when known (dynType — a virtual call through a base
@@ -4170,7 +4282,63 @@ proc lowerCallCore(ctx: var Ctx, call: CXCursor, line: int, outp: var seq[Stmt])
     let onObject = clang_getCursorKind(first) == ckMemberRefExpr and (block:
       let inner = collectChildren(first)
       inner.len >= 1 and clang_getCursorKind(unwrap(inner[0])) == ckDeclRefExpr)
-    if not onObject: ctx.lowerExprCalls(kids[0], outp)
+    if not onObject:
+      ctx.lowerExprCalls(kids[0], outp)
+      if clang_getCursorKind(first) == ckMemberRefExpr: ctx.lowerDiscarded(first, outp)
+  template handOver(nm, key: string) =
+    ## The owned `nm` is argument `ai`: what the callee declares about that parameter happens to it.
+    if ci.has and ci.instr == ikFree:
+      # the callee's signature declares it frees this argument (b="" => the
+      # deallocator-name check is skipped: the free happens inside the callee)
+      outp.add emit(ikFree, line, a = nm, aKey = key)
+      note(ckContracted)
+    elif ci.has and ci.instr == ikMove:
+      # `@moves`: the callee takes ownership (channel send / thread handoff) —
+      # the arg is moved out, so using it afterwards is use-after-move.
+      outp.add emit(ikMove, line, a = nm, aKey = key)
+      note(ckContracted)
+    elif ci.has and ci.instr == ikAdopt:
+      # `@adopts`: a consumer takes over the RELEASE while the object stays valid — the
+      # container hand-off. Reading the value afterwards is ordinary C, so this is not a move.
+      outp.add emit(ikAdopt, line, a = nm, aKey = key)
+      note(ckContracted)
+    elif ci.has and ci.instr == ikUse:
+      # `@borrows`: the callee declares it only borrows this arg — a safe use that
+      # neither takes ownership nor escapes (so it is not an UNCONTRACTED_ESCAPE).
+      outp.add emit(ikUse, line, a = nm, aKey = key)
+      note(ckContracted)
+    elif callee in ctx.deallocators:
+      # a declared deallocator (or builtin free); carry the callee so the engine
+      # can check it matches the resource's declared `free:`.
+      outp.add emit(ikFree, line, a = nm, b = callee, aKey = key)
+      note(ckKnown)
+    elif isMove:
+      outp.add emit(ikMove, line, a = nm, aKey = key)
+      note(ckKnown)
+    elif callee in knownBorrowFns:
+      # a known-safe libc borrow (read / write / format) — a plain use.
+      outp.add emit(ikUse, line, a = nm, aKey = key)
+      note(ckKnown)
+    elif ctorCall and stdReads(clang_getCursorReferenced(call), ai - 1):
+      # a standard-library constructor that only reads what it is given (`std::string(p)` copies
+      # the characters): a plain use, the caller still owns it
+      outp.add emit(ikUse, line, a = nm, aKey = key)
+      note(ckKnown)
+    else:
+      # an UNCONTRACTED boundary: this callee declares no @frees / @borrows /
+      # @moves contract and is not a known-safe borrow. Don't silently infer a
+      # borrow — if the arg is owned here, the engine reports UNCONTRACTED_ESCAPE
+      # (default-red) so the developer declares the contract / region / @unsafe.
+      # Still carries the use semantics (use-after-free etc.) via ikEscapeCall.
+      # bKey carries the callee's parameter name (which param needs a contract),
+      # off carries its 0-based position, for a precise "where / what" message.
+      # If the callee's VISIBLE body frees this arg, use ikEscapeCallFrees so the
+      # engine can hint at a possible later double-free (still uncontracted = red).
+      let visiblyFrees = (ai - 1) in ctx.bodyFreesParam.getOrDefault(callee)
+      outp.add emit((if visiblyFrees: ikEscapeCallFrees else: ikEscapeCall),
+                    line, a = nm, b = callee, aKey = key,
+                    bKey = ctx.calleeParamName(callee, ai - 1), off = ai - 1)
+      note(ckUncontracted)
   for ai in 1 ..< kids.len:
     var a = unwrap(kids[ai])
     if ctx.rcSkipsArgument(kids[ai]): continue    # a share of a `@refcounted` object
@@ -4289,6 +4457,19 @@ proc lowerCallCore(ctx: var Ctx, call: CXCursor, line: int, outp: var seq[Stmt])
             outp.add emit(ikEscapeCall, line, a = disp, b = callee, aKey = syn,
                           bKey = ctx.calleeParamName(callee, ai - 1), off = ai - 1); note(ckUncontracted)
           continue
+    block temporary:
+      # `look(malloc(n))`: nothing names the block but this argument, and it is handed over like
+      # one held in a variable. An owner class built from it takes it.
+      if ctorCall and spelling(clang_getCursorSemanticParent(clang_getCursorReferenced(call))) in
+                      ctx.raiiTypes: break temporary
+      var t = ctx.lowerTemporary(a, outp)
+      if t.key.len == 0 and clang_getCursorKind(a) == ckCallExpr and spelling(a) in returnFirstArg:
+        ctx.lowerCall(a, startLine(a), outp)      # `keep(strcpy(p, s))` hands over p
+        t = ctx.handedBack(a)
+        if t.key.len == 0: continue
+      if t.key.len == 0: break temporary
+      handOver(t.disp, t.key)
+      continue
     if clang_getCursorKind(a) == ckCallExpr:
       # a nested call argument, e.g. `print(eval(e))` — analyze it too, so the
       # inner call's own argument uses / contracts aren't lost.
@@ -4498,58 +4679,7 @@ proc lowerCallCore(ctx: var Ctx, call: CXCursor, line: int, outp: var seq[Stmt])
       elif isRelease:
         outp.add emit(ikUnaccountedFree, line, a = nm, aKey = key); note(ckKnown)
       continue
-    if ci.has and ci.instr == ikFree:
-      # the callee's signature declares it frees this argument (b="" => the
-      # deallocator-name check is skipped: the free happens inside the callee)
-      outp.add emit(ikFree, line, a = nm, aKey = key)
-      note(ckContracted)
-    elif ci.has and ci.instr == ikMove:
-      # `@moves`: the callee takes ownership (channel send / thread handoff) —
-      # the arg is moved out, so using it afterwards is use-after-move.
-      outp.add emit(ikMove, line, a = nm, aKey = key)
-      note(ckContracted)
-    elif ci.has and ci.instr == ikAdopt:
-      # `@adopts`: a consumer takes over the RELEASE while the object stays valid — the
-      # container hand-off. Reading the value afterwards is ordinary C, so this is not a move.
-      outp.add emit(ikAdopt, line, a = nm, aKey = key)
-      note(ckContracted)
-    elif ci.has and ci.instr == ikUse:
-      # `@borrows`: the callee declares it only borrows this arg — a safe use that
-      # neither takes ownership nor escapes (so it is not an UNCONTRACTED_ESCAPE).
-      outp.add emit(ikUse, line, a = nm, aKey = key)
-      note(ckContracted)
-    elif callee in ctx.deallocators:
-      # a declared deallocator (or builtin free); carry the callee so the engine
-      # can check it matches the resource's declared `free:`.
-      outp.add emit(ikFree, line, a = nm, b = callee, aKey = key)
-      note(ckKnown)
-    elif isMove:
-      outp.add emit(ikMove, line, a = nm, aKey = key)
-      note(ckKnown)
-    elif callee in knownBorrowFns:
-      # a known-safe libc borrow (read / write / format) — a plain use.
-      outp.add emit(ikUse, line, a = nm, aKey = key)
-      note(ckKnown)
-    elif ctorCall and stdReads(clang_getCursorReferenced(call), ai - 1):
-      # a standard-library constructor that only reads what it is given (`std::string(p)` copies
-      # the characters): a plain use, the caller still owns it
-      outp.add emit(ikUse, line, a = nm, aKey = key)
-      note(ckKnown)
-    else:
-      # an UNCONTRACTED boundary: this callee declares no @frees / @borrows /
-      # @moves contract and is not a known-safe borrow. Don't silently infer a
-      # borrow — if the arg is owned here, the engine reports UNCONTRACTED_ESCAPE
-      # (default-red) so the developer declares the contract / region / @unsafe.
-      # Still carries the use semantics (use-after-free etc.) via ikEscapeCall.
-      # bKey carries the callee's parameter name (which param needs a contract),
-      # off carries its 0-based position, for a precise "where / what" message.
-      # If the callee's VISIBLE body frees this arg, use ikEscapeCallFrees so the
-      # engine can hint at a possible later double-free (still uncontracted = red).
-      let visiblyFrees = (ai - 1) in ctx.bodyFreesParam.getOrDefault(callee)
-      outp.add emit((if visiblyFrees: ikEscapeCallFrees else: ikEscapeCall),
-                    line, a = nm, b = callee, aKey = key,
-                    bKey = ctx.calleeParamName(callee, ai - 1), off = ai - 1)
-      note(ckUncontracted)
+    handOver(nm, key)
   # Record one ownership-flow edge per call (only if it passed a tracked pointer). A standard-
   # library constructor is the library's own vocabulary, like a libc call: not a body to cover.
   # So is any other function of it that works on its own types only (`s = std::move(t)`).
@@ -6678,7 +6808,7 @@ proc ownedReturn(ctx: var Ctx, value: CXCursor, line: int, outp: var seq[Stmt], 
   ## something whose owner is not known. An allocation, the result of another `@owns` function and
   ## null are what the contract asks for. `outParam` names the out-parameter (`*out`) the value is
   ## handed out through, for a function declared `@owns(*out)`.
-  let r = unwrap(value)
+  let r = givesBack(value)
   let k = clang_getCursorKind(r)
   let text = ctx.cursorTokens(r).join("")
   template say(how: int, what: string) =
@@ -6891,7 +7021,7 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
   if ctx.refActive: ctx.refStmtEvents(c, outp, jmpPost)
   let mark = outp.len
   defer:
-    if ctx.isCpp and (k in [ckDeclStmt, ckReturnStmt] or (k >= 100 and k < 200)):
+    if ctx.isCpp and (k in [ckDeclStmt, ckReturnStmt] or (k >= 100 and k < 200 and k != ckConditionalOperator)):
       ctx.addOwnerDerefs(c, mark, outp)
     outp.add jmpPost
     if k == ckDeclStmt: ctx.flushPendingLocals()
@@ -7026,6 +7156,8 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
               if outp[i].kind == stInstr and outp[i].ik == ikMove and outp[i].aKey in movedIn:
                 outp.delete(i)
             ctx.lowerInitList(d, init, outp)
+            if clang_getCursorKind(unwrap(init)) in [ckUnaryOperator, ckMemberRefExpr, ckArraySubscriptExpr]:
+              ctx.lowerDiscarded(init, outp)
             ctx.scanDerefs(init, outp)
             ctx.scanInvariantWrites(init, outp)
             ctx.threadVar = (if "thread" in $clang_getTypeSpelling(clang_getCursorType(d)): usr(d) else: "")
@@ -7209,6 +7341,9 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
           # not read — is not lowered here, so an allocation or a release inside it would vanish
           # with it. Refuse it instead.
           outp.add emit(ikUnsupportedConstruct, startLine(c), a = "expression")
+    for kid in collectChildren(c):                # `*make() = 0;`, `n = make()->n;`
+      if clang_getCursorKind(unwrap(kid)) in [ckUnaryOperator, ckMemberRefExpr, ckArraySubscriptExpr]:
+        ctx.lowerDiscarded(kid, outp)
     ctx.scanDerefs(c, outp)
     ctx.scanInvariantWrites(c, outp)
     if deferFk.len > 0:                          # the scalar assignment's effect, AFTER its sinks / maintains check
@@ -7227,6 +7362,7 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
       ctx.lowerCall(inner, startLine(c), outp)
     else:
       ctx.lowerExprCalls(c, outp)
+    ctx.lowerDiscarded(inner, outp)
     ctx.scanDerefs(c, outp)
     ctx.scanInvariantWrites(c, outp)
     ctx.scanGuarded(c, outp)
@@ -7241,6 +7377,7 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
       outp.add emit(ikMustUse, startLine(c), a = spelling(c))
     ctx.scanGuarded(c, outp)        # the arguments are evaluated before the call takes a lock
     ctx.lowerCall(c, startLine(c), outp)
+    ctx.lowerDiscarded(c, outp)
     ctx.scanDerefs(c, outp)
     ctx.scanInvariantWrites(c, outp)
     ctx.scanInit(c, outp)
@@ -7265,6 +7402,8 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
     # and FALSE-LEAKs at this very return. The returned VALUE itself is handled below.
     if kids.len >= 1:
       ctx.lowerExprCalls(kids[0], outp)
+      if clang_getCursorKind(unwrap(kids[0])) in [ckUnaryOperator, ckMemberRefExpr, ckArraySubscriptExpr]:
+        ctx.lowerDiscarded(kids[0], outp)       # `return make()->n;`
       if clang_getCursorKind(unwrap(kids[0])) == ckCXXNewExpr and ctx.newMayThrow(unwrap(kids[0])):
         outp.add emit(ikMayThrow, startLine(c), a = "new")
     if ctx.curOwnsReturn and kids.len >= 1: ctx.ownedReturn(kids[0], startLine(c), outp)
@@ -7277,6 +7416,10 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
         let tk = "$ret@" & $startLine(c)
         outp.add emit(ikLocalAddr, startLine(c), a = local.disp, aKey = tk)
         outp.add emit(ikReturn, startLine(c), a = local.disp, aKey = tk)
+        return
+      let g = ctx.handedBack(r)
+      if g.key.len > 0:                         # `return strcpy(p, s);` returns p
+        outp.add emit(ikReturn, startLine(c), a = g.disp, aKey = g.key)
         return
       if clang_getCursorKind(r) == ckDeclRefExpr:
         # returning a named tracked pointer: the engine checks it for a freed
@@ -7370,7 +7513,7 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
     let u = unwrap(c)
     if clang_getCursorKind(u) != k:
       ctx.lowerStmt(u, outp)
-  of ckIfStmt:
+  of ckIfStmt, ckConditionalOperator:        # `c ? free(p) : keep(p);`: the same three parts
     let kids = collectChildren(c)
     # a landing site: its setjmp is modelled here, not refused as a call
     let site = ctx.landingSiteAt(startOffset(c))
@@ -7380,6 +7523,7 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
       ctx.scanDerefs(kids[0], outp)   # derefs in the condition run before the branch
       ctx.scanGuarded(kids[0], outp)
       ctx.lowerExprCalls(kids[0], outp)  # and any call in the condition escapes/contracts its args
+      ctx.lowerDiscarded(kids[0], outp)
       if ctx.isCpp: ctx.addOwnerDerefs(kids[0], mark, outp)
     # Constant-condition fold: `if(1)` / `if(0)` / `if(5==5)` / a `const` flag has
     # a dead branch. Lower ONLY the live branch inline so the impossible path's
@@ -7431,6 +7575,7 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
       ctx.scanDerefs(kids[0], outp)   # derefs in the condition
       ctx.scanGuarded(kids[0], outp)
       ctx.lowerExprCalls(kids[0], outp)  # a call in `switch (f(p))` escapes/contracts its args
+      ctx.lowerDiscarded(kids[0], outp)
       if ctx.isCpp: ctx.addOwnerDerefs(kids[0], mark, outp)
     var bodyCur: CXCursor
     var hasBody = false
@@ -7611,6 +7756,7 @@ proc lowerStmt(ctx: var Ctx, c: CXCursor, outp: var seq[Stmt]) =
       let hu = unwrap(ch)
       if clang_getCursorKind(hu) != ckCallExpr:
         for gch in collectChildren(hu): ctx.lowerExprCalls(gch, lb)
+        ctx.lowerDiscarded(hu, lb)
     # SPATIAL: a loop condition `i < N` (or `<=`, a symbol, a `±k` offset) bounds `i` for
     # the whole body — the loop only enters/continues when the test holds. Validate it at
     # the body's TOP so `for (i=0;i<N;i++) a[i]` does not flag the (bounded) index. The cond

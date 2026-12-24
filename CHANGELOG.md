@@ -8,6 +8,20 @@ and the JSON output may change in any minor version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **An allocation no variable holds was not followed.** `look(malloc(n))` with a function that only
+  borrows, `puts(strdup(s))`, `make();` for a function declared `@owns`, `if (malloc(n))` and
+  `make()->n` lose the block, and nothing was reported. Such an allocation is now owned like one
+  held in a variable: a `LEAK` unless something takes it, `UNCONTRACTED_ESCAPE` where the callee
+  declares nothing.
+- **What `c ? a : b` does on each side was not followed.** `c ? free(p) : (void)0; free(p);` was
+  not reported, and `p = c ? malloc(n) : NULL; free(p);` was reported as a release of something
+  unknown. Both are now checked like the `if` they stand for.
+- **The result of `strcpy`, `memcpy` and the others that return their first argument** was not
+  known to be that argument: `return strcpy(p, s);` was reported as a leak of `p`, and
+  `q = strcpy(p, s); free(p); free(q);` was not reported as a double free.
+
 ## [0.5.3] - 2026-12-24
 
 ### Fixed
