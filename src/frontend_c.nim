@@ -553,7 +553,9 @@ proc ownedOperandsIn(ctx: Ctx, c: CXCursor): seq[tuple[key, disp: string]] =
   ## handle whose own type is an owner class (`shared_ptr<T> b = a`, a struct holding owners) is
   ## a COPY — a second live handle, never a move (a move-only owner does not compile there).
   ## Callers route each through moveOwner, which filters by what is actually tracked.
-  let e = unwrap(c)
+  var e = unwrap(c)
+  while clang_getCursorKind(e).int == 128 and collectChildren(e).len > 0:
+    e = unwrap(collectChildren(e)[^1])            # `P(q)`: what the temporary is built from
   let sm = stdMoveOperand(e)
   if sm.has: return @[(sm.key, sm.disp)]
   if clang_getCursorKind(e) == ckCallExpr and
@@ -561,6 +563,7 @@ proc ownedOperandsIn(ctx: Ctx, c: CXCursor): seq[tuple[key, disp: string]] =
     for ck in collectChildren(e):
       let ism = stdMoveOperand(ck)
       if ism.has: result.add (ism.key, ism.disp)
+      elif clang_getCursorKind(unwrap(ck)).int == 128: result.add ctx.ownedOperandsIn(ck)
       else:
         let r = ownerRef(ck)
         if not r.has: continue
@@ -4376,6 +4379,9 @@ proc lowerCallCore(ctx: var Ctx, call: CXCursor, line: int, outp: var seq[Stmt])
     if not onObject:
       ctx.lowerExprCalls(kids[0], outp)
       if clang_getCursorKind(first) == ckMemberRefExpr: ctx.lowerDiscarded(first, outp)
+  let wasFilling = ctx.fillingContainer
+  if not ctorCall: ctx.fillingContainer = spelling(call) in containerAdders and callsStd(call)
+  defer: ctx.fillingContainer = wasFilling
   template handOver(nm, key: string) =
     ## The owned `nm` is argument `ai`: what the callee declares about that parameter happens to it.
     if ci.has and ci.instr == ikFree:
@@ -4579,6 +4585,16 @@ proc lowerCallCore(ctx: var Ctx, call: CXCursor, line: int, outp: var seq[Stmt])
         else: handOver(t.disp, t.key)
       ctx.eachSide(a, outp)
       continue
+    if ctorCall and not ci.has and
+       clang_getCanonicalType(clang_getCursorType(a)).kind == tyPointer and
+       spelling(clang_getCursorSemanticParent(clang_getCursorReferenced(call))) in ctx.raiiTypes:
+      # `P(q)`: the owner built here takes the object `q` points to. In a container it lives on,
+      # and `q` still leads to it; anywhere else it is gone once the expression is done with it.
+      let r = ownerRef(a)
+      if r.has and ctx.tracked.getOrDefault(r.key, false):
+        outp.add emit((if ctx.fillingContainer: ikAdopt else: ikMove), line, a = r.disp, aKey = r.key)
+        note(ckContracted)
+        continue
     block temporary:
       # `look(malloc(n))`: nothing names the block but this argument, and it is handed over like
       # one held in a variable. An owner class built from it takes it.

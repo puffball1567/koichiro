@@ -254,7 +254,6 @@ proc clang_getCursorLinkage*(c: CXCursor): cint
 proc clang_getCursorResultType*(c: CXCursor): CXType
 proc clang_getClangVersion*(): CXString
 proc clang_getCursorSpelling*(c: CXCursor): CXString
-proc clang_getCursorReferenced*(c: CXCursor): CXCursor
 proc clang_getCursorType*(c: CXCursor): CXType
 proc clang_getResultType*(t: CXType): CXType
 proc clang_getCanonicalType*(t: CXType): CXType
@@ -354,6 +353,8 @@ proc clang_Cursor_isBitField*(c: CXCursor): cuint
 
 {.pop.}
 
+proc rawReferenced(c: CXCursor): CXCursor
+  {.cdecl, dynlib: libclangPath(), importc: "clang_getCursorReferenced".}
 proc rawNumArguments(c: CXCursor): cint
   {.cdecl, dynlib: libclangPath(), importc: "clang_Cursor_getNumArguments".}
 proc rawArgument(c: CXCursor, index: cuint): CXCursor
@@ -480,8 +481,34 @@ proc clang_Cursor_getArgument*(c: CXCursor, index: cuint): CXCursor =
     if at == int(index): return rawArgument(c, cuint(i))
   rawArgument(c, cuint(rawNumArguments(c)))                      # past the end: the null cursor
 
+proc firstChild(c: CXCursor): CXCursor =
+  ## The first child of `c`: the operand of a parenthesis or of a unary operator, a call's callee.
+  result = clang_getNullCursor()
+  proc first(c, p: CXCursor, client: CXClientData): CXChildVisitResult {.cdecl.} =
+    cast[ptr CXCursor](client)[] = c
+    cvrBreak
+  discard clang_visitChildren(c, first, addr result)
+
+proc calledThroughParens(call: CXCursor): CXCursor =
+  ## The function `(f)(x)`, `(*f)(x)` or `(&f)(x)` calls, which libclang does not name: the way to
+  ## call a function that a macro of the same name would hide. Null when that is a variable.
+  result = clang_getNullCursor()
+  if clang_getCursorKind(call) != ckCallExpr: return
+  var c = firstChild(call)
+  while clang_getCursorKind(c) in [ckUnexposedExpr, ckParenExpr, ckUnaryOperator]: c = firstChild(c)
+  if clang_getCursorKind(c) notin [ckDeclRefExpr, ckMemberRefExpr]: return
+  let r = rawReferenced(c)
+  if clang_getCursorKind(r) in [ckFunctionDecl, ckCXXMethod]: return r
+
+proc clang_getCursorReferenced*(c: CXCursor): CXCursor =
+  result = rawReferenced(c)
+  if clang_Cursor_isNull(result) != 0: result = calledThroughParens(c)
+
 proc spelling*(c: CXCursor): string =
   result = $clang_getCursorSpelling(c)
+  if result.len == 0:
+    let f = calledThroughParens(c)
+    if clang_Cursor_isNull(f) == 0: result = $clang_getCursorSpelling(f)
   let plain = fortifiedPlain(result)
   if plain.len > 0: result = plain
 
