@@ -7,9 +7,16 @@ name: CI
 # consumer project uses to gate *their* code.
 
 on:
+  # What reaches devel comes from a pull request, and goes on to main through another: both are
+  # checked there. A push to devel would only check the same commit a second time.
   push:
-    branches: [main, devel]
+    branches: [main]
   pull_request:
+
+# A new push to a pull request replaces the run of the one before it.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
 
 jobs:
   test:
@@ -19,9 +26,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install Nim
-        uses: jiro4989/setup-nim-action@v1
-        with:
-          nim-version: 'stable'   # >= 2.2
+        uses: ./.github/actions/setup-nim
 
       - name: Install libclang
         # The runtime library (loaded by soname) and clang's builtin headers (stddef.h, ...),
@@ -58,9 +63,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install Nim
-        uses: jiro4989/setup-nim-action@v1
-        with:
-          nim-version: 'stable'
+        uses: ./.github/actions/setup-nim
 
       - name: Install libclang ${{ matrix.llvm }}
         run: sudo apt-get update && sudo apt-get install -y libclang1-${{ matrix.llvm }} libclang-common-${{ matrix.llvm }}-dev
@@ -75,16 +78,49 @@ jobs:
       - name: Test (engine, C/C++ and --safety suites)
         run: nimble testall
 
-  # The same suites on macOS and Windows, with a libclang from the range the expectations were
+  # The same suites on macOS and on Windows, with a libclang from the range the expectations were
   # measured with.
-  platforms:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, windows-2022]
-    runs-on: ${{ matrix.os }}
+  macos-15:
+    runs-on: macos-15
     timeout-minutes: 60
-    name: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Nim
+        uses: ./.github/actions/setup-nim
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install libclang
+        run: |
+          brew install llvm@18
+          echo "KOICHIRO_LIBCLANG=$(brew --prefix llvm@18)/lib/libclang.dylib" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: nimble build -d:release -y && ./koichiro --version
+
+      - name: Test (engine, C/C++ and --safety suites)
+        run: nimble testall
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Test (MCP server)
+        working-directory: mcp
+        run: npm ci && npm run build && npm test
+
+  # libclang is the LLVM the runner has, which koichiro finds in its default place,
+  # C:\Program Files\LLVM\bin: the C++ standard library of Visual Studio needs a recent one.
+  windows-2022:
+    runs-on: windows-2022
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
@@ -93,35 +129,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The Nim setup unpacks its Windows archive with `unzip`, which the runner image does
-      # not always provide.
-      - name: Provide unzip
-        if: runner.os == 'Windows'
-        run: command -v unzip || choco install unzip -y --no-progress
-
       - name: Install Nim
-        uses: jiro4989/setup-nim-action@v2
-        with:
-          nim-version: 'stable'
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
+        uses: ./.github/actions/setup-nim
 
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-
-      - name: Install libclang (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          brew install llvm@18
-          echo "KOICHIRO_LIBCLANG=$(brew --prefix llvm@18)/lib/libclang.dylib" >> "$GITHUB_ENV"
-
-      - name: Install libclang (Windows)
-        if: runner.os == 'Windows'
-        # The C++ standard library of Visual Studio needs a recent clang, so this is the LLVM
-        # the runner has; koichiro finds it in its default place, C:\Program Files\LLVM\bin.
-        run: |
-          "/c/Program Files/LLVM/bin/clang.exe" --version
-          command -v python3 || cp "$(command -v python)" "$(dirname "$(command -v python)")/python3.exe"
 
       - name: Build
         run: nimble build -d:release -y && ./koichiro --version
