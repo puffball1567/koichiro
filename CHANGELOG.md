@@ -8,6 +8,8 @@ and the JSON output may change in any minor version.
 
 ## [Unreleased]
 
+## [0.5.4] - 2026-12-24
+
 ### Fixed
 
 - **An allocation no variable holds was not followed.** `look(malloc(n))` with a function that only
@@ -731,7 +733,8 @@ which checks ran on which functions, and what a result without findings rests on
 having checked it.
 
 [#48]: https://github.com/puffball1567/koichiro/issues/48
-[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.5.3...HEAD
+[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.5.4...HEAD
+[0.5.4]: https://github.com/puffball1567/koichiro/compare/v0.5.3...v0.5.4
 [0.5.3]: https://github.com/puffball1567/koichiro/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/puffball1567/koichiro/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/puffball1567/koichiro/compare/v0.5.0...v0.5.1
