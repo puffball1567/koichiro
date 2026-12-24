@@ -15,8 +15,8 @@ char *make(void);
 
 void lent(void) { look(malloc(1)); }                    //EXPECT LEAK
 void lent_result(void) { look(make()); }                //EXPECT LEAK
-void to_the_library(void) { puts(strdup("x")); }        //EXPECT LEAK
-size_t in_a_return(void) { return strlen(strdup("x")); } //EXPECT LEAK
+void to_the_library(void) { puts(calloc(2, 1)); }        //EXPECT LEAK
+size_t in_a_return(void) { return strlen(calloc(2, 1)); } //EXPECT LEAK
 void undeclared(void) { silent(malloc(1)); }            //EXPECT UNCONTRACTED_ESCAPE
 void dropped(void) { malloc(1); }                       //EXPECT LEAK
 void dropped_result(void) { make(); }                   //EXPECT LEAK
