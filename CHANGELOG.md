@@ -8,6 +8,16 @@ and the JSON output may change in any minor version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A call through parentheses was a call of nothing known.** `(malloc)(n)`, `(make)()` and
+  `(free)(p)`, written so that a macro of the same name is not used, were not recognised: a leaked
+  result was not reported, a release was `UNCONTRACTED_ESCAPE`, and a `[[noreturn]]` function called
+  as `(stop)()` did not end the program behind `@goto_noreturn`. `(*f)(x)` and `(&f)(x)` are read
+  as well.
+- **An owner built in place from a pointer variable did not take it.** `v.push_back(Unique(q));`,
+  `keep(Unique(q));` and `p = Unique(q);` were reported as `UNCONTRACTED_ESCAPE` or `LEAK` of `q`.
+
 ## [0.5.5] - 2026-12-25
 
 ### Fixed

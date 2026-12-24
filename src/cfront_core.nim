@@ -202,6 +202,7 @@ type Ctx* = object of Declared
                                      ## args / namespace): a local of one of these types is an
                                      ## ikRaiiAlloc origin — movable, never a leak
   lambdaSpans*: seq[tuple[first, last: int]]   ## where the lambdas this function runs are written
+  fillingContainer*: bool            ## lowering what a standard container is given to keep
   rawHandedOut*: HashSet[string]     ## owners whose raw pointer (`p.get()`) this function handed on
   raiiVars*: Table[string, string]   ## decl USR -> owner class name for every RAII-owner
                                      ## variable lowered so far: a reassignment `y = std::move(x)`
