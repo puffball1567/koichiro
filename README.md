@@ -423,9 +423,13 @@ koichiro --emit-contracts --project=build/compile_commands.json > imagemagick.co
   "packages":  [ { "name": "ImageMagick", "versionDeclared": "7.1.2-27", "appliesToThisBuild": true, … } ],
   "resources": [ { "name": "magick::mem", "alloc": ["AcquireQuantumMemory", …],
                    "free": ["RelinquishMagickMemory", …], "freesFields": ["DestroyKernelInfo", …] } ],
-  "contracts": [ { "function": "DestroyKernelInfo", "effect": "@frees", "param": "$1",
+  "contracts": [ { "function": "DestroyKernelInfo", "symbol": "c:@F@DestroyKernelInfo",
+                   "effect": "@frees", "param": "$1", "parameter": "$1",
                    "declaredBy": "overlay", "implementationSeen": true, "status": "verified" } ] }
 ```
+
+`symbol` identifies the declaration (its clang USR, which tells C++ overloads apart) and
+`parameter` names the parameter by position, whatever the declaration at hand calls it.
 
 `resources` is the alloc → free vocabulary: a consumer told only the deallocators cannot tell
 which call handed it the obligation in the first place. And every contract carries the `status`

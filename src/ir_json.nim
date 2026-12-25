@@ -14,7 +14,7 @@
 ## reports.
 
 import std/[json, os, tables, sets, strutils, algorithm, sequtils]
-import ir, protocol_tree, read_annotations, c_library
+import ir, protocol_tree, read_annotations, c_library, contract_share
 import annotations/[declared, all]
 
 type IrFormatError* = object of CatchableError
@@ -1007,7 +1007,7 @@ proc emitIr*(prog: Program, source: string): JsonNode =
                    "initFuncs", "typecheckAll", "typecheckFuncs", "refAll", "refFuncs", "reached",
                    "headers"]:
       discard                                   # written below
-    elif field in ["effects", "effectMarkers", "described", "source"]:
+    elif field in ["effects", "effectMarkers", "described", "source", "prototypes"]:
       discard        # `effects` is written by `effectsNode`; every description is `described`
     else:
       if not unset(v): cannot("the program's '" & field & "'")

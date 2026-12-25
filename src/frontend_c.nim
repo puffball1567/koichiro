@@ -8,7 +8,7 @@
 ## on real C and reproduce the engine's verdicts.
 
 import std/[tables, strutils, sets, os, sequtils, algorithm]
-import ir, clang, cfront_core, cfront_annotations
+import ir, clang, cfront_core, cfront_annotations, contract_share
 import annotations/registry   # generic contract lookups for the resolver
 import effect_facts
 
@@ -8210,8 +8210,18 @@ proc recordContractDecl(ctx: var Ctx, fn: FuncSig, fkey, kw, param: string,
   var positions: seq[int]
   for i, p in fn.params:
     if param.len > 0 and (p.name == param or param == "$" & $(i + 1)): positions.add i
+  # the parameter by position, with what the contract names behind it: `*p`, `p->f`, `p[2]`
+  var at = ""
+  let star = (if param.startsWith("*"): "*" else: "")
+  let named = param[star.len .. ^1].strip
+  var stop = 0
+  while stop < named.len and named[stop] in IdentChars + {'$'}: inc stop
+  for i, p in fn.params:
+    if stop > 0 and (p.name == named[0 ..< stop] or named[0 ..< stop] == "$" & $(i + 1)):
+      at = star & "$" & $(i + 1) & named[stop .. ^1]
   ctx.prog.contracts.add ContractDecl(fn: fkey, effect: kw, param: param, positions: positions,
                                       file: fn.file, line: fn.line, external: not fn.isStatic,
+                                      symbol: fn.usr, at: at,
                                       hasBody: fn.hasBody, viaOverlay: viaOverlay)
 
 proc applyContract(ctx: var Ctx, fn: FuncSig, kw, param: string,
@@ -8400,6 +8410,40 @@ proc resolveNamedContracts(ctx: var Ctx) =
              "' has no such parameter here — the contract is not applied, so the boundary it " &
              "was meant to declare stays uncontracted. Check the parameter name against the " &
              "declaration koichiro sees.")
+
+proc bindSharedContracts(ctx: var Ctx) =
+  ## Bind what other files of the run declare about functions this one has only a prototype of.
+  ## The contracts are the other file's: they are not recorded as declared here.
+  var defined = initHashSet[string]()
+  var named = initTable[string, HashSet[string]]()       # the key contracts are stored under -> USRs
+  template key(fn: FuncSig): string = (if fn.qual.len > 0: fn.qual else: fn.name)
+  for fn in ctx.funcSigs:
+    if fn.hasBody or fn.isStatic: defined.incl fn.usr
+    named.mgetOrPut(key(fn), initHashSet[string]()).incl fn.usr
+  for fn in ctx.funcSigs:
+    if fn.usr.len > 0 and fn.usr notin defined: ctx.prog.prototypes.incl fn.usr
+  if ctx.shared.isEmpty: return
+  let missing = ctx.shared.missingIn(ctx.prog.contracts, toSeq(ctx.prog.resources.values),
+                                     ctx.prog.prototypes)
+  let declaredHere = ctx.prog.contracts
+  var globals = initTable[string, string]()
+  for c in missing.contracts:
+    for fn in ctx.funcSigs:
+      # contracts are stored by name: with overloads in view, one of them cannot be singled out
+      if fn.usr != c.symbol or named[key(fn)].len != 1: continue
+      ctx.applyContract(fn, c.effect, c.at, globals)
+      break
+  ctx.prog.contracts = declaredHere
+  for f in missing.deepFrees: ctx.prog.deepFrees.incl f
+  for r in missing.families:
+    var r = r
+    while r.name in ctx.prog.resources: r.name.add "'"
+    ctx.prog.resources[r.name] = r
+    if r.linkId.len > 0: ctx.linkFields.incl r.linkId
+    for f in r.allocIds & r.reallocIds: ctx.customAllocRes[f] = r.name
+    for f in r.reallocIds: ctx.customRealloc.incl f
+    for f in r.freeIds: ctx.deallocators.incl f
+    for f in r.nullingFreeIds: ctx.freeReturnsNull.incl f
 
 proc definedAfterMove(ctx: Ctx, t0: CXType): bool =
   ## Is an object of this type in a state the language or a checked declaration defines once
@@ -9646,7 +9690,7 @@ proc contractVisitor(c, parent: CXCursor, client: CXClientData): CXChildVisitRes
     # `@arena_alloc` or `@moves` on a header prototype) to it by file + line window.
     ctx.funcSigs.add (fileOf(clang_getCursorLocation(c)), spelling(c),
                       startLine(c), funcParams(c), funcHasBody(c), qualName(c),
-                      clang_Cursor_getStorageClass(c) == scStatic)
+                      clang_Cursor_getStorageClass(c) == scStatic, usr(c))
   cvrContinue
 
 proc scanFoldableStatics(ctx: var Ctx) =
@@ -10824,6 +10868,7 @@ proc prepare(ctx: var Ctx, args: seq[string], isCpp, collectEffects: bool) =
   discard clang_visitChildren(root, contractVisitor, addr ctx)  # pass 1: collect contracts
   ctx.resolveContracts()                                        # bind ownership contracts (generic)
   ctx.resolveNamedContracts()                                   # `@contract F { … }` — by NAME
+  ctx.bindSharedContracts()                                     # what other files declare
   ctx.resolveRaiiTypes()                                        # bind `@raii` owner classes
   ctx.scanCtorAllocs()                                          # raw members ctors allocate into
   ctx.scanRaiiCopySafety()                                      # the rule of three, per @raii class
@@ -10891,6 +10936,7 @@ proc lowerReached(ctx: var Ctx, args: seq[string], isCpp, collectEffects: bool) 
     if file notin headers:
       let h = new Ctx
       h.tu = ctx.tu
+      h.shared = ctx.shared
       h.exceptionsOn = ctx.exceptionsOn
       h.isCpp = isCpp
       h[].prepare(args, isCpp, collectEffects)
@@ -10906,7 +10952,8 @@ proc lowerReached(ctx: var Ctx, args: seq[string], isCpp, collectEffects: bool) 
   packParams = @[]
   for file in order: ctx.prog.headers.add headers[file].prog
 
-proc parseCFile*(path: string, extraArgs: seq[string] = @[], collectEffects = false): Program =
+proc parseCFile*(path: string, extraArgs: seq[string] = @[], collectEffects = false,
+                 shared = SharedContracts()): Program =
   let idx = clang_createIndex(0, 0)
   if idx.isNil: raise newException(CFrontError, "clang_createIndex failed")
   let lower = path.toLowerAscii
@@ -10976,7 +11023,7 @@ proc parseCFile*(path: string, extraArgs: seq[string] = @[], collectEffects = fa
     raise newException(CFrontError, "parse of " & path & " produced " & $nErr &
       " error diagnostic(s), so the AST is partial and cannot be treated as analysed; first: " &
       firstErr)
-  var ctx = Ctx(tu: tu)
+  var ctx = Ctx(tu: tu, shared: shared)
   # C++ with exceptions on: a call without a nothrow guarantee is an unwinding exit
   # (ikMayThrow). C has none; `-fno-exceptions` in the compile args turns them off.
   ctx.exceptionsOn = isCpp and "-fno-exceptions" notin args

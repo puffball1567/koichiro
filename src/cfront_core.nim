@@ -6,6 +6,7 @@
 
 import std/[tables, sets]
 import ir, clang
+import contract_share
 import annotations/declared, c_library
 export declared, c_library
 
@@ -13,7 +14,7 @@ export declared, c_library
 type
   FuncSig* = tuple[file, name: string, line: int,
                    params: seq[tuple[name, key: string]], hasBody: bool, qual: string,
-                   isStatic: bool]
+                   isStatic: bool, usr: string]
     ## one function declaration with its ordered parameters. `hasBody` = false for a bare
     ## prototype; `qual` = `Class::method` for a member function ("" otherwise) — the key its
     ## contracts are stored under.
@@ -49,6 +50,8 @@ type Ctx* = object of Declared
   ## Module-local state during a single parse (all fields public so the responsibility-split
   ## modules can populate them). What the annotations declare is in `Declared`.
   tu*: CXTranslationUnit
+  shared*: SharedContracts          ## what other files of the run declare about functions this
+                                    ## one only sees a prototype of
   exceptionsOn*: bool               ## C++ with exceptions enabled (not C, not `-fno-exceptions`):
                                     ## a call without a nothrow guarantee is an unwinding exit
   nothrowFuncs*: HashSet[string]    ## callees vouched `@nothrow` (by name). `noexcept` itself is

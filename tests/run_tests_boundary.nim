@@ -6,8 +6,9 @@
 ## `tests/boundary/pairs/*/` are cases whose two sides are both source files (C and C++, or a
 ## description): how an object is released has to agree with how it was allocated.
 
-import std/[os, strutils, algorithm, tables]
+import std/[os, strutils, algorithm, tables, sequtils]
 import "../src/frontend_c", "../src/analyze", "../src/ir_json"
+import "../src/ir", "../src/contract_share"
 
 let dir = currentSourcePath().parentDir() / "boundary"
 let lib = analyzeFull(parseCFile(dir / "lib.c"))
@@ -88,11 +89,19 @@ for caseDir in cases:
     if line.strip().len > 0: expected.add line.strip()
   var got: seq[string]
   var units: seq[ProjectUnit]
+  var progs: seq[Program]
+  var others: SharedContracts
   for f in files:
-    let r = analyzeFull(if f.endsWith(".koir.json"): parseIrFile(f) else: parseCFile(f))
+    progs.add (if f.endsWith(".koir.json"): parseIrFile(f) else: parseCFile(f))
+    others.gather(progs[^1].contracts, toSeq(progs[^1].resources.values), progs[^1].deepFrees,
+                  (if f.endsWith(".koir.json"): progs[^1].funcs else: @[]))
+  for i, f in files:
+    let r = analyzeFull(if f.endsWith(".koir.json"): progs[i] else: parseCFile(f, shared = others))
     for d in r.diags: got.add extractFilename(f) & ": " & d.code & "@" & $d.line
     units.add r.unit
   for (unit, d) in boundaryFindings(units).diags:
+    got.add extractFilename(files[unit]) & ": " & d.code & "@" & $d.line
+  for (unit, d) in contractDisagreements(progs.mapIt(it.contracts)):
     got.add extractFilename(files[unit]) & ": " & d.code & "@" & $d.line
   # a case that is to be clean has to be GREEN, not merely silent: every function of both
   # sides adopted and without findings

@@ -6,7 +6,7 @@
 ## so that branches merge soundly (may-set: the union of both paths).
 
 import std/[tables, algorithm, os, sets, sequtils, strutils]
-import ir
+import ir, contract_share
 
 type
   AllocState* = enum asOwned, asFreed, asMoved, asMaybeFreed, asEscaped
@@ -4929,6 +4929,19 @@ proc analyzeFull*(prog: Program): tuple[diags: seq[Diag], cov: CoverageStats, un
 proc analyze*(prog: Program): seq[Diag] =
   ## Diags-only view (the test harness + callers that don't need coverage).
   analyzeFull(prog).diags
+
+proc contractDisagreements*(files: seq[seq[ContractDecl]]): seq[tuple[unit: int, diag: Diag]] =
+  ## `BOUNDARY_CONTRACT_MISMATCH` for the functions a file declares otherwise than the file that
+  ## defines them.
+  for (unit, here, there) in disagreements(files):
+    let consequence =
+      if here.effect == "@borrows": "the caller keeps the object and the function takes it: it " &
+                                    "is released twice, or used after the release"
+      else: "the caller gives the object up and the function does not take it: it is never released"
+    result.add (unit, Diag(line: here.line, file: here.file, sev: sevError,
+      code: "BOUNDARY_CONTRACT_MISMATCH", msg: "'" & here.fn & "' is declared `" & here.effect & "(" & here.param & ")` (" & here.file &
+           ":" & $here.line & "), but its definition (" & there.file & ":" & $there.line &
+           ") declares `" & there.effect & "(" & there.param & ")` — " & consequence))
 
 proc boundaryFindings*(units: seq[ProjectUnit]):
     tuple[diags: seq[tuple[unit: int, diag: Diag]], matched, unmatched: int] =

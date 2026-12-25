@@ -937,6 +937,8 @@ type
     positions*: seq[int] ## the parameter's position, from 0. Empty when the contract names
                        ## something behind a parameter (`*p`, `p->f`), which a caller in another
                        ## file does not apply
+    symbol*: string    ## the identity of the declaration (its USR), the same in every file
+    at*: string        ## `param` by position, as another file can name it: `$1`, `*$1`, `$1->f`
     external*: bool    ## the function can be called from another file
     file*: string      ## the declaration the contract binds to
     line*: int
@@ -1063,6 +1065,7 @@ type
                                  ## that these call: each file with its own annotations
     advisories*: seq[Advisory]   ## advisory intents for the AI/human review layer
     contractPackages*: seq[ContractPackage] ## `@contracts_for` declarations seen in this TU
+    prototypes*: HashSet[string] ## the functions this file declares and does not define, by USR
     contracts*: seq[ContractDecl] ## every ownership contract resolved onto a declaration in
                                  ## this TU — the publishable contract surface (see
                                  ## `koichiro --emit-contracts`). Analysis does not read this;

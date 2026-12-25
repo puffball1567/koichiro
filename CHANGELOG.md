@@ -8,6 +8,23 @@ and the JSON output may change in any minor version.
 
 ## [Unreleased]
 
+### Added
+
+- `--emit-contracts`: every contract has `symbol`, the identity of the declaration, and
+  `parameter`, the parameter by position.
+
+### Fixed
+
+- **A contract written at a function's definition did not reach the callers in other C and C++
+  files.** With declarations that say nothing, `koichiro app.c lib.c` reported no leak, no double
+  free and no use after free of what `lib.c` hands out or takes. The contracts (`@owns`, `@frees`,
+  `@borrows`, `@moves`, `@adopts`, `@must_use`) and `@allocator` families of all files of a run,
+  descriptions included, now hold in every file that only declares the function. C++ overloads are
+  told apart.
+- **A declaration that contradicts the definition was not reported between C and C++ files.**
+  `@borrows(p)` in one file and `@frees(p)` at the definition in another is
+  `BOUNDARY_CONTRACT_MISMATCH`, as it was for descriptions.
+
 ## [0.5.6] - 2026-12-25
 
 ### Fixed

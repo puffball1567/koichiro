@@ -30,7 +30,7 @@ import std/[os, strutils, json, sets, tables, algorithm, sequtils]
 import checksums/sha1
 import version
 import ir, parse, ir_json, analyze, frontend_c, cfront_core, compile_db
-import strip, cfront_annotations, clang
+import strip, cfront_annotations, clang, contract_share
 import safety_check
 
 type
@@ -42,6 +42,7 @@ type
     diags: seq[Diag]
     cov: CoverageStats
     unit: ProjectUnit   ## this file's contribution to PROJECT-level coverage
+    prototypes: HashSet[string]   ## the functions it declares and does not define
     contracts: seq[ContractDecl]  ## the contract surface this TU declared (--emit-contracts)
     resources: seq[Resource]      ## the resource families it declared (ditto)
     deepFrees: HashSet[string]    ## releases declared `frees_fields:`
@@ -59,11 +60,11 @@ proc isCSource(p: string): bool =
   l.endsWith(".cxx") or l.endsWith(".cppm")
 
 proc loadProgram(path, dbOverride: string, extra: seq[string],
-                 known = CallContracts()): Program =
+                 known = CallContracts(), others = SharedContracts()): Program =
   if isCSource(path):
     let db = (if dbOverride.len > 0: dbOverride else: findCompileDb(path))
     let dbArgs = (if db.len > 0: argsForFile(db, path) else: @[])
-    parseCFile(path, dbArgs & extra)
+    parseCFile(path, dbArgs & extra, shared = others)
   elif isIrFile(path):
     parseIrFile(path, known)
   else:
@@ -133,12 +134,13 @@ proc shareContracts(files: seq[string], dbOverride: string, extra: seq[string]):
         result.known.gather(result.loaded[f])
     except IOError, ParseError, CFrontError, IrFormatError: discard
 
-proc analyzeOne(path, dbOverride: string, extra: seq[string], shared: SharedRun): FileResult =
+proc analyzeOne(path, dbOverride: string, extra: seq[string], shared: SharedRun,
+                others = SharedContracts()): FileResult =
   result.path = path
   var prog: Program
   try:
-    prog = (if path in shared.loaded: shared.loaded[path]
-            else: loadProgram(path, dbOverride, extra, shared.known))
+    prog = (if path in shared.loaded and others.isEmpty: shared.loaded[path]
+            else: loadProgram(path, dbOverride, extra, shared.known, others))
   except IOError:
     result.err = "cannot read " & path
     return
@@ -158,6 +160,7 @@ proc analyzeOne(path, dbOverride: string, extra: seq[string], shared: SharedRun)
   result.cov = full.cov
   result.unit = full.unit
   result.contracts = prog.contracts
+  result.prototypes = prog.prototypes
   result.deepFrees = prog.deepFrees
   for _, res in prog.resources: result.resources.add res
   result.scope = scopeOf(prog)
@@ -706,7 +709,8 @@ proc emitContracts(results: seq[FileResult]) =
     if result == 0: result = cmp(x.param, y.param))
   var cJson = newJArray()
   for cd in merged:
-    cJson.add %*{"function": cd.fn, "effect": cd.effect, "param": cd.param,
+    cJson.add %*{"function": cd.fn, "symbol": cd.symbol, "effect": cd.effect, "param": cd.param,
+                 "parameter": cd.at,
                  "file": cd.file, "line": cd.line,
                  "implementationSeen": cd.hasBody,
                  "declaredBy": (if cd.viaOverlay: "overlay" else: "inline"),
@@ -886,6 +890,18 @@ proc main() =
   let shared = shareContracts(files, dbOverride, extra)
   for f in files:
     results.add analyzeOne(f, dbOverride, extra, shared)
+  # A contract holds for the callers in every file. Only what a file did not declare itself about
+  # the functions it calls is new to it, so a project whose headers say it all is read once.
+  if files.len > 1:
+    var others: SharedContracts
+    for i, r in results:
+      if r.ok: others.gather(r.contracts, r.resources, r.deepFrees,
+                             (if isIrFile(files[i]): r.unit.funcs else: @[]))
+    for i, f in files:
+      if not results[i].ok or not isCSource(f): continue
+      let missing = others.missingIn(results[i].contracts, results[i].resources,
+                                     results[i].prototypes)
+      if not missing.isEmpty: results[i] = analyzeOne(f, dbOverride, extra, shared, missing)
 
   # Files that state their side of a call separately (interchange descriptions) are compared
   # with the definitions the other files of this run have.
@@ -898,6 +914,9 @@ proc main() =
         owner.add i
     let boundary = boundaryFindings(units)
     for (ui, d) in boundary.diags: results[owner[ui]].diags.add d
+    var contracts: seq[seq[ContractDecl]]
+    for i in owner: contracts.add results[i].contracts
+    for (ui, d) in contractDisagreements(contracts): results[owner[ui]].diags.add d
     for (ui, d) in sectionFindings(units): results[owner[ui]].diags.add d
     boundaryMatched = boundary.matched
     boundaryUnmatched = boundary.unmatched

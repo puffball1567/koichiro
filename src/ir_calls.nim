@@ -117,7 +117,8 @@ proc bindComments(d: Declared, prog: var Program, subjects: seq[Subject],
       let position = local.bindContract(s, kw, site.param.strip, where)
       prog.contracts.add ContractDecl(fn: s.name, effect: kw, param: site.param.strip,
         positions: (if position >= 0: @[position] else: @[]), file: site.file, line: s.line,
-        hasBody: not s.imported, external: true)
+        hasBody: not s.imported, external: true, symbol: cSymbol(s.name),
+        at: (if position >= 0: "$" & $(position + 1) else: ""))
   for (fn, kw, param) in d.namedContracts:
     var s = Subject(name: fn)
     for x in subjects:
