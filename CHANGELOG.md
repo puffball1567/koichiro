@@ -8,6 +8,8 @@ and the JSON output may change in any minor version.
 
 ## [Unreleased]
 
+## [0.5.6] - 2026-12-25
+
 ### Fixed
 
 - **A call through parentheses was a call of nothing known.** `(malloc)(n)`, `(make)()` and
@@ -756,7 +758,8 @@ which checks ran on which functions, and what a result without findings rests on
 having checked it.
 
 [#48]: https://github.com/puffball1567/koichiro/issues/48
-[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.5.5...HEAD
+[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.5.6...HEAD
+[0.5.6]: https://github.com/puffball1567/koichiro/compare/v0.5.5...v0.5.6
 [0.5.5]: https://github.com/puffball1567/koichiro/compare/v0.5.4...v0.5.5
 [0.5.4]: https://github.com/puffball1567/koichiro/compare/v0.5.3...v0.5.4
 [0.5.3]: https://github.com/puffball1567/koichiro/compare/v0.5.2...v0.5.3
