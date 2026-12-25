@@ -98,9 +98,12 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  # Attaches what was built and passed its tests, also when a platform is missing: GitHub does not
+  # always have a macOS runner to give. "Re-run failed jobs" builds the missing one and runs this
+  # again, which adds it and replaces SHA256SUMS.
   publish:
     needs: build
-    if: github.ref_type == 'tag'
+    if: always() && github.ref_type == 'tag'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/download-artifact@v4

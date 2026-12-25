@@ -80,10 +80,11 @@ jobs:
         run: nimble testall
 
   # The same suites on macOS and on Windows, with a libclang from the range the expectations were
-  # measured with. GitHub often has no macOS runner to give for a long time, so this job runs on
-  # request only (Actions > CI > Run workflow); elsewhere it is skipped, which counts as passed.
+  # measured with. GitHub often has no macOS runner to give for a long time, so this job runs once
+  # for a release, on the pull request to main, and on request (Actions > CI > Run workflow). A
+  # job that got no runner is run again there; elsewhere it is skipped, which counts as passed.
   macos-15:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || github.base_ref == 'main'
     runs-on: macos-15
     timeout-minutes: 60
     defaults:

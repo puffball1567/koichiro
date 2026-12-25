@@ -8,6 +8,18 @@ and the JSON output may change in any minor version.
 
 ## [Unreleased]
 
+## [0.5.6] - 2026-12-25
+
+### Fixed
+
+- **A call through parentheses was a call of nothing known.** `(malloc)(n)`, `(make)()` and
+  `(free)(p)`, written so that a macro of the same name is not used, were not recognised: a leaked
+  result was not reported, a release was `UNCONTRACTED_ESCAPE`, and a `[[noreturn]]` function called
+  as `(stop)()` did not end the program behind `@goto_noreturn`. `(*f)(x)` and `(&f)(x)` are read
+  as well.
+- **An owner built in place from a pointer variable did not take it.** `v.push_back(Unique(q));`,
+  `keep(Unique(q));` and `p = Unique(q);` were reported as `UNCONTRACTED_ESCAPE` or `LEAK` of `q`.
+
 ## [0.5.5] - 2026-12-25
 
 ### Fixed
@@ -746,7 +758,8 @@ which checks ran on which functions, and what a result without findings rests on
 having checked it.
 
 [#48]: https://github.com/puffball1567/koichiro/issues/48
-[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.5.5...HEAD
+[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.5.6...HEAD
+[0.5.6]: https://github.com/puffball1567/koichiro/compare/v0.5.5...v0.5.6
 [0.5.5]: https://github.com/puffball1567/koichiro/compare/v0.5.4...v0.5.5
 [0.5.4]: https://github.com/puffball1567/koichiro/compare/v0.5.3...v0.5.4
 [0.5.3]: https://github.com/puffball1567/koichiro/compare/v0.5.2...v0.5.3
