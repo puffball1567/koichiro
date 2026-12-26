@@ -79,7 +79,7 @@ func TestSources(t *testing.T) {
 			for _, f := range result.Findings {
 				got = append(got, fmt.Sprintf("%s: %s@%d", filepath.Base(f.File), f.Code, f.Line))
 			}
-			wanted := strings.Split(strings.TrimSpace(string(want)), "\n")
+			wanted := strings.Split(strings.TrimSpace(strings.ReplaceAll(string(want), "\r", "")), "\n")
 			slices.Sort(got)
 			slices.Sort(wanted)
 			if !slices.Equal(got, wanted) || status != findings {
