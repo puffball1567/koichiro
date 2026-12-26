@@ -1,9 +1,12 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -81,5 +84,116 @@ func TestSections(t *testing.T) {
 	lone := check(t, "tests/project/sections/no_section.c").Findings
 	if len(lone) != 1 || lone[0].Code != "UNDECLARED_SHARED_DATA" {
 		t.Errorf("data used in no section: %v", lone)
+	}
+}
+
+// The contracts of a project are published with what was established about each. A contract that is only
+// declared must not look like one whose implementation was checked.
+func TestContractsOfAProject(t *testing.T) {
+	needFrontEnd(t)
+	dir, err := filepath.Abs("tests/project")
+	if err != nil {
+		t.Fatal(err)
+	}
+	database := func(files ...string) string {
+		var entries []map[string]any
+		for _, f := range files {
+			entries = append(entries, map[string]any{"directory": dir, "file": f, "arguments": []string{"cc", "-c", f, "-I", "."}})
+		}
+		text, err := json.Marshal(entries)
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(t.TempDir(), "compile_commands.json")
+		if err := os.WriteFile(path, text, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	c := check(t, "--project="+database("app.c", "lib.c")).Coverage
+	if c.Verified != 3 || c.MemoryFunctions != 4 || !slices.Equal(c.TrustedFrontier, []string{"vendor_release"}) {
+		t.Errorf("the project: %+v", c)
+	}
+	out, status := koichiro("--emit-contracts", "--project="+database("app.c", "lib.c", "ext.c"))
+	var set struct {
+		Kind      string
+		Contracts []struct{ Function, Effect, Param, Status string }
+		Resources []struct{ Name string }
+	}
+	if err := json.Unmarshal([]byte(out), &set); err != nil || status != clean || set.Kind != "contract-set" {
+		t.Fatalf("status %d, kind %q, %v", status, set.Kind, err)
+	}
+	var got []string
+	for _, c := range set.Contracts {
+		got = append(got, fmt.Sprintf("%s %s(%s)=%s", c.Function, c.Effect, c.Param, c.Status))
+	}
+	if want := []string{
+		"ext_bad @frees(p)=red",        // the body contradicts it
+		"ext_take @frees(p)=unchecked", // the body is not under @koichiro
+		"ext_trusting @frees(p)=green", // rests on vendor_release
+		"lib_make @owns()=verified",
+		"lib_release @frees(p)=verified",
+		"vendor_release @frees(p)=declared", // no body anywhere
+	}; !slices.Equal(got, want) {
+		t.Errorf("contracts %q, want %q", got, want)
+	}
+	got = nil
+	for _, r := range set.Resources {
+		got = append(got, r.Name)
+	}
+	if want := []string{"app::buf", "app::vbuf", "lib::buf"}; !slices.Equal(got, want) {
+		t.Errorf("resources %q, want %q", got, want)
+	}
+}
+
+// Both sides of each boundary are read from their sources: a library in C, and callers in C, C++ or a
+// description.
+func TestBoundaries(t *testing.T) {
+	needFrontEnd(t)
+	const suffix = ".koir.json"
+	compare := func(t *testing.T, expect string, files []string, library string) {
+		text, err := os.ReadFile(expect)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := strings.FieldsFunc(string(text), func(r rune) bool { return r == '\n' || r == '\r' })
+		out, _ := koichiro(append([]string{"--format=json"}, files...)...)
+		if len(want) == 1 && strings.HasPrefix(want[0], "ERROR ") {
+			if !strings.Contains(out, strings.TrimPrefix(want[0], "ERROR ")) {
+				t.Errorf("want %s, got\n%s", want[0], out)
+			}
+			return
+		}
+		var got []string
+		r := check(t, files...)
+		for _, f := range r.Findings {
+			name := filepath.Base(f.File)
+			finding := fmt.Sprintf("%s@%d", f.Code, f.Line)
+			if library == "" {
+				finding = name + ": " + finding
+			} else if name == library {
+				finding = "in " + name + ": " + finding
+			}
+			got = append(got, finding)
+		}
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Errorf("got %q, want %q", got, want)
+		}
+		if library == "" && len(want) == 0 && (r.Coverage.Green != r.Coverage.Functions || r.Coverage.Functions == 0) {
+			t.Errorf("%d of %d functions are green", r.Coverage.Green, r.Coverage.Functions)
+		}
+	}
+	const lib = "tests/boundary/lib.c"
+	for _, f := range append(glob(t, "tests/boundary/*"+suffix), glob(t, "tests/boundary/calls/*"+suffix)...) {
+		t.Run(strings.TrimSuffix(filepath.Base(f), suffix), func(t *testing.T) {
+			compare(t, strings.TrimSuffix(f, suffix)+".expect", []string{f, lib}, "lib.c")
+		})
+	}
+	for _, dir := range glob(t, "tests/boundary/pairs/*") {
+		t.Run(filepath.Base(dir), func(t *testing.T) {
+			compare(t, filepath.Join(dir, "expect"), sources(t, dir), "")
+		})
 	}
 }
