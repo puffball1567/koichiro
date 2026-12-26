@@ -1,0 +1,142 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "limits.test",
+      "sources": ["t301_allocation_limits.c.koir.json"],
+      "contracts": ["api.json"],
+      "profiles": {"p": {"forbid": ["block"]}},
+      "checks": [{"file": "t301_allocation_limits.c", "function": "pool_exhausted", "profile": "p"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "limits.api",
+      "version": "1",
+      "functions": [
+        {
+          "symbol": "c:@F@slot",
+          "effects": [],
+          "accesses": [],
+          "assumption": "limits.model",
+          "allocates": {"sizeArgument": 1, "alignment": 16, "releasedBy": ["c:@F@unslot"], "capacity": 2}
+        },
+        {
+          "symbol": "c:@F@unslot",
+          "effects": [],
+          "accesses": [{"argument": 1, "mode": "release"}],
+          "assumption": "limits.model"
+        }
+      ]
+    },
+    "t301_allocation_limits.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t301_allocation_limits.c",
+            "sha1": "5139f2a62f99300c8a5ebd9539debe1dd2758506"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@pool_exhausted",
+            "name": "pool_exhausted",
+            "file": "t301_allocation_limits.c",
+            "first": 49,
+            "last": 54,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 49,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 50,
+                    "children": [
+                      {
+                        "kind": "sequence",
+                        "line": 50,
+                        "children": [
+                          {
+                            "kind": "call",
+                            "line": 50,
+                            "symbol": "c:@F@slot",
+                            "site": 1970,
+                            "void": false,
+                            "returnsInt": false,
+                            "returnsPointer": true,
+                            "arguments": [{"kind": "value"}],
+                            "argumentValues": [{"kind": "unknown"}]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 51,
+                    "children": [
+                      {
+                        "kind": "sequence",
+                        "line": 51,
+                        "children": [
+                          {
+                            "kind": "call",
+                            "line": 51,
+                            "symbol": "c:@F@slot",
+                            "site": 2010,
+                            "void": false,
+                            "returnsInt": false,
+                            "returnsPointer": true,
+                            "arguments": [{"kind": "value"}],
+                            "argumentValues": [{"kind": "unknown"}]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 52,
+                    "children": [
+                      {
+                        "kind": "sequence",
+                        "line": 52,
+                        "children": [
+                          {
+                            "kind": "call",
+                            "line": 52,
+                            "symbol": "c:@F@slot",
+                            "site": 2065,
+                            "void": false,
+                            "returnsInt": false,
+                            "returnsPointer": true,
+                            "arguments": [{"kind": "value"}],
+                            "argumentValues": [{"kind": "unknown"}]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "calls": [{"line": 51, "symbol": "c:@F@unslot"}, {"line": 52, "symbol": "c:@F@slot"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t301_allocation_limits.c": "t301_allocation_limits.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: violation (accepted: false)",
+    "t301_allocation_limits.c:52: 3 live objects of c:@F@slot exceed its declared capacity of 2 [ALLOCATION_CAPACITY]",
+    "t301_allocation_limits.c:49: external assumption is not accepted by the project: limits.model [UNACCEPTED_ASSUMPTION]"
+  ]
+}

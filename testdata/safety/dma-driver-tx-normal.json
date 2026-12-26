@@ -1,0 +1,892 @@
+{
+  "project": "device-a.project.json",
+  "files": {
+    "device-a.project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "synthetic.dma.project-a",
+      "sources": ["dma_driver.c.koir.json"],
+      "contracts": ["dma-api.contracts.json"],
+      "protocols": ["device-a.protocols.json"],
+      "contexts": {"interrupt": {"forbid": []}},
+      "profiles": {"driver": {"protocols": ["dma"], "memoryAccess": true}, "irq": {"context": "interrupt"}},
+      "checks": [
+        {"file": "dma_driver.c", "function": "tx_normal", "profile": "driver"},
+        {"file": "dma_driver.c", "function": "heap_tx_normal", "profile": "driver"},
+        {"file": "dma_driver.c", "function": "restart_in_loop", "profile": "driver"},
+        {"file": "dma_driver.c", "function": "dma_irq_handler", "profile": "irq"}
+      ]
+    },
+    "device-a.protocols.json": {
+      "schemaVersion": 1,
+      "kind": "protocols",
+      "id": "synthetic.dma.device-a",
+      "version": "1",
+      "machines": [
+        {
+          "id": "dma",
+          "states": ["stopped", "ready", "busy", "stopping", "failed"],
+          "initial": "stopped",
+          "terminal": ["ready"],
+          "operations": [
+            {"symbol": "c:@F@dma_configure", "argument": 1, "from": ["stopped"], "to": "ready"},
+            {
+              "symbol": "c:@F@dma_start_tx",
+              "argument": 1,
+              "from": ["ready"],
+              "outcomes": [
+                {
+                  "result": "zero",
+                  "to": "busy",
+                  "borrow": {
+                    "argument": 2,
+                    "mode": "read",
+                    "lengthArgument": 3,
+                    "requireMarks": ["cache_clean"]
+                  }
+                },
+                {"result": "nonzero", "to": "ready"}
+              ]
+            },
+            {
+              "symbol": "c:@F@dma_complete",
+              "argument": 1,
+              "from": ["busy"],
+              "outcomes": [
+                {"result": "zero", "to": "ready", "releaseBorrow": true},
+                {"result": "nonzero", "to": "failed"}
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "dma-api.contracts.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "synthetic.dma.api",
+      "version": "1",
+      "marks": [
+        {"id": "cache_clean", "clearedBy": ["write"]},
+        {"id": "cache_stale", "forbids": ["read"]}
+      ],
+      "functions": [
+        {
+          "symbol": "c:@F@dma_configure",
+          "effects": [],
+          "assumption": "dma.device.behaviour",
+          "accesses": []
+        },
+        {
+          "symbol": "c:@F@dma_start_tx",
+          "effects": [],
+          "assumption": "dma.device.behaviour",
+          "accesses": []
+        },
+        {"symbol": "c:@F@dma_start_rx", "effects": [], "assumption": "dma.device.behaviour"},
+        {
+          "symbol": "c:@F@dma_complete",
+          "effects": [],
+          "assumption": "dma.device.behaviour",
+          "accesses": []
+        },
+        {"symbol": "c:@F@dma_cancel", "effects": [], "assumption": "dma.device.behaviour"},
+        {"symbol": "c:@F@dma_wait_stopped", "effects": [], "assumption": "dma.device.behaviour"},
+        {"symbol": "c:@F@dma_reset", "effects": [], "assumption": "dma.device.behaviour"},
+        {
+          "symbol": "c:@F@cache_clean",
+          "effects": [],
+          "assumption": "dma.cache.behaviour",
+          "preservesProtocols": true,
+          "accesses": [],
+          "marks": [{"argument": 1, "set": ["cache_clean"]}]
+        },
+        {"symbol": "c:@F@log_value", "effects": [], "assumption": "dma.board"},
+        {
+          "symbol": "c:@F@malloc",
+          "effects": [],
+          "assumption": "libc",
+          "preservesProtocols": true,
+          "accesses": [],
+          "allocates": {"sizeArgument": 1, "alignment": 16, "nullable": true, "releasedBy": ["c:@F@free"]}
+        },
+        {
+          "symbol": "c:@F@free",
+          "effects": [],
+          "assumption": "libc",
+          "preservesProtocols": true,
+          "accesses": []
+        }
+      ]
+    },
+    "dma_driver.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "dma_driver.c", "sha1": "b17c009173f62fd8a2b4122d645f2014f817fb56"}],
+        "functions": [
+          {
+            "symbol": "dma_driver.c#c:dma_driver.c@F@finish",
+            "name": "finish",
+            "file": "dma_driver.c",
+            "first": 33,
+            "last": 36,
+            "order": {
+              "parameters": [
+                {
+                  "symbol": "c:dma_driver.c@1718@F@finish@ch",
+                  "kind": "pointer",
+                  "permission": "writable",
+                  "alignment": 8,
+                  "bytes": 8
+                }
+              ],
+              "body": {
+                "kind": "scope",
+                "line": 33,
+                "children": [
+                  {"kind": "sequence", "line": 34, "children": []},
+                  {"kind": "return", "line": 35, "value": {"kind": "constant", "value": "zero"}}
+                ]
+              }
+            }
+          },
+          {
+            "symbol": "c:@F@tx_normal",
+            "name": "tx_normal",
+            "file": "dma_driver.c",
+            "first": 40,
+            "last": 50,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 40,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 41,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 41,
+                        "symbol": "c:dma_driver.c@1941@F@tx_normal@ch",
+                        "pointer": false,
+                        "storagePermission": "writable",
+                        "storageAlignment": 4,
+                        "storageBytes": 4,
+                        "value": {"kind": "unknown"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 42,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 42,
+                        "symbol": "c:dma_driver.c@1963@F@tx_normal@buf",
+                        "pointer": false,
+                        "storagePermission": "writable",
+                        "storageAlignment": 32,
+                        "storageBytes": 64,
+                        "value": {"kind": "unknown"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "call",
+                    "line": 43,
+                    "symbol": "c:@F@dma_configure",
+                    "site": 2007,
+                    "void": true,
+                    "returnsInt": false,
+                    "returnsPointer": false,
+                    "arguments": [{"kind": "address", "symbol": "c:dma_driver.c@1941@F@tx_normal@ch"}],
+                    "argumentValues": [{"kind": "unknown"}]
+                  },
+                  {
+                    "kind": "call",
+                    "line": 45,
+                    "symbol": "c:@F@cache_clean",
+                    "site": 2043,
+                    "void": true,
+                    "returnsInt": false,
+                    "returnsPointer": false,
+                    "arguments": [
+                      {"kind": "address", "symbol": "c:dma_driver.c@1963@F@tx_normal@buf"},
+                      {"kind": "value", "constant": 64}
+                    ],
+                    "argumentValues": [{"kind": "unknown"}, {"kind": "unknown"}]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 46,
+                    "children": [
+                      {
+                        "kind": "call",
+                        "line": 46,
+                        "symbol": "c:@F@dma_start_tx",
+                        "site": 2071,
+                        "void": false,
+                        "returnsInt": true,
+                        "returnsPointer": false,
+                        "arguments": [
+                          {"kind": "address", "symbol": "c:dma_driver.c@1941@F@tx_normal@ch"},
+                          {"kind": "address", "symbol": "c:dma_driver.c@1963@F@tx_normal@buf"},
+                          {"kind": "value", "constant": 64}
+                        ],
+                        "argumentValues": [{"kind": "unknown"}, {"kind": "unknown"}, {"kind": "unknown"}]
+                      },
+                      {
+                        "kind": "if",
+                        "line": 46,
+                        "condition": "unknown",
+                        "then": {
+                          "kind": "return",
+                          "line": 46,
+                          "value": {"kind": "constant", "value": "nonzero"}
+                        },
+                        "else": {"kind": "sequence", "line": 46, "children": []},
+                        "conditionValue": {
+                          "kind": "!=",
+                          "left": {"kind": "lastCall"},
+                          "right": {"kind": "constant", "value": "zero"}
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 47,
+                    "children": [
+                      {
+                        "kind": "call",
+                        "line": 47,
+                        "symbol": "c:@F@dma_complete",
+                        "site": 2121,
+                        "void": false,
+                        "returnsInt": true,
+                        "returnsPointer": false,
+                        "arguments": [{"kind": "address", "symbol": "c:dma_driver.c@1941@F@tx_normal@ch"}],
+                        "argumentValues": [{"kind": "unknown"}]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "memory",
+                    "line": 48,
+                    "value": {
+                      "kind": "address",
+                      "symbol": "c:dma_driver.c@1963@F@tx_normal@buf",
+                      "offsets": [1]
+                    },
+                    "mode": "write",
+                    "optional": false,
+                    "accessBytes": 1,
+                    "accessAlignment": 1
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "symbol": "c:@F@heap_tx_normal",
+            "name": "heap_tx_normal",
+            "file": "dma_driver.c",
+            "first": 52,
+            "last": 63,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 52,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 53,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 53,
+                        "symbol": "c:dma_driver.c@2316@F@heap_tx_normal@ch",
+                        "pointer": false,
+                        "storagePermission": "writable",
+                        "storageAlignment": 4,
+                        "storageBytes": 4,
+                        "value": {"kind": "unknown"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 54,
+                    "children": [
+                      {
+                        "kind": "sequence",
+                        "line": 54,
+                        "children": [
+                          {
+                            "kind": "call",
+                            "line": 54,
+                            "symbol": "c:@F@malloc",
+                            "site": 2376,
+                            "void": false,
+                            "returnsInt": false,
+                            "returnsPointer": true,
+                            "arguments": [{"kind": "value", "constant": 64}],
+                            "argumentValues": [{"kind": "unknown"}],
+                            "pointerResultUsed": true
+                          },
+                          {
+                            "kind": "declare",
+                            "line": 54,
+                            "symbol": "c:dma_driver.c@2338@F@heap_tx_normal@buf",
+                            "pointer": true,
+                            "storagePermission": "writable",
+                            "storageAlignment": 8,
+                            "storageBytes": 8,
+                            "value": {"kind": "lastPointer"}
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 55,
+                    "children": [
+                      {
+                        "kind": "pointerComparison",
+                        "line": 55,
+                        "operator": "==",
+                        "left": {
+                          "kind": "pointer",
+                          "symbol": "c:dma_driver.c@2338@F@heap_tx_normal@buf"
+                        },
+                        "right": {"kind": "null"}
+                      },
+                      {
+                        "kind": "if",
+                        "line": 55,
+                        "condition": "unknown",
+                        "then": {
+                          "kind": "return",
+                          "line": 55,
+                          "value": {"kind": "constant", "value": "nonzero"}
+                        },
+                        "else": {"kind": "sequence", "line": 55, "children": []},
+                        "conditionValue": {
+                          "kind": "==",
+                          "left": {
+                            "kind": "pointerTruth",
+                            "value": {
+                              "kind": "pointer",
+                              "symbol": "c:dma_driver.c@2338@F@heap_tx_normal@buf"
+                            }
+                          },
+                          "right": {"kind": "constant", "value": "zero"}
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "call",
+                    "line": 56,
+                    "symbol": "c:@F@dma_configure",
+                    "site": 2420,
+                    "void": true,
+                    "returnsInt": false,
+                    "returnsPointer": false,
+                    "arguments": [{"kind": "address", "symbol": "c:dma_driver.c@2316@F@heap_tx_normal@ch"}],
+                    "argumentValues": [{"kind": "unknown"}]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 58,
+                    "children": [
+                      {
+                        "kind": "call",
+                        "line": 58,
+                        "symbol": "c:@F@cache_clean",
+                        "site": 2456,
+                        "void": true,
+                        "returnsInt": false,
+                        "returnsPointer": false,
+                        "arguments": [
+                          {
+                            "kind": "pointer",
+                            "symbol": "c:dma_driver.c@2338@F@heap_tx_normal@buf"
+                          },
+                          {"kind": "value", "constant": 64}
+                        ],
+                        "argumentValues": [{"kind": "unknown"}, {"kind": "unknown"}]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 59,
+                    "children": [
+                      {
+                        "kind": "if",
+                        "line": 59,
+                        "condition": "unknown",
+                        "then": {
+                          "kind": "scope",
+                          "line": 59,
+                          "children": [
+                            {
+                              "kind": "sequence",
+                              "line": 59,
+                              "children": [
+                                {
+                                  "kind": "pointerValue",
+                                  "line": 59,
+                                  "value": {
+                                    "kind": "pointer",
+                                    "symbol": "c:dma_driver.c@2338@F@heap_tx_normal@buf"
+                                  }
+                                },
+                                {
+                                  "kind": "call",
+                                  "line": 59,
+                                  "symbol": "c:@F@free",
+                                  "site": 2519,
+                                  "void": true,
+                                  "returnsInt": false,
+                                  "returnsPointer": false,
+                                  "arguments": [
+                                    {
+                                      "kind": "pointer",
+                                      "symbol": "c:dma_driver.c@2338@F@heap_tx_normal@buf"
+                                    }
+                                  ],
+                                  "argumentValues": [{"kind": "unknown"}]
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "return",
+                              "line": 59,
+                              "value": {"kind": "constant", "value": "nonzero"}
+                            }
+                          ]
+                        },
+                        "else": {"kind": "sequence", "line": 59, "children": []},
+                        "conditionValue": {
+                          "kind": "!=",
+                          "left": {"kind": "lastCall"},
+                          "right": {"kind": "constant", "value": "zero"}
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 60,
+                    "children": [
+                      {
+                        "kind": "sequence",
+                        "line": 60,
+                        "children": [
+                          {
+                            "kind": "declare",
+                            "line": 60,
+                            "symbol": "c:dma_driver.c@2545@F@heap_tx_normal@status",
+                            "pointer": false,
+                            "storagePermission": "writable",
+                            "storageAlignment": 4,
+                            "storageBytes": 4,
+                            "value": {"kind": "unknown"}
+                          },
+                          {
+                            "kind": "call",
+                            "line": 60,
+                            "symbol": "dma_driver.c#c:dma_driver.c@F@finish",
+                            "site": 2558,
+                            "void": false,
+                            "returnsInt": true,
+                            "returnsPointer": false,
+                            "arguments": [
+                              {
+                                "kind": "address",
+                                "symbol": "c:dma_driver.c@2316@F@heap_tx_normal@ch"
+                              }
+                            ],
+                            "argumentValues": [{"kind": "unknown"}]
+                          },
+                          {
+                            "kind": "scalarStore",
+                            "line": 60,
+                            "symbol": "c:dma_driver.c@2545@F@heap_tx_normal@status",
+                            "value": {"kind": "lastCall"},
+                            "initialization": true
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 62,
+                    "children": [
+                      {
+                        "kind": "return",
+                        "line": 62,
+                        "value": {
+                          "kind": "variable",
+                          "symbol": "c:dma_driver.c@2545@F@heap_tx_normal@status"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "calls": [{"line": 59, "symbol": "c:@F@free"}, {"line": 61, "symbol": "c:@F@free"}]
+          },
+          {
+            "symbol": "c:@F@rx_normal",
+            "name": "rx_normal",
+            "file": "dma_driver.c",
+            "first": 65,
+            "last": 74,
+            "calls": [
+              {"line": 69, "symbol": "c:@F@dma_start_rx"},
+              {"line": 70, "symbol": "c:@F@dma_complete"},
+              {"line": 70, "symbol": "c:@F@dma_reset"},
+              {"line": 72, "symbol": "c:@F@log_value"}
+            ]
+          },
+          {
+            "symbol": "c:@F@tx_cancelled",
+            "name": "tx_cancelled",
+            "file": "dma_driver.c",
+            "first": 76,
+            "last": 86,
+            "calls": [
+              {"line": 82, "symbol": "c:@F@dma_cancel"},
+              {"line": 83, "symbol": "c:@F@dma_wait_stopped"}
+            ]
+          },
+          {
+            "symbol": "c:@F@restart_in_loop",
+            "name": "restart_in_loop",
+            "file": "dma_driver.c",
+            "first": 271,
+            "last": 280,
+            "order": {
+              "parameters": [
+                {
+                  "symbol": "c:dma_driver.c@8570@F@restart_in_loop@n",
+                  "kind": "int",
+                  "permission": "writable",
+                  "alignment": 4,
+                  "bytes": 4
+                }
+              ],
+              "body": {
+                "kind": "scope",
+                "line": 271,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 272,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 272,
+                        "symbol": "c:dma_driver.c@8581@F@restart_in_loop@ch",
+                        "pointer": false,
+                        "storagePermission": "writable",
+                        "storageAlignment": 4,
+                        "storageBytes": 4,
+                        "value": {"kind": "unknown"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 273,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 273,
+                        "symbol": "c:dma_driver.c@8603@F@restart_in_loop@buf",
+                        "pointer": false,
+                        "storagePermission": "writable",
+                        "storageAlignment": 32,
+                        "storageBytes": 64,
+                        "value": {"kind": "unknown"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "call",
+                    "line": 274,
+                    "symbol": "c:@F@dma_configure",
+                    "site": 8647,
+                    "void": true,
+                    "returnsInt": false,
+                    "returnsPointer": false,
+                    "arguments": [{"kind": "address", "symbol": "c:dma_driver.c@8581@F@restart_in_loop@ch"}],
+                    "argumentValues": [{"kind": "unknown"}]
+                  },
+                  {
+                    "kind": "scope",
+                    "line": 275,
+                    "children": [
+                      {
+                        "kind": "sequence",
+                        "line": 275,
+                        "children": [
+                          {
+                            "kind": "sequence",
+                            "line": 275,
+                            "children": [
+                              {
+                                "kind": "declare",
+                                "line": 275,
+                                "symbol": "c:dma_driver.c@8674@F@restart_in_loop@i",
+                                "pointer": false,
+                                "storagePermission": "writable",
+                                "storageAlignment": 4,
+                                "storageBytes": 4,
+                                "value": {"kind": "null"}
+                              },
+                              {
+                                "kind": "scalarStore",
+                                "line": 275,
+                                "symbol": "c:dma_driver.c@8674@F@restart_in_loop@i",
+                                "value": {"kind": "constant", "value": "zero"},
+                                "initialization": true
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "while",
+                        "line": 275,
+                        "condition": "unknown",
+                        "conditionReads": [
+                          {
+                            "kind": "memory",
+                            "line": 275,
+                            "value": {
+                              "kind": "address",
+                              "symbol": "c:dma_driver.c@8674@F@restart_in_loop@i"
+                            },
+                            "mode": "read",
+                            "optional": true,
+                            "accessBytes": 4,
+                            "accessAlignment": 4
+                          },
+                          {
+                            "kind": "memory",
+                            "line": 275,
+                            "value": {
+                              "kind": "address",
+                              "symbol": "c:dma_driver.c@8570@F@restart_in_loop@n"
+                            },
+                            "mode": "read",
+                            "optional": true,
+                            "accessBytes": 4,
+                            "accessAlignment": 4
+                          }
+                        ],
+                        "body": {
+                          "kind": "scope",
+                          "line": 275,
+                          "children": [
+                            {
+                              "kind": "call",
+                              "line": 276,
+                              "symbol": "c:@F@cache_clean",
+                              "site": 8703,
+                              "void": true,
+                              "returnsInt": false,
+                              "returnsPointer": false,
+                              "arguments": [
+                                {
+                                  "kind": "address",
+                                  "symbol": "c:dma_driver.c@8603@F@restart_in_loop@buf"
+                                },
+                                {"kind": "value", "constant": 64}
+                              ],
+                              "argumentValues": [{"kind": "unknown"}, {"kind": "unknown"}]
+                            },
+                            {
+                              "kind": "sequence",
+                              "line": 277,
+                              "children": [
+                                {
+                                  "kind": "call",
+                                  "line": 277,
+                                  "symbol": "c:@F@dma_start_tx",
+                                  "site": 8733,
+                                  "void": false,
+                                  "returnsInt": true,
+                                  "returnsPointer": false,
+                                  "arguments": [
+                                    {
+                                      "kind": "address",
+                                      "symbol": "c:dma_driver.c@8581@F@restart_in_loop@ch"
+                                    },
+                                    {
+                                      "kind": "address",
+                                      "symbol": "c:dma_driver.c@8603@F@restart_in_loop@buf"
+                                    },
+                                    {"kind": "value", "constant": 64}
+                                  ],
+                                  "argumentValues": [
+                                    {"kind": "unknown"},
+                                    {"kind": "unknown"},
+                                    {"kind": "unknown"}
+                                  ]
+                                },
+                                {
+                                  "kind": "if",
+                                  "line": 277,
+                                  "condition": "unknown",
+                                  "then": {
+                                    "kind": "return",
+                                    "line": 277,
+                                    "value": {"kind": "constant", "value": "nonzero"}
+                                  },
+                                  "else": {"kind": "sequence", "line": 277, "children": []},
+                                  "conditionValue": {
+                                    "kind": "!=",
+                                    "left": {"kind": "lastCall"},
+                                    "right": {"kind": "constant", "value": "zero"}
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        "conditionValue": {"kind": "unknown"},
+                        "increment": {
+                          "kind": "sequence",
+                          "line": 275,
+                          "children": [
+                            {
+                              "kind": "memory",
+                              "line": 275,
+                              "value": {
+                                "kind": "address",
+                                "symbol": "c:dma_driver.c@8674@F@restart_in_loop@i"
+                              },
+                              "mode": "read",
+                              "optional": true,
+                              "accessBytes": 4,
+                              "accessAlignment": 4
+                            },
+                            {
+                              "kind": "memory",
+                              "line": 275,
+                              "value": {
+                                "kind": "address",
+                                "symbol": "c:dma_driver.c@8674@F@restart_in_loop@i"
+                              },
+                              "mode": "write",
+                              "optional": false,
+                              "accessBytes": 4,
+                              "accessAlignment": 4
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "params": [{}],
+            "calls": [
+              {"line": 274, "symbol": "c:@F@dma_configure"},
+              {"line": 276, "symbol": "c:@F@cache_clean"},
+              {"line": 277, "symbol": "c:@F@dma_start_tx"}
+            ]
+          },
+          {
+            "symbol": "dma_driver.c#c:dma_driver.c@F@refill",
+            "name": "refill",
+            "file": "dma_driver.c",
+            "first": 284,
+            "last": 287,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 284,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 286,
+                    "children": [
+                      {
+                        "kind": "pointerComparison",
+                        "line": 286,
+                        "operator": "!=",
+                        "left": {"kind": "pointer", "symbol": "c:dma_driver.c@8964@F@refill@more"},
+                        "right": {"kind": "null"}
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "calls": [{"line": 285, "symbol": "c:@F@malloc"}]
+          },
+          {
+            "symbol": "c:@F@dma_irq_handler",
+            "name": "dma_irq_handler",
+            "file": "dma_driver.c",
+            "first": 289,
+            "last": 291,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 289,
+                "children": [
+                  {
+                    "kind": "call",
+                    "line": 290,
+                    "symbol": "dma_driver.c#c:dma_driver.c@F@refill",
+                    "site": 9081,
+                    "void": true,
+                    "returnsInt": false,
+                    "returnsPointer": false,
+                    "arguments": [],
+                    "argumentValues": []
+                  }
+                ]
+              }
+            },
+            "calls": [{"line": 290, "symbol": "dma_driver.c#c:dma_driver.c@F@refill"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"dma_driver.c": "dma_driver.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: violation (accepted: false)",
+    "dma-api.contracts.json:0: known allocation primitive cannot be declared nonallocating [CONTRACT_EFFECT_MISMATCH]",
+    "dma_driver.c:48: write conflicts with active read borrow [BORROW_ACCESS_CONFLICT]",
+    "dma_driver.c:52: external assumption is not accepted by the project: libc [UNACCEPTED_ASSUMPTION]",
+    "dma_driver.c:277: operation requires @[\"ready\"]; resource may be 'busy' in protocol 'dma' [PROTOCOL_PRECONDITION]",
+    "dma_driver.c:271: resource lifetime ends before its borrow-completion operation [BORROW_NOT_ENDED]",
+    "dma_driver.c:271: resource leaves its lifetime in nonterminal state 'busy' of protocol 'dma' [PROTOCOL_EXIT_STATE]",
+    "dma_driver.c:271: buffer lifetime ends while an asynchronous borrow is active [BORROW_OUTLIVES_BUFFER]",
+    "dma_driver.c:271: external assumption is not accepted by the project: dma.cache.behaviour [UNACCEPTED_ASSUMPTION]",
+    "dma_driver.c:271: external assumption is not accepted by the project: dma.device.behaviour [UNACCEPTED_ASSUMPTION]",
+    ":285: external API has no execution-context contract: c:@F@malloc [MISSING_CONTEXT_CONTRACT]",
+    "dma_driver.c:289: external assumption is not accepted by the project: libc [UNACCEPTED_ASSUMPTION]"
+  ]
+}

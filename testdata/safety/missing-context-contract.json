@@ -1,0 +1,43 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "context.test",
+      "sources": ["t240_execution_contexts.c.koir.json"],
+      "contexts": {"irq": {"forbid": []}},
+      "profiles": {"driver": {"context": "irq"}},
+      "checks": [{"file": "t240_execution_contexts.c", "function": "missing", "profile": "driver"}]
+    },
+    "t240_execution_contexts.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t240_execution_contexts.c",
+            "sha1": "a097e81e59d4d340cb4a202c9aaa2ee5cd8a5cbf"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@missing",
+            "name": "missing",
+            "file": "t240_execution_contexts.c",
+            "first": 13,
+            "last": 13,
+            "calls": [{"line": 13, "symbol": "c:@F@unknown_api"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t240_execution_contexts.c": "t240_execution_contexts.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    ":13: external API has no execution-context contract: c:@F@unknown_api [MISSING_CONTEXT_CONTRACT]",
+    ":13: no analyzed body or external effect contract for c:@F@unknown_api [MISSING_EFFECT_CONTRACT]"
+  ]
+}

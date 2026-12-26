@@ -1,0 +1,170 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "borrow.test",
+      "sources": ["t242_boundary_results.c.koir.json"],
+      "contracts": ["api.json"],
+      "protocols": ["device.json"],
+      "profiles": {"driver": {"protocols": ["transfer"]}},
+      "checks": [{"file": "t242_boundary_results.c", "function": "unknown_call", "profile": "driver"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "synthetic.async.api",
+      "version": "1",
+      "functions": [{"symbol": "c:@F@transfer_init", "effects": [], "assumption": "transfer.model"}]
+    },
+    "device.json": {
+      "schemaVersion": 1,
+      "kind": "protocols",
+      "id": "synthetic.async",
+      "version": "1",
+      "machines": [
+        {
+          "id": "transfer",
+          "states": ["new", "ready"],
+          "initial": "new",
+          "terminal": ["ready"],
+          "operations": [{"symbol": "c:@F@transfer_init", "argument": 1, "from": ["new"], "to": "ready"}],
+          "boundaries": [
+            {
+              "symbol": "c:@F@unknown_result",
+              "argument": 1,
+              "entry": {"state": "ready", "borrow": null},
+              "outcomes": [
+                {"result": "zero", "exit": {"state": "ready", "borrow": null}},
+                {"result": "nonzero", "exit": {"state": "ready", "borrow": null}}
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "t242_boundary_results.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t242_boundary_results.c",
+            "sha1": "40dfa3d665a56d61fc590a389fcf2fa20ec77e80"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@unknown_result",
+            "name": "unknown_result",
+            "file": "t242_boundary_results.c",
+            "first": 26,
+            "last": 26,
+            "order": {
+              "parameters": [],
+              "body": {"kind": "scope", "line": 26, "children": []},
+              "returnsInt": true
+            }
+          },
+          {
+            "symbol": "c:@F@false_start_call",
+            "name": "false_start_call",
+            "file": "t242_boundary_results.c",
+            "first": 74,
+            "last": 78,
+            "calls": [{"line": 75, "symbol": "c:@F@transfer_init"}]
+          },
+          {
+            "symbol": "c:@F@unknown_call",
+            "name": "unknown_call",
+            "file": "t242_boundary_results.c",
+            "first": 85,
+            "last": 87,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 85,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 86,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 86,
+                        "symbol": "c:t242_boundary_results.c@3077@F@unknown_call@t",
+                        "pointer": false,
+                        "storagePermission": "writable",
+                        "storageAlignment": 4,
+                        "storageBytes": 4,
+                        "value": {"kind": "unknown"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "call",
+                    "line": 86,
+                    "symbol": "c:@F@transfer_init",
+                    "site": 3106,
+                    "void": true,
+                    "returnsInt": false,
+                    "returnsPointer": false,
+                    "arguments": [
+                      {
+                        "kind": "address",
+                        "symbol": "c:t242_boundary_results.c@3077@F@unknown_call@t"
+                      }
+                    ],
+                    "argumentValues": [{"kind": "unknown"}]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 86,
+                    "children": [
+                      {
+                        "kind": "call",
+                        "line": 86,
+                        "symbol": "c:@F@unknown_result",
+                        "site": 3125,
+                        "void": false,
+                        "returnsInt": true,
+                        "returnsPointer": false,
+                        "arguments": [
+                          {
+                            "kind": "address",
+                            "symbol": "c:t242_boundary_results.c@3077@F@unknown_call@t"
+                          },
+                          {
+                            "kind": "address",
+                            "symbol": "c:t242_boundary_results.c@3096@F@unknown_call@b"
+                          },
+                          {"kind": "value"}
+                        ],
+                        "argumentValues": [
+                          {"kind": "unknown"},
+                          {"kind": "unknown"},
+                          {
+                            "kind": "variable",
+                            "symbol": "c:t242_boundary_results.c@3062@F@unknown_call@value"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t242_boundary_results.c": "t242_boundary_results.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    "t242_boundary_results.c:26: implementation return value is not established; cannot select a boundary postcondition [UNKNOWN_BOUNDARY_RESULT]"
+  ]
+}

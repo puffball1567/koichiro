@@ -1,0 +1,119 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "limits.test",
+      "sources": ["t301_allocation_limits.c.koir.json"],
+      "contracts": ["api.json"],
+      "profiles": {"p": {"maxLiveHeapBytes": 128}},
+      "checks": [{"file": "t301_allocation_limits.c", "function": "over_budget", "profile": "p"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "limits.api",
+      "version": "1",
+      "functions": [
+        {
+          "symbol": "c:@F@get",
+          "effects": [],
+          "accesses": [],
+          "assumption": "limits.model",
+          "allocates": {"sizeArgument": 1, "alignment": 16, "releasedBy": ["c:@F@put"]}
+        },
+        {
+          "symbol": "c:@F@put",
+          "effects": [],
+          "accesses": [{"argument": 1, "mode": "release"}],
+          "assumption": "limits.model"
+        }
+      ]
+    },
+    "t301_allocation_limits.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t301_allocation_limits.c",
+            "sha1": "5139f2a62f99300c8a5ebd9539debe1dd2758506"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@over_budget",
+            "name": "over_budget",
+            "file": "t301_allocation_limits.c",
+            "first": 16,
+            "last": 20,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 16,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 17,
+                    "children": [
+                      {
+                        "kind": "sequence",
+                        "line": 17,
+                        "children": [
+                          {
+                            "kind": "call",
+                            "line": 17,
+                            "symbol": "c:@F@get",
+                            "site": 633,
+                            "void": false,
+                            "returnsInt": false,
+                            "returnsPointer": true,
+                            "arguments": [{"kind": "value", "constant": 64}],
+                            "argumentValues": [{"kind": "unknown"}]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 18,
+                    "children": [
+                      {
+                        "kind": "sequence",
+                        "line": 18,
+                        "children": [
+                          {
+                            "kind": "call",
+                            "line": 18,
+                            "symbol": "c:@F@get",
+                            "site": 672,
+                            "void": false,
+                            "returnsInt": false,
+                            "returnsPointer": true,
+                            "arguments": [{"kind": "value", "constant": 65}],
+                            "argumentValues": [{"kind": "unknown"}]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "calls": [{"line": 18, "symbol": "c:@F@get"}, {"line": 19, "symbol": "c:@F@put"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t301_allocation_limits.c": "t301_allocation_limits.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: violation (accepted: false)",
+    "t301_allocation_limits.c:18: 129 live allocated bytes exceed the profile's maxLiveHeapBytes of 128 [HEAP_BUDGET_EXCEEDED]",
+    "t301_allocation_limits.c:16: external assumption is not accepted by the project: limits.model [UNACCEPTED_ASSUMPTION]"
+  ]
+}

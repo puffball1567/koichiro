@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 0,
+  "file": "project/sections/a.c",
+  "checks": {
+    "locks": true
+  },
+  "functions": [
+    {
+      "name": "take",
+      "line": 3,
+      "facts": {
+        "symbol": "c:@F@take"
+      },
+      "params": [
+        {
+          "contract": "none",
+          "var": {
+            "name": "e",
+            "id": "c:a.c@49@F@take@e"
+          }
+        }
+      ],
+      "body": [
+        {
+          "op": "lock",
+          "line": 5,
+          "lock": {
+            "name": "table_lock",
+            "id": "c:@table_lock"
+          }
+        },
+        {
+          "op": "deref",
+          "line": 6,
+          "var": {
+            "name": "e",
+            "id": "c:a.c@49@F@take@e"
+          }
+        },
+        {
+          "op": "guardedAccess",
+          "line": 6,
+          "field": {
+            "name": "e->refs",
+            "id": "c:a.c@49@F@take@e::refs"
+          },
+          "lock": {
+            "name": "table_lock",
+            "id": "c:@table_lock"
+          },
+          "through": "c:a.c@49@F@take@e"
+        },
+        {
+          "op": "unlock",
+          "line": 7,
+          "lock": {
+            "name": "table_lock",
+            "id": "c:@table_lock"
+          }
+        }
+      ]
+    }
+  ],
+  "facts": {
+    "lockSections": [
+      {
+        "name": "table",
+        "lock": "c:@table_lock",
+        "data": "c:@S@entry@FI@refs",
+        "disp": "refs",
+        "file": "project/sections/a.c",
+        "line": 6
+      }
+    ]
+  }
+}

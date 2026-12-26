@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 0,
+  "file": "factory.cpp",
+  "adopted": true,
+  "resources": [
+    {
+      "name": "foo",
+      "free": [
+        "delete"
+      ],
+      "line": 6,
+      "owner": "p"
+    }
+  ],
+  "functions": [
+    {
+      "name": "make_foo",
+      "line": 5,
+      "facts": {
+        "symbol": "c:@F@make_foo#"
+      },
+      "ownsReturn": true,
+      "body": [
+        {
+          "op": "mayThrow",
+          "line": 7,
+          "callee": "new"
+        },
+        {
+          "op": "alloc",
+          "line": 7,
+          "var": {
+            "name": "p",
+            "id": "c:factory.cpp@122@F@make_foo#@p"
+          },
+          "resource": "foo"
+        },
+        {
+          "op": "ownedReturn",
+          "line": 8,
+          "var": {
+            "name": "p",
+            "id": "c:factory.cpp@122@F@make_foo#@p"
+          },
+          "what": "variable"
+        },
+        {
+          "op": "return",
+          "line": 8,
+          "var": {
+            "name": "p",
+            "id": "c:factory.cpp@122@F@make_foo#@p"
+          }
+        }
+      ]
+    }
+  ],
+  "facts": {
+    "localPtrVars": [
+      "c:factory.cpp@122@F@make_foo#@p"
+    ],
+    "contracts": [
+      {
+        "fn": "make_foo",
+        "effect": "@owns",
+        "symbol": "c:@F@make_foo#",
+        "external": true,
+        "file": "factory.cpp",
+        "line": 5,
+        "hasBody": true
+      }
+    ]
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "depth.test",
+      "sources": ["chain.c.koir.json"],
+      "contracts": ["api.json"],
+      "profiles": {"bounded": {"maxCallDepth": 60}},
+      "checks": [{"file": "chain.c", "function": "memo_root", "profile": "bounded"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "synthetic.depth.api",
+      "version": "1",
+      "functions": [
+        {
+          "symbol": "c:@F@external_api",
+          "effects": [],
+          "assumption": "api.model",
+          "maxCallDepth": 3
+        }
+      ]
+    },
+    "chain.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "chain.c", "sha1": "76ae696ca7bc9aab953c070ea0a858fa68138a32"}],
+        "functions": [
+          {
+            "symbol": "c:@F@deeper",
+            "name": "deeper",
+            "file": "chain.c",
+            "first": 2,
+            "last": 2,
+            "calls": [{"line": 2, "symbol": "c:@F@external_api"}]
+          },
+          {
+            "symbol": "c:@F@memo_root",
+            "name": "memo_root",
+            "file": "chain.c",
+            "first": 3,
+            "last": 3,
+            "calls": [{"line": 3, "symbol": "c:@F@external_api"}, {"line": 3, "symbol": "c:@F@deeper"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"chain.c": "chain.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: conditional (accepted: false)",
+    "chain.c:3: external assumption is not accepted by the project: api.model [UNACCEPTED_ASSUMPTION]"
+  ]
+}

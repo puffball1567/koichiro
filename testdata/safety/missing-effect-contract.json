@@ -1,0 +1,36 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "test.effects",
+      "sources": ["marked.c.koir.json"],
+      "profiles": {"irq": {"forbid": ["wait"]}}
+    },
+    "marked.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "marked.c", "sha1": "292d40c1190a440723e97c72971d53a8f0d2b8ef"}],
+        "functions": [
+          {
+            "symbol": "c:@F@f#block@52",
+            "name": "f::<block@4>",
+            "file": "marked.c",
+            "first": 4,
+            "last": 4,
+            "calls": [{"line": 4, "symbol": "c:@F@unknown"}]
+          }
+        ],
+        "requirements": [{"symbol": "c:@F@f#block@52", "profile": "irq"}]
+      }
+    }
+  },
+  "texts": {"marked.c": "marked.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    ":4: no analyzed body or external effect contract for c:@F@unknown [MISSING_EFFECT_CONTRACT]"
+  ]
+}

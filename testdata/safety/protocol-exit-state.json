@@ -1,0 +1,166 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "test.order",
+      "sources": ["driver.c.koir.json", "worker.koir.json"],
+      "contracts": ["device_api.json"],
+      "protocols": ["device.json"],
+      "profiles": {"driver": {"protocols": ["device"]}},
+      "checks": [{"file": "worker.src", "function": "handler", "profile": "driver"}]
+    },
+    "device.json": {
+      "schemaVersion": 1,
+      "kind": "protocols",
+      "id": "test.device",
+      "version": "1",
+      "machines": [
+        {
+          "id": "device",
+          "states": ["new", "ready", "busy"],
+          "initial": "new",
+          "terminal": ["ready"],
+          "operations": [
+            {"symbol": "c:@F@device_init", "argument": 1, "from": ["new"], "to": "ready"},
+            {"symbol": "c:@F@device_start", "argument": 1, "from": ["ready"], "to": "busy"}
+          ]
+        }
+      ]
+    },
+    "device_api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "test.device.api",
+      "version": "1",
+      "functions": [
+        {"symbol": "c:@F@device_init", "effects": [], "assumption": "device.model"},
+        {"symbol": "c:@F@device_start", "effects": [], "assumption": "device.model"}
+      ]
+    },
+    "driver.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "driver.c", "sha1": "ed1087be2b296d144547998e7886a5b7b82d9ad3"}],
+        "functions": [
+          {
+            "symbol": "c:@F@begin",
+            "name": "begin",
+            "file": "driver.c",
+            "first": 5,
+            "last": 5,
+            "order": {
+              "parameters": [
+                {
+                  "symbol": "c:driver.c@148@F@begin@d",
+                  "kind": "pointer",
+                  "permission": "writable",
+                  "alignment": 8,
+                  "bytes": 8
+                }
+              ],
+              "body": {
+                "kind": "scope",
+                "line": 5,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 5,
+                    "children": [
+                      {
+                        "kind": "call",
+                        "line": 5,
+                        "symbol": "c:@F@device_start",
+                        "site": 168,
+                        "void": true,
+                        "returnsInt": false,
+                        "returnsPointer": false,
+                        "arguments": [{"kind": "pointer", "symbol": "c:driver.c@148@F@begin@d"}],
+                        "argumentValues": [{"kind": "unknown"}]
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "symbol": "c:@F@cycle",
+            "name": "cycle",
+            "file": "driver.c",
+            "first": 6,
+            "last": 6,
+            "calls": [{"line": 6, "symbol": "c:@F@device_start"}]
+          }
+        ]
+      }
+    },
+    "worker.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "worker.src", "sha1": "db5a96204af0a557aa9aa7cc54f2efa703af45da"}],
+        "functions": [
+          {
+            "symbol": "example:worker.handler",
+            "name": "handler",
+            "file": "worker.src",
+            "first": 1,
+            "last": 1,
+            "calls": [{"symbol": "c:@F@device_init", "line": 1}],
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 1,
+                "children": [
+                  {
+                    "kind": "declare",
+                    "line": 1,
+                    "symbol": "d",
+                    "pointer": false,
+                    "storagePermission": "writable",
+                    "storageAlignment": 4,
+                    "storageBytes": 4,
+                    "value": {"kind": "unknown"}
+                  },
+                  {
+                    "kind": "call",
+                    "line": 1,
+                    "symbol": "c:@F@device_init",
+                    "site": 1,
+                    "void": true,
+                    "returnsInt": false,
+                    "returnsPointer": false,
+                    "arguments": [{"kind": "address", "symbol": "d"}],
+                    "argumentValues": [{"kind": "unknown"}]
+                  },
+                  {
+                    "kind": "call",
+                    "line": 2,
+                    "symbol": "c:@F@begin",
+                    "site": 2,
+                    "void": true,
+                    "returnsInt": false,
+                    "returnsPointer": false,
+                    "arguments": [{"kind": "address", "symbol": "d"}],
+                    "argumentValues": [{"kind": "unknown"}]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"driver.c": "driver.c\n", "worker.src": "worker.src\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: violation (accepted: false)",
+    "worker.src:1: resource leaves its lifetime in nonterminal state 'busy' of protocol 'device' [PROTOCOL_EXIT_STATE]",
+    "worker.src:1: external assumption is not accepted by the project: device.model [UNACCEPTED_ASSUMPTION]"
+  ]
+}

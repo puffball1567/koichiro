@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 0,
+  "file": "lib.xx",
+  "adopted": true,
+  "resources": [ { "name": "m", "free": ["free"], "line": 1 } ],
+  "functions": [
+    { "name": "box_new", "line": 2, "ownsReturn": true, "body": [
+      { "op": "alloc", "line": 2, "var": "p", "resource": "m" },
+      { "op": "return", "line": 2, "var": "p" } ] },
+    { "name": "box_free", "line": 4, "params": [ { "var": "p", "index": 0, "contract": "frees" } ], "body": [
+      { "op": "free", "line": 4, "var": "p" } ] },
+    { "name": "box_len", "line": 6, "params": [ { "var": "p", "index": 0, "contract": "borrows" } ], "body": [
+      { "op": "use", "line": 6, "var": "p" } ] }
+  ]
+}

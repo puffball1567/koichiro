@@ -1,0 +1,114 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "return.test",
+      "sources": ["t282_nullable_pointer_contract.c.koir.json"],
+      "contracts": ["api.json"],
+      "profiles": {"main": {"memoryAccess": true}},
+      "checks": [
+        {
+          "file": "t282_nullable_pointer_contract.c",
+          "function": "always_caller",
+          "profile": "main"
+        }
+      ]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "return.api",
+      "version": "1",
+      "functions": [
+        {
+          "symbol": "c:@F@always_null",
+          "effects": [],
+          "assumption": "api.behavior",
+          "returnPointer": {"argument": 1, "nullable": false}
+        }
+      ]
+    },
+    "t282_nullable_pointer_contract.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t282_nullable_pointer_contract.c",
+            "sha1": "bed30dddf809e3439604d8f92bc41d89f3d1dda3"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@always_null",
+            "name": "always_null",
+            "file": "t282_nullable_pointer_contract.c",
+            "first": 17,
+            "last": 17,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 17,
+                "children": [{"kind": "return", "line": 17, "pointerReturn": {"kind": "null"}}]
+              },
+              "returnsPointer": true
+            }
+          },
+          {
+            "symbol": "c:@F@always_caller",
+            "name": "always_caller",
+            "file": "t282_nullable_pointer_contract.c",
+            "first": 18,
+            "last": 18,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 18,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 18,
+                    "children": [
+                      {
+                        "kind": "sequence",
+                        "line": 18,
+                        "children": [
+                          {
+                            "kind": "call",
+                            "line": 18,
+                            "symbol": "c:@F@always_null",
+                            "site": 1167,
+                            "void": false,
+                            "returnsInt": false,
+                            "returnsPointer": true,
+                            "arguments": [
+                              {
+                                "kind": "address",
+                                "symbol": "c:t282_nullable_pointer_contract.c@1150@F@always_caller@a"
+                              }
+                            ],
+                            "argumentValues": [{"kind": "unknown"}]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t282_nullable_pointer_contract.c": "t282_nullable_pointer_contract.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: violation (accepted: false)",
+    "t282_nullable_pointer_contract.c:17: implementation returns null despite a non-null returnPointer contract [POINTER_RETURN_CONTRACT_MISMATCH]"
+  ]
+}

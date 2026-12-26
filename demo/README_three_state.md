@@ -128,7 +128,7 @@ python3 demo/gen_mcp_from_corpus.py                               # refresh the 
 ## Reproduce
 
 ```sh
-nimble build -d:release -y           # build ./koichiro
+go build -o . . ./cmd/koichiro-c     # build ./koichiro and ./koichiro-c
 KOICHIRO_JULIET=/path/to/juliet python3 demo/verify_three_state.py
 ```
 

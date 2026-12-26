@@ -1,0 +1,203 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "regions.test",
+      "sources": ["t299_memory_regions.c.koir.json"],
+      "contracts": ["api.json"],
+      "protocols": ["device.json"],
+      "profiles": {"p": {"protocols": ["transfer"]}},
+      "checks": [{"file": "t299_memory_regions.c", "function": "dma_allocation", "profile": "p"}],
+      "acceptedAssumptions": ["regions.model"]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "regions.api",
+      "version": "1",
+      "functions": [
+        {"symbol": "c:@F@start", "effects": [], "accesses": [], "assumption": "regions.model"},
+        {"symbol": "c:@F@finish", "effects": [], "accesses": [], "assumption": "regions.model"},
+        {
+          "symbol": "c:@F@get_dma",
+          "effects": [],
+          "accesses": [],
+          "assumption": "regions.model",
+          "preservesProtocols": true,
+          "allocates": {"sizeArgument": 1, "alignment": 16, "releasedBy": ["c:@F@put"], "region": "sram"}
+        },
+        {
+          "symbol": "c:@F@put",
+          "effects": [],
+          "accesses": [{"argument": 1, "mode": "release"}],
+          "assumption": "regions.model"
+        }
+      ]
+    },
+    "device.json": {
+      "schemaVersion": 1,
+      "kind": "protocols",
+      "id": "regions.device",
+      "version": "1",
+      "machines": [
+        {
+          "id": "transfer",
+          "states": ["ready", "busy"],
+          "initial": "ready",
+          "terminal": ["ready"],
+          "operations": [
+            {
+              "symbol": "c:@F@start",
+              "argument": 1,
+              "from": ["ready"],
+              "to": "busy",
+              "borrow": {"argument": 2, "mode": "read", "requireRegion": ["dma"]}
+            },
+            {
+              "symbol": "c:@F@finish",
+              "argument": 1,
+              "from": ["busy"],
+              "to": "ready",
+              "releaseBorrow": true
+            }
+          ]
+        }
+      ],
+      "regions": [{"id": "sram", "properties": ["dma"]}]
+    },
+    "t299_memory_regions.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "t299_memory_regions.c", "sha1": "dfa680f578b18b693a6cd1db4028b3684ab3a9a0"}],
+        "functions": [
+          {
+            "symbol": "c:@F@dma_allocation",
+            "name": "dma_allocation",
+            "file": "t299_memory_regions.c",
+            "first": 15,
+            "last": 15,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 15,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 15,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 15,
+                        "symbol": "c:t299_memory_regions.c@703@F@dma_allocation@t",
+                        "pointer": false,
+                        "storagePermission": "writable",
+                        "storageAlignment": 4,
+                        "storageBytes": 4,
+                        "value": {"kind": "unknown"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 15,
+                    "children": [
+                      {
+                        "kind": "sequence",
+                        "line": 15,
+                        "children": [
+                          {
+                            "kind": "call",
+                            "line": 15,
+                            "symbol": "c:@F@get_dma",
+                            "site": 720,
+                            "void": false,
+                            "returnsInt": false,
+                            "returnsPointer": true,
+                            "arguments": [{"kind": "value"}],
+                            "argumentValues": [{"kind": "unknown"}]
+                          },
+                          {
+                            "kind": "declare",
+                            "line": 15,
+                            "symbol": "c:t299_memory_regions.c@710@F@dma_allocation@p",
+                            "pointer": true,
+                            "storagePermission": "writable",
+                            "storageAlignment": 8,
+                            "storageBytes": 8,
+                            "value": {"kind": "lastPointer"}
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 15,
+                    "children": [
+                      {
+                        "kind": "call",
+                        "line": 15,
+                        "symbol": "c:@F@start",
+                        "site": 751,
+                        "void": true,
+                        "returnsInt": false,
+                        "returnsPointer": false,
+                        "arguments": [
+                          {
+                            "kind": "address",
+                            "symbol": "c:t299_memory_regions.c@703@F@dma_allocation@t"
+                          },
+                          {
+                            "kind": "pointer",
+                            "symbol": "c:t299_memory_regions.c@710@F@dma_allocation@p"
+                          }
+                        ],
+                        "argumentValues": [{"kind": "unknown"}, {"kind": "unknown"}]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "call",
+                    "line": 15,
+                    "symbol": "c:@F@finish",
+                    "site": 765,
+                    "void": true,
+                    "returnsInt": false,
+                    "returnsPointer": false,
+                    "arguments": [
+                      {
+                        "kind": "address",
+                        "symbol": "c:t299_memory_regions.c@703@F@dma_allocation@t"
+                      }
+                    ],
+                    "argumentValues": [{"kind": "unknown"}]
+                  }
+                ]
+              }
+            },
+            "calls": [{"line": 15, "symbol": "c:@F@get_dma"}]
+          },
+          {
+            "symbol": "c:@F@unplaced_allocation",
+            "name": "unplaced_allocation",
+            "file": "t299_memory_regions.c",
+            "first": 17,
+            "last": 17,
+            "calls": [
+              {"line": 17, "symbol": "c:@F@start"},
+              {"line": 17, "symbol": "c:@F@finish"},
+              {"line": 17, "symbol": "c:@F@put"}
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t299_memory_regions.c": "t299_memory_regions.c\n"},
+  "status": 0,
+  "output": ["koichiro source effects: conditional (accepted: true)"]
+}

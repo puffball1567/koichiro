@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 0,
+  "file": "user.cpp",
+  "adopted": true,
+  "resources": [
+    {
+      "name": "node",
+      "free": [
+        "drop_node",
+        "free"
+      ],
+      "alloc": [
+        "make_node"
+      ],
+      "line": 8
+    }
+  ],
+  "functions": [
+    {
+      "name": "through_the_library",
+      "line": 10,
+      "facts": {
+        "symbol": "c:@F@through_the_library#"
+      },
+      "calls": [
+        {
+          "line": 11,
+          "kind": "contracted",
+          "callee": "make_node",
+          "symbol": "c:@F@make_node"
+        },
+        {
+          "line": 13,
+          "kind": "contracted",
+          "callee": "drop_node",
+          "symbol": "c:@F@drop_node"
+        }
+      ],
+      "body": [
+        {
+          "op": "mayThrow",
+          "line": 11,
+          "callee": "make_node"
+        },
+        {
+          "op": "alloc",
+          "line": 11,
+          "var": {
+            "name": "p",
+            "id": "c:user.cpp@203@F@through_the_library#@p"
+          },
+          "resource": "node"
+        },
+        {
+          "op": "if",
+          "line": 12,
+          "then": [
+            {
+              "op": "return",
+              "line": 12
+            }
+          ],
+          "nullTest": {
+            "var": {
+              "name": "p",
+              "id": "c:user.cpp@203@F@through_the_library#@p"
+            },
+            "nonNullIn": "else"
+          },
+          "nonNull": {
+            "else": [
+              {
+                "name": "p",
+                "id": "c:user.cpp@203@F@through_the_library#@p"
+              }
+            ]
+          }
+        },
+        {
+          "op": "free",
+          "line": 13,
+          "var": {
+            "name": "p",
+            "id": "c:user.cpp@203@F@through_the_library#@p"
+          }
+        },
+        {
+          "op": "mayThrow",
+          "line": 13,
+          "callee": "drop_node"
+        }
+      ]
+    }
+  ],
+  "facts": {
+    "localPtrVars": [
+      "c:user.cpp@203@F@through_the_library#@p"
+    ],
+    "contracts": [
+      {
+        "fn": "make_node",
+        "effect": "@owns",
+        "symbol": "c:@F@make_node",
+        "external": true,
+        "file": "user.cpp",
+        "line": 4
+      },
+      {
+        "fn": "drop_node",
+        "effect": "@frees",
+        "param": "p",
+        "positions": [
+          0
+        ],
+        "symbol": "c:@F@drop_node",
+        "at": "$1",
+        "external": true,
+        "file": "user.cpp",
+        "line": 6
+      }
+    ]
+  }
+}

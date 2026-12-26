@@ -1,0 +1,107 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "borrow.test",
+      "sources": ["t242_boundary_results.c.koir.json"],
+      "contracts": ["api.json"],
+      "protocols": ["device.json"],
+      "profiles": {"driver": {"protocols": ["transfer"]}},
+      "checks": [{"file": "t242_boundary_results.c", "function": "good", "profile": "driver"}],
+      "acceptedAssumptions": ["transfer.model"]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "synthetic.async.api",
+      "version": "1",
+      "functions": [
+        {"symbol": "c:@F@transfer_init", "effects": [], "assumption": "transfer.model"},
+        {"symbol": "c:@F@try_start", "effects": [], "assumption": "transfer.model"},
+        {"symbol": "c:@F@abort_transfer", "effects": [], "assumption": "transfer.model"}
+      ]
+    },
+    "device.json": {
+      "schemaVersion": 1,
+      "kind": "protocols",
+      "id": "synthetic.async",
+      "version": "1",
+      "machines": [
+        {
+          "id": "transfer",
+          "states": ["new", "ready", "busy"],
+          "initial": "new",
+          "terminal": ["ready"],
+          "operations": [
+            {
+              "symbol": "c:@F@try_start",
+              "argument": 1,
+              "from": ["ready"],
+              "outcomes": [{"result": "zero", "to": "busy"}, {"result": "nonzero", "to": "ready"}]
+            }
+          ],
+          "boundaries": [
+            {
+              "symbol": "c:@F@false_complete",
+              "argument": 1,
+              "entry": {"state": "busy", "borrow": {"argument": 2, "mode": "read"}},
+              "outcomes": [
+                {"result": "zero", "exit": {"state": "ready", "borrow": null}},
+                {
+                  "result": "nonzero",
+                  "exit": {"state": "busy", "borrow": {"argument": 2, "mode": "read"}}
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "t242_boundary_results.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t242_boundary_results.c",
+            "sha1": "40dfa3d665a56d61fc590a389fcf2fa20ec77e80"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@false_complete",
+            "name": "false_complete",
+            "file": "t242_boundary_results.c",
+            "first": 23,
+            "last": 25
+          },
+          {
+            "symbol": "c:@F@cast_result",
+            "name": "cast_result",
+            "file": "t242_boundary_results.c",
+            "first": 29,
+            "last": 31,
+            "calls": [{"line": 30, "symbol": "c:@F@try_start"}]
+          },
+          {
+            "symbol": "c:@F@good",
+            "name": "good",
+            "file": "t242_boundary_results.c",
+            "first": 32,
+            "last": 37,
+            "order": {"parameters": [], "body": {"kind": "scope", "line": 32, "children": []}},
+            "calls": [
+              {"line": 33, "symbol": "c:@F@transfer_init"},
+              {"line": 35, "symbol": "c:@F@abort_transfer"}
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t242_boundary_results.c": "t242_boundary_results.c\n"},
+  "status": 0,
+  "output": ["koichiro source effects: conditional (accepted: true)"]
+}

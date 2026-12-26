@@ -1,0 +1,157 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "borrow.test",
+      "sources": ["t239_protocol_results.c.koir.json"],
+      "contracts": ["api.json"],
+      "protocols": ["device.json"],
+      "profiles": {"driver": {"protocols": ["transfer"]}},
+      "checks": [{"file": "t239_protocol_results.c", "function": "poll_break", "profile": "driver"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "synthetic.async.api",
+      "version": "1",
+      "functions": [
+        {"symbol": "c:@F@transfer_init", "effects": [], "assumption": "transfer.model"},
+        {"symbol": "c:@F@try_start", "effects": [], "assumption": "transfer.model"},
+        {"symbol": "c:@F@try_finish", "effects": [], "assumption": "transfer.model"}
+      ]
+    },
+    "device.json": {
+      "schemaVersion": 1,
+      "kind": "protocols",
+      "id": "synthetic.async",
+      "version": "1",
+      "machines": [
+        {
+          "id": "transfer",
+          "states": ["new", "ready", "busy"],
+          "initial": "new",
+          "terminal": ["ready"],
+          "operations": [
+            {"symbol": "c:@F@transfer_init", "argument": 1, "from": ["new"], "to": "ready"},
+            {
+              "symbol": "c:@F@try_start",
+              "argument": 1,
+              "from": ["ready"],
+              "outcomes": [{"result": "zero", "to": "busy"}, {"result": "nonzero", "to": "ready"}]
+            }
+          ]
+        }
+      ]
+    },
+    "t239_protocol_results.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t239_protocol_results.c",
+            "sha1": "0690d22e8ae7fe467bf38118820dbe28437baaae"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@poll_break",
+            "name": "poll_break",
+            "file": "t239_protocol_results.c",
+            "first": 65,
+            "last": 69,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 65,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 66,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 66,
+                        "symbol": "c:t239_protocol_results.c@1903@F@poll_break@t",
+                        "pointer": false,
+                        "storagePermission": "writable",
+                        "storageAlignment": 4,
+                        "storageBytes": 4,
+                        "value": {"kind": "unknown"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "call",
+                    "line": 66,
+                    "symbol": "c:@F@transfer_init",
+                    "site": 1932,
+                    "void": true,
+                    "returnsInt": false,
+                    "returnsPointer": false,
+                    "arguments": [
+                      {
+                        "kind": "address",
+                        "symbol": "c:t239_protocol_results.c@1903@F@poll_break@t"
+                      }
+                    ],
+                    "argumentValues": [{"kind": "unknown"}]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 67,
+                    "children": [
+                      {
+                        "kind": "call",
+                        "line": 67,
+                        "symbol": "c:@F@try_start",
+                        "site": 1957,
+                        "void": false,
+                        "returnsInt": true,
+                        "returnsPointer": false,
+                        "arguments": [
+                          {
+                            "kind": "address",
+                            "symbol": "c:t239_protocol_results.c@1903@F@poll_break@t"
+                          },
+                          {
+                            "kind": "address",
+                            "symbol": "c:t239_protocol_results.c@1922@F@poll_break@b"
+                          }
+                        ],
+                        "argumentValues": [{"kind": "unknown"}, {"kind": "unknown"}]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "while",
+                    "line": 68,
+                    "condition": "unknown",
+                    "conditionReads": [],
+                    "body": {"kind": "scope", "line": 68, "children": [{"kind": "break", "line": 68}]},
+                    "conditionValue": {"kind": "lastCall"}
+                  }
+                ]
+              }
+            },
+            "calls": [
+              {"line": 66, "symbol": "c:@F@transfer_init"},
+              {"line": 67, "symbol": "c:@F@try_start"},
+              {"line": 68, "symbol": "c:@F@try_finish"}
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t239_protocol_results.c": "t239_protocol_results.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: violation (accepted: false)",
+    "t239_protocol_results.c:65: resource leaves its lifetime in nonterminal state 'busy' of protocol 'transfer' [PROTOCOL_EXIT_STATE]",
+    "t239_protocol_results.c:65: external assumption is not accepted by the project: transfer.model [UNACCEPTED_ASSUMPTION]"
+  ]
+}

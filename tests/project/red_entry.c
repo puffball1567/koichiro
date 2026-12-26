@@ -1,6 +1,6 @@
 // @koichiro
 // An entry point that calls nothing but has a finding of its own: its flow has no blockers, and
-// must still not be verified. Static-analysis input for tests/run_tests_project.nim.
+// must still not be verified. Static-analysis input for project_test.go.
 #include <stdlib.h>
 
 /* @mem red::buf { alloc: malloc, free: free } */

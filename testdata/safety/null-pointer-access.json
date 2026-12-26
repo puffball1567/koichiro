@@ -1,0 +1,144 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "source.access",
+      "sources": ["entry.c.koir.json", "helper.c.koir.json"],
+      "profiles": {"main": {"memoryAccess": true}},
+      "checks": [{"file": "entry.c", "function": "good", "profile": "main"}]
+    },
+    "entry.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "entry.c", "sha1": "0d99dc0273bd23ca26da0dae836757307c9cde8e"}],
+        "functions": [
+          {
+            "symbol": "c:@F@good",
+            "name": "good",
+            "file": "entry.c",
+            "first": 1,
+            "last": 1,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 1,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 1,
+                    "children": [
+                      {
+                        "kind": "sequence",
+                        "line": 1,
+                        "children": [
+                          {
+                            "kind": "call",
+                            "line": 1,
+                            "symbol": "c:@F@helper",
+                            "site": 47,
+                            "void": false,
+                            "returnsInt": false,
+                            "returnsPointer": true,
+                            "arguments": [],
+                            "argumentValues": []
+                          },
+                          {
+                            "kind": "declare",
+                            "line": 1,
+                            "symbol": "c:entry.c@40@F@good@p",
+                            "pointer": true,
+                            "storagePermission": "writable",
+                            "storageAlignment": 8,
+                            "storageBytes": 8,
+                            "value": {"kind": "lastPointer"}
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 1,
+                    "children": [
+                      {
+                        "kind": "memory",
+                        "line": 1,
+                        "value": {"kind": "pointer", "symbol": "c:entry.c@40@F@good@p"},
+                        "mode": "read",
+                        "optional": false,
+                        "accessBytes": 1,
+                        "accessAlignment": 1
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    "helper.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "helper.c", "sha1": "a96a8345c991ff9b74897deebe1dd8399ed0cb58"}],
+        "functions": [
+          {
+            "symbol": "c:@F@helper",
+            "name": "helper",
+            "file": "helper.c",
+            "first": 1,
+            "last": 1,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 1,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 1,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 1,
+                        "symbol": "c:helper.c@18@F@helper@p",
+                        "pointer": true,
+                        "storagePermission": "writable",
+                        "storageAlignment": 8,
+                        "storageBytes": 8,
+                        "value": {"kind": "null"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 1,
+                    "children": [
+                      {
+                        "kind": "return",
+                        "line": 1,
+                        "pointerReturn": {"kind": "pointer", "symbol": "c:helper.c@18@F@helper@p"}
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"helper.c": "helper.c\n", "entry.c": "entry.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: violation (accepted: false)",
+    "entry.c:1: memory access uses a known null pointer [NULL_POINTER_ACCESS]"
+  ]
+}

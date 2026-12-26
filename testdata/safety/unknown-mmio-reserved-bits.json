@@ -1,0 +1,72 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "mmio.test",
+      "sources": ["t300_mmio_registers.c.koir.json"],
+      "protocols": ["device.json"],
+      "profiles": {"p": {"memoryAccess": true}},
+      "checks": [{"file": "t300_mmio_registers.c", "function": "ctrl_step", "profile": "p"}]
+    },
+    "device.json": {
+      "schemaVersion": 1,
+      "kind": "protocols",
+      "id": "mmio.device",
+      "version": "1",
+      "mmio": {
+        "assumption": "dev.registers",
+        "registers": [
+          {
+            "id": "CTRL",
+            "address": "0x40001000",
+            "width": 4,
+            "access": "read-write",
+            "reserved": {"mask": "0xFFFF0000", "write": "zero"}
+          }
+        ]
+      }
+    },
+    "t300_mmio_registers.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "t300_mmio_registers.c", "sha1": "49ed2d2aa77a4267b5b9151320351b8d4a927e43"}],
+        "functions": [
+          {
+            "symbol": "c:@F@ctrl_step",
+            "name": "ctrl_step",
+            "file": "t300_mmio_registers.c",
+            "first": 64,
+            "last": 64,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 64,
+                "children": [
+                  {
+                    "kind": "mmio",
+                    "line": 64,
+                    "mode": "update",
+                    "address": 1073745920,
+                    "width": 4,
+                    "operation": "step",
+                    "value": null
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t300_mmio_registers.c": "t300_mmio_registers.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    "t300_mmio_registers.c:64: what the store to 'CTRL' leaves in its reserved bits is not established [UNKNOWN_MMIO_RESERVED_BITS]"
+  ]
+}

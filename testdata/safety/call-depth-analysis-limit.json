@@ -1,0 +1,1053 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "depth.test",
+      "sources": ["chain.c.koir.json"],
+      "profiles": {"bounded": {"maxCallDepth": 1000}},
+      "checks": [{"file": "chain.c", "function": "step130", "profile": "bounded"}]
+    },
+    "chain.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "chain.c", "sha1": "76ae696ca7bc9aab953c070ea0a858fa68138a32"}],
+        "functions": [
+          {
+            "symbol": "c:@F@step3",
+            "name": "step3",
+            "file": "chain.c",
+            "first": 4,
+            "last": 4,
+            "calls": [{"line": 4, "symbol": "c:@F@step2"}]
+          },
+          {
+            "symbol": "c:@F@step4",
+            "name": "step4",
+            "file": "chain.c",
+            "first": 5,
+            "last": 5,
+            "calls": [{"line": 5, "symbol": "c:@F@step3"}]
+          },
+          {
+            "symbol": "c:@F@step5",
+            "name": "step5",
+            "file": "chain.c",
+            "first": 6,
+            "last": 6,
+            "calls": [{"line": 6, "symbol": "c:@F@step4"}]
+          },
+          {
+            "symbol": "c:@F@step6",
+            "name": "step6",
+            "file": "chain.c",
+            "first": 7,
+            "last": 7,
+            "calls": [{"line": 7, "symbol": "c:@F@step5"}]
+          },
+          {
+            "symbol": "c:@F@step7",
+            "name": "step7",
+            "file": "chain.c",
+            "first": 8,
+            "last": 8,
+            "calls": [{"line": 8, "symbol": "c:@F@step6"}]
+          },
+          {
+            "symbol": "c:@F@step8",
+            "name": "step8",
+            "file": "chain.c",
+            "first": 9,
+            "last": 9,
+            "calls": [{"line": 9, "symbol": "c:@F@step7"}]
+          },
+          {
+            "symbol": "c:@F@step9",
+            "name": "step9",
+            "file": "chain.c",
+            "first": 10,
+            "last": 10,
+            "calls": [{"line": 10, "symbol": "c:@F@step8"}]
+          },
+          {
+            "symbol": "c:@F@step10",
+            "name": "step10",
+            "file": "chain.c",
+            "first": 11,
+            "last": 11,
+            "calls": [{"line": 11, "symbol": "c:@F@step9"}]
+          },
+          {
+            "symbol": "c:@F@step11",
+            "name": "step11",
+            "file": "chain.c",
+            "first": 12,
+            "last": 12,
+            "calls": [{"line": 12, "symbol": "c:@F@step10"}]
+          },
+          {
+            "symbol": "c:@F@step12",
+            "name": "step12",
+            "file": "chain.c",
+            "first": 13,
+            "last": 13,
+            "calls": [{"line": 13, "symbol": "c:@F@step11"}]
+          },
+          {
+            "symbol": "c:@F@step13",
+            "name": "step13",
+            "file": "chain.c",
+            "first": 14,
+            "last": 14,
+            "calls": [{"line": 14, "symbol": "c:@F@step12"}]
+          },
+          {
+            "symbol": "c:@F@step14",
+            "name": "step14",
+            "file": "chain.c",
+            "first": 15,
+            "last": 15,
+            "calls": [{"line": 15, "symbol": "c:@F@step13"}]
+          },
+          {
+            "symbol": "c:@F@step15",
+            "name": "step15",
+            "file": "chain.c",
+            "first": 16,
+            "last": 16,
+            "calls": [{"line": 16, "symbol": "c:@F@step14"}]
+          },
+          {
+            "symbol": "c:@F@step16",
+            "name": "step16",
+            "file": "chain.c",
+            "first": 17,
+            "last": 17,
+            "calls": [{"line": 17, "symbol": "c:@F@step15"}]
+          },
+          {
+            "symbol": "c:@F@step17",
+            "name": "step17",
+            "file": "chain.c",
+            "first": 18,
+            "last": 18,
+            "calls": [{"line": 18, "symbol": "c:@F@step16"}]
+          },
+          {
+            "symbol": "c:@F@step18",
+            "name": "step18",
+            "file": "chain.c",
+            "first": 19,
+            "last": 19,
+            "calls": [{"line": 19, "symbol": "c:@F@step17"}]
+          },
+          {
+            "symbol": "c:@F@step19",
+            "name": "step19",
+            "file": "chain.c",
+            "first": 20,
+            "last": 20,
+            "calls": [{"line": 20, "symbol": "c:@F@step18"}]
+          },
+          {
+            "symbol": "c:@F@step20",
+            "name": "step20",
+            "file": "chain.c",
+            "first": 21,
+            "last": 21,
+            "calls": [{"line": 21, "symbol": "c:@F@step19"}]
+          },
+          {
+            "symbol": "c:@F@step21",
+            "name": "step21",
+            "file": "chain.c",
+            "first": 22,
+            "last": 22,
+            "calls": [{"line": 22, "symbol": "c:@F@step20"}]
+          },
+          {
+            "symbol": "c:@F@step22",
+            "name": "step22",
+            "file": "chain.c",
+            "first": 23,
+            "last": 23,
+            "calls": [{"line": 23, "symbol": "c:@F@step21"}]
+          },
+          {
+            "symbol": "c:@F@step23",
+            "name": "step23",
+            "file": "chain.c",
+            "first": 24,
+            "last": 24,
+            "calls": [{"line": 24, "symbol": "c:@F@step22"}]
+          },
+          {
+            "symbol": "c:@F@step24",
+            "name": "step24",
+            "file": "chain.c",
+            "first": 25,
+            "last": 25,
+            "calls": [{"line": 25, "symbol": "c:@F@step23"}]
+          },
+          {
+            "symbol": "c:@F@step25",
+            "name": "step25",
+            "file": "chain.c",
+            "first": 26,
+            "last": 26,
+            "calls": [{"line": 26, "symbol": "c:@F@step24"}]
+          },
+          {
+            "symbol": "c:@F@step26",
+            "name": "step26",
+            "file": "chain.c",
+            "first": 27,
+            "last": 27,
+            "calls": [{"line": 27, "symbol": "c:@F@step25"}]
+          },
+          {
+            "symbol": "c:@F@step27",
+            "name": "step27",
+            "file": "chain.c",
+            "first": 28,
+            "last": 28,
+            "calls": [{"line": 28, "symbol": "c:@F@step26"}]
+          },
+          {
+            "symbol": "c:@F@step28",
+            "name": "step28",
+            "file": "chain.c",
+            "first": 29,
+            "last": 29,
+            "calls": [{"line": 29, "symbol": "c:@F@step27"}]
+          },
+          {
+            "symbol": "c:@F@step29",
+            "name": "step29",
+            "file": "chain.c",
+            "first": 30,
+            "last": 30,
+            "calls": [{"line": 30, "symbol": "c:@F@step28"}]
+          },
+          {
+            "symbol": "c:@F@step30",
+            "name": "step30",
+            "file": "chain.c",
+            "first": 31,
+            "last": 31,
+            "calls": [{"line": 31, "symbol": "c:@F@step29"}]
+          },
+          {
+            "symbol": "c:@F@step31",
+            "name": "step31",
+            "file": "chain.c",
+            "first": 32,
+            "last": 32,
+            "calls": [{"line": 32, "symbol": "c:@F@step30"}]
+          },
+          {
+            "symbol": "c:@F@step32",
+            "name": "step32",
+            "file": "chain.c",
+            "first": 33,
+            "last": 33,
+            "calls": [{"line": 33, "symbol": "c:@F@step31"}]
+          },
+          {
+            "symbol": "c:@F@step33",
+            "name": "step33",
+            "file": "chain.c",
+            "first": 34,
+            "last": 34,
+            "calls": [{"line": 34, "symbol": "c:@F@step32"}]
+          },
+          {
+            "symbol": "c:@F@step34",
+            "name": "step34",
+            "file": "chain.c",
+            "first": 35,
+            "last": 35,
+            "calls": [{"line": 35, "symbol": "c:@F@step33"}]
+          },
+          {
+            "symbol": "c:@F@step35",
+            "name": "step35",
+            "file": "chain.c",
+            "first": 36,
+            "last": 36,
+            "calls": [{"line": 36, "symbol": "c:@F@step34"}]
+          },
+          {
+            "symbol": "c:@F@step36",
+            "name": "step36",
+            "file": "chain.c",
+            "first": 37,
+            "last": 37,
+            "calls": [{"line": 37, "symbol": "c:@F@step35"}]
+          },
+          {
+            "symbol": "c:@F@step37",
+            "name": "step37",
+            "file": "chain.c",
+            "first": 38,
+            "last": 38,
+            "calls": [{"line": 38, "symbol": "c:@F@step36"}]
+          },
+          {
+            "symbol": "c:@F@step38",
+            "name": "step38",
+            "file": "chain.c",
+            "first": 39,
+            "last": 39,
+            "calls": [{"line": 39, "symbol": "c:@F@step37"}]
+          },
+          {
+            "symbol": "c:@F@step39",
+            "name": "step39",
+            "file": "chain.c",
+            "first": 40,
+            "last": 40,
+            "calls": [{"line": 40, "symbol": "c:@F@step38"}]
+          },
+          {
+            "symbol": "c:@F@step40",
+            "name": "step40",
+            "file": "chain.c",
+            "first": 41,
+            "last": 41,
+            "calls": [{"line": 41, "symbol": "c:@F@step39"}]
+          },
+          {
+            "symbol": "c:@F@step41",
+            "name": "step41",
+            "file": "chain.c",
+            "first": 42,
+            "last": 42,
+            "calls": [{"line": 42, "symbol": "c:@F@step40"}]
+          },
+          {
+            "symbol": "c:@F@step42",
+            "name": "step42",
+            "file": "chain.c",
+            "first": 43,
+            "last": 43,
+            "calls": [{"line": 43, "symbol": "c:@F@step41"}]
+          },
+          {
+            "symbol": "c:@F@step43",
+            "name": "step43",
+            "file": "chain.c",
+            "first": 44,
+            "last": 44,
+            "calls": [{"line": 44, "symbol": "c:@F@step42"}]
+          },
+          {
+            "symbol": "c:@F@step44",
+            "name": "step44",
+            "file": "chain.c",
+            "first": 45,
+            "last": 45,
+            "calls": [{"line": 45, "symbol": "c:@F@step43"}]
+          },
+          {
+            "symbol": "c:@F@step45",
+            "name": "step45",
+            "file": "chain.c",
+            "first": 46,
+            "last": 46,
+            "calls": [{"line": 46, "symbol": "c:@F@step44"}]
+          },
+          {
+            "symbol": "c:@F@step46",
+            "name": "step46",
+            "file": "chain.c",
+            "first": 47,
+            "last": 47,
+            "calls": [{"line": 47, "symbol": "c:@F@step45"}]
+          },
+          {
+            "symbol": "c:@F@step47",
+            "name": "step47",
+            "file": "chain.c",
+            "first": 48,
+            "last": 48,
+            "calls": [{"line": 48, "symbol": "c:@F@step46"}]
+          },
+          {
+            "symbol": "c:@F@step48",
+            "name": "step48",
+            "file": "chain.c",
+            "first": 49,
+            "last": 49,
+            "calls": [{"line": 49, "symbol": "c:@F@step47"}]
+          },
+          {
+            "symbol": "c:@F@step49",
+            "name": "step49",
+            "file": "chain.c",
+            "first": 50,
+            "last": 50,
+            "calls": [{"line": 50, "symbol": "c:@F@step48"}]
+          },
+          {
+            "symbol": "c:@F@step50",
+            "name": "step50",
+            "file": "chain.c",
+            "first": 51,
+            "last": 51,
+            "calls": [{"line": 51, "symbol": "c:@F@step49"}]
+          },
+          {
+            "symbol": "c:@F@step51",
+            "name": "step51",
+            "file": "chain.c",
+            "first": 52,
+            "last": 52,
+            "calls": [{"line": 52, "symbol": "c:@F@step50"}]
+          },
+          {
+            "symbol": "c:@F@step52",
+            "name": "step52",
+            "file": "chain.c",
+            "first": 53,
+            "last": 53,
+            "calls": [{"line": 53, "symbol": "c:@F@step51"}]
+          },
+          {
+            "symbol": "c:@F@step53",
+            "name": "step53",
+            "file": "chain.c",
+            "first": 54,
+            "last": 54,
+            "calls": [{"line": 54, "symbol": "c:@F@step52"}]
+          },
+          {
+            "symbol": "c:@F@step54",
+            "name": "step54",
+            "file": "chain.c",
+            "first": 55,
+            "last": 55,
+            "calls": [{"line": 55, "symbol": "c:@F@step53"}]
+          },
+          {
+            "symbol": "c:@F@step55",
+            "name": "step55",
+            "file": "chain.c",
+            "first": 56,
+            "last": 56,
+            "calls": [{"line": 56, "symbol": "c:@F@step54"}]
+          },
+          {
+            "symbol": "c:@F@step56",
+            "name": "step56",
+            "file": "chain.c",
+            "first": 57,
+            "last": 57,
+            "calls": [{"line": 57, "symbol": "c:@F@step55"}]
+          },
+          {
+            "symbol": "c:@F@step57",
+            "name": "step57",
+            "file": "chain.c",
+            "first": 58,
+            "last": 58,
+            "calls": [{"line": 58, "symbol": "c:@F@step56"}]
+          },
+          {
+            "symbol": "c:@F@step58",
+            "name": "step58",
+            "file": "chain.c",
+            "first": 59,
+            "last": 59,
+            "calls": [{"line": 59, "symbol": "c:@F@step57"}]
+          },
+          {
+            "symbol": "c:@F@step59",
+            "name": "step59",
+            "file": "chain.c",
+            "first": 60,
+            "last": 60,
+            "calls": [{"line": 60, "symbol": "c:@F@step58"}]
+          },
+          {
+            "symbol": "c:@F@step60",
+            "name": "step60",
+            "file": "chain.c",
+            "first": 61,
+            "last": 61,
+            "calls": [{"line": 61, "symbol": "c:@F@step59"}]
+          },
+          {
+            "symbol": "c:@F@step61",
+            "name": "step61",
+            "file": "chain.c",
+            "first": 62,
+            "last": 62,
+            "calls": [{"line": 62, "symbol": "c:@F@step60"}]
+          },
+          {
+            "symbol": "c:@F@step62",
+            "name": "step62",
+            "file": "chain.c",
+            "first": 63,
+            "last": 63,
+            "calls": [{"line": 63, "symbol": "c:@F@step61"}]
+          },
+          {
+            "symbol": "c:@F@step63",
+            "name": "step63",
+            "file": "chain.c",
+            "first": 64,
+            "last": 64,
+            "calls": [{"line": 64, "symbol": "c:@F@step62"}]
+          },
+          {
+            "symbol": "c:@F@step64",
+            "name": "step64",
+            "file": "chain.c",
+            "first": 65,
+            "last": 65,
+            "calls": [{"line": 65, "symbol": "c:@F@step63"}]
+          },
+          {
+            "symbol": "c:@F@step65",
+            "name": "step65",
+            "file": "chain.c",
+            "first": 66,
+            "last": 66,
+            "calls": [{"line": 66, "symbol": "c:@F@step64"}]
+          },
+          {
+            "symbol": "c:@F@step66",
+            "name": "step66",
+            "file": "chain.c",
+            "first": 67,
+            "last": 67,
+            "calls": [{"line": 67, "symbol": "c:@F@step65"}]
+          },
+          {
+            "symbol": "c:@F@step67",
+            "name": "step67",
+            "file": "chain.c",
+            "first": 68,
+            "last": 68,
+            "calls": [{"line": 68, "symbol": "c:@F@step66"}]
+          },
+          {
+            "symbol": "c:@F@step68",
+            "name": "step68",
+            "file": "chain.c",
+            "first": 69,
+            "last": 69,
+            "calls": [{"line": 69, "symbol": "c:@F@step67"}]
+          },
+          {
+            "symbol": "c:@F@step69",
+            "name": "step69",
+            "file": "chain.c",
+            "first": 70,
+            "last": 70,
+            "calls": [{"line": 70, "symbol": "c:@F@step68"}]
+          },
+          {
+            "symbol": "c:@F@step70",
+            "name": "step70",
+            "file": "chain.c",
+            "first": 71,
+            "last": 71,
+            "calls": [{"line": 71, "symbol": "c:@F@step69"}]
+          },
+          {
+            "symbol": "c:@F@step71",
+            "name": "step71",
+            "file": "chain.c",
+            "first": 72,
+            "last": 72,
+            "calls": [{"line": 72, "symbol": "c:@F@step70"}]
+          },
+          {
+            "symbol": "c:@F@step72",
+            "name": "step72",
+            "file": "chain.c",
+            "first": 73,
+            "last": 73,
+            "calls": [{"line": 73, "symbol": "c:@F@step71"}]
+          },
+          {
+            "symbol": "c:@F@step73",
+            "name": "step73",
+            "file": "chain.c",
+            "first": 74,
+            "last": 74,
+            "calls": [{"line": 74, "symbol": "c:@F@step72"}]
+          },
+          {
+            "symbol": "c:@F@step74",
+            "name": "step74",
+            "file": "chain.c",
+            "first": 75,
+            "last": 75,
+            "calls": [{"line": 75, "symbol": "c:@F@step73"}]
+          },
+          {
+            "symbol": "c:@F@step75",
+            "name": "step75",
+            "file": "chain.c",
+            "first": 76,
+            "last": 76,
+            "calls": [{"line": 76, "symbol": "c:@F@step74"}]
+          },
+          {
+            "symbol": "c:@F@step76",
+            "name": "step76",
+            "file": "chain.c",
+            "first": 77,
+            "last": 77,
+            "calls": [{"line": 77, "symbol": "c:@F@step75"}]
+          },
+          {
+            "symbol": "c:@F@step77",
+            "name": "step77",
+            "file": "chain.c",
+            "first": 78,
+            "last": 78,
+            "calls": [{"line": 78, "symbol": "c:@F@step76"}]
+          },
+          {
+            "symbol": "c:@F@step78",
+            "name": "step78",
+            "file": "chain.c",
+            "first": 79,
+            "last": 79,
+            "calls": [{"line": 79, "symbol": "c:@F@step77"}]
+          },
+          {
+            "symbol": "c:@F@step79",
+            "name": "step79",
+            "file": "chain.c",
+            "first": 80,
+            "last": 80,
+            "calls": [{"line": 80, "symbol": "c:@F@step78"}]
+          },
+          {
+            "symbol": "c:@F@step80",
+            "name": "step80",
+            "file": "chain.c",
+            "first": 81,
+            "last": 81,
+            "calls": [{"line": 81, "symbol": "c:@F@step79"}]
+          },
+          {
+            "symbol": "c:@F@step81",
+            "name": "step81",
+            "file": "chain.c",
+            "first": 82,
+            "last": 82,
+            "calls": [{"line": 82, "symbol": "c:@F@step80"}]
+          },
+          {
+            "symbol": "c:@F@step82",
+            "name": "step82",
+            "file": "chain.c",
+            "first": 83,
+            "last": 83,
+            "calls": [{"line": 83, "symbol": "c:@F@step81"}]
+          },
+          {
+            "symbol": "c:@F@step83",
+            "name": "step83",
+            "file": "chain.c",
+            "first": 84,
+            "last": 84,
+            "calls": [{"line": 84, "symbol": "c:@F@step82"}]
+          },
+          {
+            "symbol": "c:@F@step84",
+            "name": "step84",
+            "file": "chain.c",
+            "first": 85,
+            "last": 85,
+            "calls": [{"line": 85, "symbol": "c:@F@step83"}]
+          },
+          {
+            "symbol": "c:@F@step85",
+            "name": "step85",
+            "file": "chain.c",
+            "first": 86,
+            "last": 86,
+            "calls": [{"line": 86, "symbol": "c:@F@step84"}]
+          },
+          {
+            "symbol": "c:@F@step86",
+            "name": "step86",
+            "file": "chain.c",
+            "first": 87,
+            "last": 87,
+            "calls": [{"line": 87, "symbol": "c:@F@step85"}]
+          },
+          {
+            "symbol": "c:@F@step87",
+            "name": "step87",
+            "file": "chain.c",
+            "first": 88,
+            "last": 88,
+            "calls": [{"line": 88, "symbol": "c:@F@step86"}]
+          },
+          {
+            "symbol": "c:@F@step88",
+            "name": "step88",
+            "file": "chain.c",
+            "first": 89,
+            "last": 89,
+            "calls": [{"line": 89, "symbol": "c:@F@step87"}]
+          },
+          {
+            "symbol": "c:@F@step89",
+            "name": "step89",
+            "file": "chain.c",
+            "first": 90,
+            "last": 90,
+            "calls": [{"line": 90, "symbol": "c:@F@step88"}]
+          },
+          {
+            "symbol": "c:@F@step90",
+            "name": "step90",
+            "file": "chain.c",
+            "first": 91,
+            "last": 91,
+            "calls": [{"line": 91, "symbol": "c:@F@step89"}]
+          },
+          {
+            "symbol": "c:@F@step91",
+            "name": "step91",
+            "file": "chain.c",
+            "first": 92,
+            "last": 92,
+            "calls": [{"line": 92, "symbol": "c:@F@step90"}]
+          },
+          {
+            "symbol": "c:@F@step92",
+            "name": "step92",
+            "file": "chain.c",
+            "first": 93,
+            "last": 93,
+            "calls": [{"line": 93, "symbol": "c:@F@step91"}]
+          },
+          {
+            "symbol": "c:@F@step93",
+            "name": "step93",
+            "file": "chain.c",
+            "first": 94,
+            "last": 94,
+            "calls": [{"line": 94, "symbol": "c:@F@step92"}]
+          },
+          {
+            "symbol": "c:@F@step94",
+            "name": "step94",
+            "file": "chain.c",
+            "first": 95,
+            "last": 95,
+            "calls": [{"line": 95, "symbol": "c:@F@step93"}]
+          },
+          {
+            "symbol": "c:@F@step95",
+            "name": "step95",
+            "file": "chain.c",
+            "first": 96,
+            "last": 96,
+            "calls": [{"line": 96, "symbol": "c:@F@step94"}]
+          },
+          {
+            "symbol": "c:@F@step96",
+            "name": "step96",
+            "file": "chain.c",
+            "first": 97,
+            "last": 97,
+            "calls": [{"line": 97, "symbol": "c:@F@step95"}]
+          },
+          {
+            "symbol": "c:@F@step97",
+            "name": "step97",
+            "file": "chain.c",
+            "first": 98,
+            "last": 98,
+            "calls": [{"line": 98, "symbol": "c:@F@step96"}]
+          },
+          {
+            "symbol": "c:@F@step98",
+            "name": "step98",
+            "file": "chain.c",
+            "first": 99,
+            "last": 99,
+            "calls": [{"line": 99, "symbol": "c:@F@step97"}]
+          },
+          {
+            "symbol": "c:@F@step99",
+            "name": "step99",
+            "file": "chain.c",
+            "first": 100,
+            "last": 100,
+            "calls": [{"line": 100, "symbol": "c:@F@step98"}]
+          },
+          {
+            "symbol": "c:@F@step100",
+            "name": "step100",
+            "file": "chain.c",
+            "first": 101,
+            "last": 101,
+            "calls": [{"line": 101, "symbol": "c:@F@step99"}]
+          },
+          {
+            "symbol": "c:@F@step101",
+            "name": "step101",
+            "file": "chain.c",
+            "first": 102,
+            "last": 102,
+            "calls": [{"line": 102, "symbol": "c:@F@step100"}]
+          },
+          {
+            "symbol": "c:@F@step102",
+            "name": "step102",
+            "file": "chain.c",
+            "first": 103,
+            "last": 103,
+            "calls": [{"line": 103, "symbol": "c:@F@step101"}]
+          },
+          {
+            "symbol": "c:@F@step103",
+            "name": "step103",
+            "file": "chain.c",
+            "first": 104,
+            "last": 104,
+            "calls": [{"line": 104, "symbol": "c:@F@step102"}]
+          },
+          {
+            "symbol": "c:@F@step104",
+            "name": "step104",
+            "file": "chain.c",
+            "first": 105,
+            "last": 105,
+            "calls": [{"line": 105, "symbol": "c:@F@step103"}]
+          },
+          {
+            "symbol": "c:@F@step105",
+            "name": "step105",
+            "file": "chain.c",
+            "first": 106,
+            "last": 106,
+            "calls": [{"line": 106, "symbol": "c:@F@step104"}]
+          },
+          {
+            "symbol": "c:@F@step106",
+            "name": "step106",
+            "file": "chain.c",
+            "first": 107,
+            "last": 107,
+            "calls": [{"line": 107, "symbol": "c:@F@step105"}]
+          },
+          {
+            "symbol": "c:@F@step107",
+            "name": "step107",
+            "file": "chain.c",
+            "first": 108,
+            "last": 108,
+            "calls": [{"line": 108, "symbol": "c:@F@step106"}]
+          },
+          {
+            "symbol": "c:@F@step108",
+            "name": "step108",
+            "file": "chain.c",
+            "first": 109,
+            "last": 109,
+            "calls": [{"line": 109, "symbol": "c:@F@step107"}]
+          },
+          {
+            "symbol": "c:@F@step109",
+            "name": "step109",
+            "file": "chain.c",
+            "first": 110,
+            "last": 110,
+            "calls": [{"line": 110, "symbol": "c:@F@step108"}]
+          },
+          {
+            "symbol": "c:@F@step110",
+            "name": "step110",
+            "file": "chain.c",
+            "first": 111,
+            "last": 111,
+            "calls": [{"line": 111, "symbol": "c:@F@step109"}]
+          },
+          {
+            "symbol": "c:@F@step111",
+            "name": "step111",
+            "file": "chain.c",
+            "first": 112,
+            "last": 112,
+            "calls": [{"line": 112, "symbol": "c:@F@step110"}]
+          },
+          {
+            "symbol": "c:@F@step112",
+            "name": "step112",
+            "file": "chain.c",
+            "first": 113,
+            "last": 113,
+            "calls": [{"line": 113, "symbol": "c:@F@step111"}]
+          },
+          {
+            "symbol": "c:@F@step113",
+            "name": "step113",
+            "file": "chain.c",
+            "first": 114,
+            "last": 114,
+            "calls": [{"line": 114, "symbol": "c:@F@step112"}]
+          },
+          {
+            "symbol": "c:@F@step114",
+            "name": "step114",
+            "file": "chain.c",
+            "first": 115,
+            "last": 115,
+            "calls": [{"line": 115, "symbol": "c:@F@step113"}]
+          },
+          {
+            "symbol": "c:@F@step115",
+            "name": "step115",
+            "file": "chain.c",
+            "first": 116,
+            "last": 116,
+            "calls": [{"line": 116, "symbol": "c:@F@step114"}]
+          },
+          {
+            "symbol": "c:@F@step116",
+            "name": "step116",
+            "file": "chain.c",
+            "first": 117,
+            "last": 117,
+            "calls": [{"line": 117, "symbol": "c:@F@step115"}]
+          },
+          {
+            "symbol": "c:@F@step117",
+            "name": "step117",
+            "file": "chain.c",
+            "first": 118,
+            "last": 118,
+            "calls": [{"line": 118, "symbol": "c:@F@step116"}]
+          },
+          {
+            "symbol": "c:@F@step118",
+            "name": "step118",
+            "file": "chain.c",
+            "first": 119,
+            "last": 119,
+            "calls": [{"line": 119, "symbol": "c:@F@step117"}]
+          },
+          {
+            "symbol": "c:@F@step119",
+            "name": "step119",
+            "file": "chain.c",
+            "first": 120,
+            "last": 120,
+            "calls": [{"line": 120, "symbol": "c:@F@step118"}]
+          },
+          {
+            "symbol": "c:@F@step120",
+            "name": "step120",
+            "file": "chain.c",
+            "first": 121,
+            "last": 121,
+            "calls": [{"line": 121, "symbol": "c:@F@step119"}]
+          },
+          {
+            "symbol": "c:@F@step121",
+            "name": "step121",
+            "file": "chain.c",
+            "first": 122,
+            "last": 122,
+            "calls": [{"line": 122, "symbol": "c:@F@step120"}]
+          },
+          {
+            "symbol": "c:@F@step122",
+            "name": "step122",
+            "file": "chain.c",
+            "first": 123,
+            "last": 123,
+            "calls": [{"line": 123, "symbol": "c:@F@step121"}]
+          },
+          {
+            "symbol": "c:@F@step123",
+            "name": "step123",
+            "file": "chain.c",
+            "first": 124,
+            "last": 124,
+            "calls": [{"line": 124, "symbol": "c:@F@step122"}]
+          },
+          {
+            "symbol": "c:@F@step124",
+            "name": "step124",
+            "file": "chain.c",
+            "first": 125,
+            "last": 125,
+            "calls": [{"line": 125, "symbol": "c:@F@step123"}]
+          },
+          {
+            "symbol": "c:@F@step125",
+            "name": "step125",
+            "file": "chain.c",
+            "first": 126,
+            "last": 126,
+            "calls": [{"line": 126, "symbol": "c:@F@step124"}]
+          },
+          {
+            "symbol": "c:@F@step126",
+            "name": "step126",
+            "file": "chain.c",
+            "first": 127,
+            "last": 127,
+            "calls": [{"line": 127, "symbol": "c:@F@step125"}]
+          },
+          {
+            "symbol": "c:@F@step127",
+            "name": "step127",
+            "file": "chain.c",
+            "first": 128,
+            "last": 128,
+            "calls": [{"line": 128, "symbol": "c:@F@step126"}]
+          },
+          {
+            "symbol": "c:@F@step128",
+            "name": "step128",
+            "file": "chain.c",
+            "first": 129,
+            "last": 129,
+            "calls": [{"line": 129, "symbol": "c:@F@step127"}]
+          },
+          {
+            "symbol": "c:@F@step129",
+            "name": "step129",
+            "file": "chain.c",
+            "first": 130,
+            "last": 130,
+            "calls": [{"line": 130, "symbol": "c:@F@step128"}]
+          },
+          {
+            "symbol": "c:@F@step130",
+            "name": "step130",
+            "file": "chain.c",
+            "first": 131,
+            "last": 131,
+            "calls": [{"line": 131, "symbol": "c:@F@step129"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"chain.c": "chain.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    ":4: no analyzed body or external effect contract for c:@F@step2 [MISSING_EFFECT_CONTRACT]",
+    ":4: call-depth analysis budget exceeded [CALL_DEPTH_ANALYSIS_LIMIT]"
+  ]
+}

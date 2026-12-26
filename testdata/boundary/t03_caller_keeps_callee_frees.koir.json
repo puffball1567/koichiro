@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 0,
+  "language": "example",
+  "file": "example/app.ex",
+  "resources": [
+    {
+      "name": "app::buf",
+      "alloc": [
+        "lib_make"
+      ],
+      "free": [
+        "lib_release",
+        "lib_free2"
+      ]
+    }
+  ],
+  "imports": [
+    {
+      "name": "lib_make",
+      "line": 3,
+      "ownsReturn": true
+    },
+    {
+      "name": "lib_release",
+      "line": 4,
+      "params": [
+        {
+          "index": 0,
+          "contract": "borrows"
+        }
+      ]
+    },
+    {
+      "name": "lib_free2",
+      "line": 6,
+      "params": [
+        {
+          "index": 0,
+          "contract": "frees"
+        }
+      ]
+    }
+  ],
+  "functions": [
+    {
+      "name": "app",
+      "line": 10,
+      "body": [
+        {
+          "op": "alloc",
+          "line": 11,
+          "var": "b",
+          "resource": "app::buf"
+        },
+        {
+          "op": "use",
+          "line": 12,
+          "var": "b"
+        },
+        {
+          "op": "free",
+          "line": 13,
+          "var": "b",
+          "by": "lib_free2"
+        }
+      ]
+    }
+  ]
+}

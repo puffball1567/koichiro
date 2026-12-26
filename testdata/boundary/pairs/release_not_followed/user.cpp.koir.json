@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 0,
+  "file": "user.cpp",
+  "adopted": true,
+  "resources": [
+    {
+      "name": "node",
+      "free": [
+        "lib_release"
+      ],
+      "alloc": [
+        "make_node"
+      ],
+      "line": 10
+    }
+  ],
+  "functions": [
+    {
+      "name": "use_it",
+      "line": 12,
+      "facts": {
+        "symbol": "c:@F@use_it#"
+      },
+      "calls": [
+        {
+          "line": 13,
+          "kind": "contracted",
+          "callee": "make_node",
+          "symbol": "c:@F@make_node"
+        },
+        {
+          "line": 15,
+          "kind": "contracted",
+          "callee": "lib_release",
+          "symbol": "c:@F@lib_release"
+        }
+      ],
+      "body": [
+        {
+          "op": "mayThrow",
+          "line": 13,
+          "callee": "make_node"
+        },
+        {
+          "op": "alloc",
+          "line": 13,
+          "var": {
+            "name": "p",
+            "id": "c:user.cpp@347@F@use_it#@p"
+          },
+          "resource": "node"
+        },
+        {
+          "op": "if",
+          "line": 14,
+          "then": [
+            {
+              "op": "return",
+              "line": 14
+            }
+          ],
+          "nullTest": {
+            "var": {
+              "name": "p",
+              "id": "c:user.cpp@347@F@use_it#@p"
+            },
+            "nonNullIn": "else"
+          },
+          "nonNull": {
+            "else": [
+              {
+                "name": "p",
+                "id": "c:user.cpp@347@F@use_it#@p"
+              }
+            ]
+          }
+        },
+        {
+          "op": "free",
+          "line": 15,
+          "var": {
+            "name": "p",
+            "id": "c:user.cpp@347@F@use_it#@p"
+          }
+        },
+        {
+          "op": "mayThrow",
+          "line": 15,
+          "callee": "lib_release"
+        }
+      ]
+    }
+  ],
+  "facts": {
+    "localPtrVars": [
+      "c:user.cpp@347@F@use_it#@p"
+    ],
+    "contracts": [
+      {
+        "fn": "make_node",
+        "effect": "@owns",
+        "symbol": "c:@F@make_node",
+        "external": true,
+        "file": "user.cpp",
+        "line": 6
+      },
+      {
+        "fn": "lib_release",
+        "effect": "@frees",
+        "param": "p",
+        "positions": [
+          0
+        ],
+        "symbol": "c:@F@lib_release",
+        "at": "$1",
+        "external": true,
+        "file": "user.cpp",
+        "line": 8
+      }
+    ]
+  }
+}

@@ -1,0 +1,64 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "mmio.test",
+      "sources": ["t300_mmio_registers.c.koir.json"],
+      "protocols": ["device.json"],
+      "profiles": {"p": {"memoryAccess": true}},
+      "checks": [{"file": "t300_mmio_registers.c", "function": "status_write", "profile": "p"}]
+    },
+    "device.json": {
+      "schemaVersion": 1,
+      "kind": "protocols",
+      "id": "mmio.device",
+      "version": "1",
+      "mmio": {
+        "assumption": "dev.registers",
+        "registers": [{"id": "STATUS", "address": "0x40001004", "width": 4, "access": "read-only"}]
+      }
+    },
+    "t300_mmio_registers.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "t300_mmio_registers.c", "sha1": "49ed2d2aa77a4267b5b9151320351b8d4a927e43"}],
+        "functions": [
+          {
+            "symbol": "c:@F@status_write",
+            "name": "status_write",
+            "file": "t300_mmio_registers.c",
+            "first": 44,
+            "last": 44,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 44,
+                "children": [
+                  {
+                    "kind": "mmio",
+                    "line": 44,
+                    "mode": "write",
+                    "address": 1073745924,
+                    "width": 4,
+                    "operation": "=",
+                    "value": 1
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t300_mmio_registers.c": "t300_mmio_registers.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: violation (accepted: false)",
+    "t300_mmio_registers.c:44: write to read-only register 'STATUS' [MMIO_READ_ONLY_WRITE]"
+  ]
+}

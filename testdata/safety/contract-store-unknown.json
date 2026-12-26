@@ -1,0 +1,44 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "stores",
+      "sources": ["st.c.koir.json"],
+      "profiles": {"no_heap": {"forbid": ["heap_allocate"]}},
+      "checks": [{"file": "st.c", "function": "through_read", "profile": "no_heap"}],
+      "contracts": ["c.json"]
+    },
+    "c.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "device",
+      "version": "1",
+      "functions": [{"symbol": "c:@S@device@FI@read", "effects": [], "assumption": "device.read.no-heap"}]
+    },
+    "st.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "st.c", "sha1": "dcf8b0ad4c681cf7b3bad0611b3d1560b2301290"}],
+        "functions": [
+          {
+            "symbol": "c:@F@through_read",
+            "name": "through_read",
+            "file": "st.c",
+            "first": 16,
+            "last": 16
+          }
+        ],
+        "cellStores": [{"cell": "c:@S@device@FI@read", "kind": "other", "file": "st.c", "line": 14}]
+      }
+    }
+  },
+  "texts": {"st.c": "st.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    "st.c:14: what is stored here is not a function named in the source, so the contract for c:@S@device@FI@read cannot be checked against it [CONTRACT_STORE_UNKNOWN]"
+  ]
+}

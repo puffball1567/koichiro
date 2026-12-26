@@ -49,6 +49,8 @@ example. Findings of `--safety` are in [safety-findings.md](safety-findings.md).
 | `UNDECLARED_LONGJMP` / `UNKNOWN_LONGJMP_TARGET` | a function can reach a longjmp without declaring it, or its target | declare `@longjmps` / `@longjmps_to(<jmp_buf>)` |
 | `SETJMP_CLOBBERED` | a local changed after the setjmp is read after a jump back | declare it `volatile`, or assign it again before the use |
 | `UNSTRUCTURED_GOTO` / `UNSUPPORTED_SETJMP` / `UNSUPPORTED_CONSTRUCT` / `LOOP_FIXPOINT_LIMIT` | a construct koichiro refuses rather than guesses at | rewrite it in the form the message names |
+| `ASM_UNDECLARED_CLOBBER` | an `asm` statement changes a register, an input, the flags or memory and does not declare it, so the compiler may go on with a value that is gone | add what the message names to the clobbers, or make it an output |
+| `ASM_EARLY_CLOBBER` | an `asm` statement writes an output before the last use of an input, and the compiler may put both in one register | write the output as `"=&r"` |
 | `RAII_CONSTRUCTOR_ELSEWHERE` | the destructor of an `@raii` class is here, a constructor in another file, so what to release is not in view | define constructors and destructor in one file |
 | `MISSING_COPY_CONTROL` | an `@raii` class is copied and has no copy operation of its own: both copies release the same object | write the operation, or `= delete` it |
 | `SELF_ASSIGN_UNSAFE` | `operator=` releases before it reads its source | test `&other != this`, or build the new value first |
@@ -120,5 +122,6 @@ example. Findings of `--safety` are in [safety-findings.md](safety-findings.md).
 `GUARDED_BY`, `REQUIRES_LOCK`, `ACQUIRES`, `RELEASES`, `LOCK_ORDER` and `LLM_REVIEW` are not
 verdicts and never fail a run. Each asks you to verify what its annotation says: read the code and
 report a concrete sequence that breaks it, if there is one. `LOCK_ORDER_CONFLICT` means two declared
-orders contradict each other. For `GUARDED_BY` and the like, propose `// @threadsafe`, with which
+orders contradict each other, and `UNKNOWN_CONTRACT_KEY` that a `@contract` line has a word koichiro does
+not know: correct it, since the contract does not hold as written. For `GUARDED_BY` and the like, propose `// @threadsafe`, with which
 koichiro checks them itself.

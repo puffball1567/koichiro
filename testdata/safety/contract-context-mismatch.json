@@ -1,0 +1,67 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "context.test",
+      "sources": ["t240_execution_contexts.c.koir.json"],
+      "contracts": ["api.json"],
+      "contexts": {"irq": {"forbid": ["heap_allocate"]}},
+      "profiles": {"driver": {"context": "irq"}},
+      "checks": [{"file": "t240_execution_contexts.c", "function": "pure", "profile": "driver"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "synthetic.context.api",
+      "version": "1",
+      "functions": [
+        {"symbol": "c:@F@allocate_api", "effects": ["heap_allocate"], "assumption": "api.model"},
+        {
+          "symbol": "c:@F@body_allocates",
+          "effects": [],
+          "contexts": ["irq"],
+          "assumption": "body.spec"
+        }
+      ]
+    },
+    "t240_execution_contexts.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t240_execution_contexts.c",
+            "sha1": "a097e81e59d4d340cb4a202c9aaa2ee5cd8a5cbf"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@pure",
+            "name": "pure",
+            "file": "t240_execution_contexts.c",
+            "first": 7,
+            "last": 7
+          },
+          {
+            "symbol": "c:@F@body_allocates",
+            "name": "body_allocates",
+            "file": "t240_execution_contexts.c",
+            "first": 17,
+            "last": 17,
+            "calls": [{"line": 17, "symbol": "c:@F@allocate_api"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t240_execution_contexts.c": "t240_execution_contexts.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: violation (accepted: false)",
+    "t240_execution_contexts.c:17: implementation may perform undeclared effect 'heap_allocate' [CONTRACT_EFFECT_MISMATCH]",
+    ":17: external API has no execution-context contract: c:@F@allocate_api [MISSING_CONTEXT_CONTRACT]",
+    ":17: implementation violates context 'irq': heap_allocate [CONTRACT_CONTEXT_MISMATCH]"
+  ]
+}

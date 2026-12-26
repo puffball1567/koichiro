@@ -219,6 +219,10 @@ the declared intent and reports where they disagree.
   koichiro cannot place: one that allocates or releases is refused (`UNSUPPORTED_CONSTRUCT`).
   A range-for is a loop like any other. A statement koichiro does not model is never silently
   dropped — if it contains an allocation or a release it is refused the same way.
+  So is inline assembly, unless it has no operands and no instruction but `nop`, and assembly
+  outside of functions. A function or variable with an asm label (`void f(int *p) __asm__("free");`)
+  is taken for the function of that symbol where koichiro knows it; otherwise its use is refused
+  unless its declaration has contracts.
 - `try` / `catch`: every unwinding exit inside the body lands in the handlers, which are
   checked from their join (a handler that forgets the owner: `LEAK`; one that frees
   what the body already freed: `DOUBLE_FREE`). A literal `throw e` is consumed by the

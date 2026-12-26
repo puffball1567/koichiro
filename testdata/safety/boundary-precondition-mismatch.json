@@ -1,0 +1,133 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "borrow.test",
+      "sources": ["t241_function_boundaries.c.koir.json"],
+      "contracts": ["api.json"],
+      "protocols": ["device.json"],
+      "profiles": {"driver": {"protocols": ["transfer"]}},
+      "checks": [{"file": "t241_function_boundaries.c", "function": "good", "profile": "driver"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "synthetic.async.api",
+      "version": "1",
+      "functions": [{"symbol": "c:@F@transfer_start", "effects": [], "assumption": "transfer.model"}]
+    },
+    "device.json": {
+      "schemaVersion": 1,
+      "kind": "protocols",
+      "id": "synthetic.async",
+      "version": "1",
+      "machines": [
+        {
+          "id": "transfer",
+          "states": ["new", "ready", "busy"],
+          "initial": "new",
+          "terminal": ["ready"],
+          "operations": [{"symbol": "c:@F@transfer_start", "argument": 1, "from": ["ready"], "to": "busy"}],
+          "boundaries": [
+            {
+              "symbol": "c:@F@complete",
+              "argument": 1,
+              "entry": {"state": "busy", "borrow": null},
+              "exit": {"state": "ready", "borrow": null}
+            }
+          ]
+        }
+      ]
+    },
+    "t241_function_boundaries.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t241_function_boundaries.c",
+            "sha1": "26b050f9519d48b303df017f5c792c4b60b41bea"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@begin",
+            "name": "begin",
+            "file": "t241_function_boundaries.c",
+            "first": 7,
+            "last": 7,
+            "calls": [{"line": 7, "symbol": "c:@F@transfer_start"}]
+          },
+          {
+            "symbol": "c:@F@complete",
+            "name": "complete",
+            "file": "t241_function_boundaries.c",
+            "first": 8,
+            "last": 8,
+            "order": {"parameters": [], "body": {"kind": "scope", "line": 8, "children": []}}
+          },
+          {
+            "symbol": "c:@F@good",
+            "name": "good",
+            "file": "t241_function_boundaries.c",
+            "first": 23,
+            "last": 26,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 23,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 24,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 24,
+                        "symbol": "c:t241_function_boundaries.c@1131@F@good@t",
+                        "pointer": false,
+                        "storagePermission": "writable",
+                        "storageAlignment": 4,
+                        "storageBytes": 4,
+                        "value": {"kind": "unknown"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "call",
+                    "line": 25,
+                    "symbol": "c:@F@complete",
+                    "site": 1195,
+                    "void": true,
+                    "returnsInt": false,
+                    "returnsPointer": false,
+                    "arguments": [
+                      {
+                        "kind": "address",
+                        "symbol": "c:t241_function_boundaries.c@1131@F@good@t"
+                      },
+                      {
+                        "kind": "address",
+                        "symbol": "c:t241_function_boundaries.c@1150@F@good@b"
+                      }
+                    ],
+                    "argumentValues": [{"kind": "unknown"}, {"kind": "unknown"}]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t241_function_boundaries.c": "t241_function_boundaries.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: violation (accepted: false)",
+    "t241_function_boundaries.c:8: boundary requires state 'busy' [BOUNDARY_PRECONDITION_MISMATCH]"
+  ]
+}

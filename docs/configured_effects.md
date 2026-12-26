@@ -279,7 +279,7 @@ sizeof、並列 pragma の runtime 効果は未対応として成功を拒否す
 ## 検証
 
 ```sh
-nimble testsafety
+python3 tests/run_all.py
 ```
 
 実 C/C++ を CLI に渡して、禁止効果の推移、複数翻訳単位、内部シンボル、必須ブロック、

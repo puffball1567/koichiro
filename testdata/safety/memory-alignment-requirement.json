@@ -1,0 +1,143 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "access.test",
+      "sources": ["entry.c.koir.json", "helper.c.koir.json"],
+      "contracts": ["api.json"],
+      "profiles": {"main": {"forbid": ["heap_allocate"]}},
+      "checks": [{"file": "entry.c", "function": "bad", "profile": "main"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "access.api",
+      "version": "1",
+      "functions": [
+        {
+          "symbol": "c:@F@consume",
+          "effects": [],
+          "accesses": [{"argument": 1, "mode": "read", "alignment": 8}],
+          "assumption": "api.behavior"
+        }
+      ]
+    },
+    "entry.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "entry.c", "sha1": "0d99dc0273bd23ca26da0dae836757307c9cde8e"}],
+        "functions": [
+          {
+            "symbol": "c:@F@bad",
+            "name": "bad",
+            "file": "entry.c",
+            "first": 1,
+            "last": 1,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 1,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 1,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 1,
+                        "symbol": "c:entry.c@102@F@bad@b",
+                        "pointer": false,
+                        "storagePermission": "writable",
+                        "storageAlignment": 16,
+                        "storageBytes": 32,
+                        "value": {"kind": "unknown"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 1,
+                    "children": [
+                      {
+                        "kind": "call",
+                        "line": 1,
+                        "symbol": "c:@F@helper",
+                        "site": 126,
+                        "void": true,
+                        "returnsInt": false,
+                        "returnsPointer": false,
+                        "arguments": [{"kind": "address", "symbol": "c:entry.c@102@F@bad@b", "offsets": [1]}],
+                        "argumentValues": [{"kind": "unknown"}]
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    "helper.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "helper.c", "sha1": "a96a8345c991ff9b74897deebe1dd8399ed0cb58"}],
+        "functions": [
+          {
+            "symbol": "c:@F@helper",
+            "name": "helper",
+            "file": "helper.c",
+            "first": 1,
+            "last": 1,
+            "order": {
+              "parameters": [
+                {
+                  "symbol": "c:helper.c@46@F@helper@p",
+                  "kind": "pointer",
+                  "permission": "writable",
+                  "alignment": 8,
+                  "bytes": 8
+                }
+              ],
+              "body": {
+                "kind": "scope",
+                "line": 1,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 1,
+                    "children": [
+                      {
+                        "kind": "call",
+                        "line": 1,
+                        "symbol": "c:@F@consume",
+                        "site": 60,
+                        "void": true,
+                        "returnsInt": false,
+                        "returnsPointer": false,
+                        "arguments": [{"kind": "pointer", "symbol": "c:helper.c@46@F@helper@p"}],
+                        "argumentValues": [{"kind": "unknown"}]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "calls": [{"line": 1, "symbol": "c:@F@consume"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"helper.c": "helper.c\n", "entry.c": "entry.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: violation (accepted: false)",
+    "helper.c:1: memory access alignment requirement is not satisfied or established [MEMORY_ALIGNMENT_REQUIREMENT]"
+  ]
+}

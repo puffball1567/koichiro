@@ -1,0 +1,21 @@
+{
+ "schemaVersion": 0,
+ "language": "example",
+ "file": "app.ex",
+ "functions": [
+  {
+   "name": "f",
+   "line": 10,
+   "body": [],
+   "parameters": [
+    "p"
+   ],
+   "params": [
+    {
+     "var": "p",
+     "contract": "frees"
+    }
+   ]
+  }
+ ]
+}

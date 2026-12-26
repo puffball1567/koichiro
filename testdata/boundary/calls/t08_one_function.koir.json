@@ -1,0 +1,43 @@
+{
+ "schemaVersion": 0,
+ "language": "example",
+ "file": "app.ex",
+ "comments": [
+  {
+   "line": 10,
+   "text": "// @koichiro"
+  }
+ ],
+ "functions": [
+  {
+   "name": "checked",
+   "line": 11,
+   "body": [
+    {
+     "op": "call",
+     "line": 12,
+     "callee": "lib_make",
+     "arguments": [
+      null
+     ],
+     "result": "p"
+    }
+   ]
+  },
+  {
+   "name": "other",
+   "line": 20,
+   "body": [
+    {
+     "op": "call",
+     "line": 21,
+     "callee": "lib_make",
+     "arguments": [
+      null
+     ],
+     "result": "p"
+    }
+   ]
+  }
+ ]
+}

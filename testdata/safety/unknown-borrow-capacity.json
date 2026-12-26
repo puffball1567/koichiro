@@ -1,0 +1,242 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "capacity.test",
+      "sources": ["t252_borrow_alignment.c.koir.json"],
+      "contracts": ["api.json"],
+      "protocols": ["spec.json"],
+      "profiles": {"driver": {"protocols": ["transfer"]}},
+      "checks": [{"file": "t252_borrow_alignment.c", "function": "dynamic", "profile": "driver"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "capacity.api",
+      "version": "1",
+      "functions": [{"symbol": "c:@F@start", "effects": [], "accesses": [], "assumption": "device.model"}]
+    },
+    "spec.json": {
+      "schemaVersion": 1,
+      "kind": "protocols",
+      "id": "capacity.spec",
+      "version": "1",
+      "machines": [
+        {
+          "id": "transfer",
+          "states": ["ready", "busy"],
+          "initial": "ready",
+          "terminal": ["ready"],
+          "operations": [
+            {
+              "symbol": "c:@F@start",
+              "argument": 1,
+              "from": ["ready"],
+              "to": "busy",
+              "borrow": {"argument": 2, "mode": "read", "minBytes": 1}
+            }
+          ]
+        }
+      ]
+    },
+    "t252_borrow_alignment.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t252_borrow_alignment.c",
+            "sha1": "20def9660522a1dfb0815342dcb73694e86f6b82"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@helper",
+            "name": "helper",
+            "file": "t252_borrow_alignment.c",
+            "first": 5,
+            "last": 5,
+            "order": {
+              "parameters": [
+                {
+                  "symbol": "c:t252_borrow_alignment.c@203@F@helper@t",
+                  "kind": "pointer",
+                  "permission": "writable",
+                  "alignment": 8,
+                  "bytes": 8
+                },
+                {
+                  "symbol": "c:t252_borrow_alignment.c@223@F@helper@p",
+                  "kind": "pointer",
+                  "permission": "writable",
+                  "alignment": 8,
+                  "bytes": 8
+                }
+              ],
+              "body": {
+                "kind": "scope",
+                "line": 5,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 5,
+                    "children": [
+                      {
+                        "kind": "call",
+                        "line": 5,
+                        "symbol": "c:@F@start",
+                        "site": 234,
+                        "void": true,
+                        "returnsInt": false,
+                        "returnsPointer": false,
+                        "arguments": [
+                          {
+                            "kind": "pointer",
+                            "symbol": "c:t252_borrow_alignment.c@203@F@helper@t"
+                          },
+                          {
+                            "kind": "pointer",
+                            "symbol": "c:t252_borrow_alignment.c@223@F@helper@p"
+                          }
+                        ],
+                        "argumentValues": [{"kind": "unknown"}, {"kind": "unknown"}]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "calls": [{"line": 5, "symbol": "c:@F@start"}]
+          },
+          {
+            "symbol": "c:@F@dynamic",
+            "name": "dynamic",
+            "file": "t252_borrow_alignment.c",
+            "first": 12,
+            "last": 12,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 12,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 12,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 12,
+                        "symbol": "c:t252_borrow_alignment.c@796@F@dynamic@t",
+                        "pointer": false,
+                        "storagePermission": "writable",
+                        "storageAlignment": 4,
+                        "storageBytes": 4,
+                        "value": {"kind": "unknown"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 12,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 12,
+                        "symbol": "c:t252_borrow_alignment.c@815@F@dynamic@b",
+                        "pointer": false,
+                        "storagePermission": "writable",
+                        "storageAlignment": 4,
+                        "storageBytes": 32,
+                        "value": {"kind": "unknown"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 12,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 12,
+                        "symbol": "c:t252_borrow_alignment.c@825@F@dynamic@v",
+                        "pointer": true,
+                        "storagePermission": "writable",
+                        "storageAlignment": 8,
+                        "storageBytes": 8,
+                        "value": {
+                          "kind": "address",
+                          "symbol": "c:t252_borrow_alignment.c@815@F@dynamic@b"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 12,
+                    "children": [
+                      {
+                        "kind": "sequence",
+                        "line": 12,
+                        "children": [
+                          {
+                            "kind": "declare",
+                            "line": 12,
+                            "symbol": "c:t252_borrow_alignment.c@838@F@dynamic@p",
+                            "pointer": true,
+                            "storagePermission": "writable",
+                            "storageAlignment": 8,
+                            "storageBytes": 8,
+                            "value": {
+                              "kind": "pointer",
+                              "symbol": "c:t252_borrow_alignment.c@825@F@dynamic@v"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 12,
+                    "children": [
+                      {
+                        "kind": "call",
+                        "line": 12,
+                        "symbol": "c:@F@helper",
+                        "site": 851,
+                        "void": true,
+                        "returnsInt": false,
+                        "returnsPointer": false,
+                        "arguments": [
+                          {
+                            "kind": "address",
+                            "symbol": "c:t252_borrow_alignment.c@796@F@dynamic@t"
+                          },
+                          {
+                            "kind": "pointer",
+                            "symbol": "c:t252_borrow_alignment.c@838@F@dynamic@p",
+                            "offsets": [null]
+                          }
+                        ],
+                        "argumentValues": [{"kind": "unknown"}, {"kind": "unknown"}]
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t252_borrow_alignment.c": "t252_borrow_alignment.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    "t252_borrow_alignment.c:5: buffer capacity is not established [UNKNOWN_BORROW_CAPACITY]"
+  ]
+}

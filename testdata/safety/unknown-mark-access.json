@@ -1,0 +1,249 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "marks.test",
+      "sources": ["t296_buffer_marks.c.koir.json"],
+      "contracts": ["api.json"],
+      "protocols": ["device.json"],
+      "profiles": {"driver": {"protocols": ["chan"]}},
+      "checks": [
+        {
+          "file": "t296_buffer_marks.c",
+          "function": "discard_length_unknown",
+          "profile": "driver"
+        }
+      ]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "marks.api",
+      "version": "1",
+      "functions": [
+        {"symbol": "c:@F@open_chan", "effects": [], "assumption": "chan.model", "accesses": []},
+        {"symbol": "c:@F@recv", "effects": [], "assumption": "chan.model", "accesses": []},
+        {"symbol": "c:@F@done", "effects": [], "assumption": "chan.model", "accesses": []},
+        {
+          "symbol": "c:@F@discard",
+          "effects": [],
+          "assumption": "chan.model",
+          "preservesProtocols": true,
+          "accesses": [],
+          "marks": [{"argument": 1, "lengthArgument": 2, "clear": ["stale"]}]
+        }
+      ],
+      "marks": [{"id": "stale", "forbids": ["read"]}]
+    },
+    "device.json": {
+      "schemaVersion": 1,
+      "kind": "protocols",
+      "id": "marks.device",
+      "version": "1",
+      "machines": [
+        {
+          "id": "chan",
+          "states": ["closed", "ready", "busy"],
+          "initial": "closed",
+          "terminal": ["ready"],
+          "operations": [
+            {"symbol": "c:@F@open_chan", "argument": 1, "from": ["closed"], "to": "ready"},
+            {
+              "symbol": "c:@F@recv",
+              "argument": 1,
+              "from": ["ready"],
+              "outcomes": [
+                {
+                  "result": "zero",
+                  "to": "busy",
+                  "borrow": {"argument": 2, "mode": "write", "marksOnRelease": ["stale"]}
+                },
+                {"result": "nonzero", "to": "ready"}
+              ]
+            },
+            {
+              "symbol": "c:@F@done",
+              "argument": 1,
+              "from": ["busy"],
+              "to": "ready",
+              "releaseBorrow": true
+            }
+          ]
+        }
+      ]
+    },
+    "t296_buffer_marks.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "t296_buffer_marks.c", "sha1": "7e1e6243951e0ea4bd3eaae92eb7f8c642625b58"}],
+        "functions": [
+          {
+            "symbol": "c:@F@discard_length_unknown",
+            "name": "discard_length_unknown",
+            "file": "t296_buffer_marks.c",
+            "first": 230,
+            "last": 239,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 230,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 231,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 231,
+                        "symbol": "c:t296_buffer_marks.c@6282@F@discard_length_unknown@ch",
+                        "pointer": false,
+                        "storagePermission": "writable",
+                        "storageAlignment": 4,
+                        "storageBytes": 4,
+                        "value": {"kind": "unknown"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 232,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 232,
+                        "symbol": "c:t296_buffer_marks.c@6300@F@discard_length_unknown@buf",
+                        "pointer": false,
+                        "storagePermission": "writable",
+                        "storageAlignment": 8,
+                        "storageBytes": 32,
+                        "value": {"kind": "unknown"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "call",
+                    "line": 233,
+                    "symbol": "c:@F@open_chan",
+                    "site": 6337,
+                    "void": true,
+                    "returnsInt": false,
+                    "returnsPointer": false,
+                    "arguments": [
+                      {
+                        "kind": "address",
+                        "symbol": "c:t296_buffer_marks.c@6282@F@discard_length_unknown@ch"
+                      }
+                    ],
+                    "argumentValues": [{"kind": "unknown"}]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 234,
+                    "children": [
+                      {
+                        "kind": "call",
+                        "line": 234,
+                        "symbol": "c:@F@recv",
+                        "site": 6359,
+                        "void": false,
+                        "returnsInt": true,
+                        "returnsPointer": false,
+                        "arguments": [
+                          {
+                            "kind": "address",
+                            "symbol": "c:t296_buffer_marks.c@6282@F@discard_length_unknown@ch"
+                          },
+                          {
+                            "kind": "address",
+                            "symbol": "c:t296_buffer_marks.c@6300@F@discard_length_unknown@buf"
+                          },
+                          {"kind": "value"}
+                        ],
+                        "argumentValues": [{"kind": "unknown"}, {"kind": "unknown"}, {"kind": "unknown"}]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "call",
+                    "line": 235,
+                    "symbol": "c:@F@done",
+                    "site": 6394,
+                    "void": true,
+                    "returnsInt": false,
+                    "returnsPointer": false,
+                    "arguments": [
+                      {
+                        "kind": "address",
+                        "symbol": "c:t296_buffer_marks.c@6282@F@discard_length_unknown@ch"
+                      }
+                    ],
+                    "argumentValues": [{"kind": "unknown"}]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 237,
+                    "children": [
+                      {
+                        "kind": "call",
+                        "line": 237,
+                        "symbol": "c:@F@discard",
+                        "site": 6435,
+                        "void": true,
+                        "returnsInt": false,
+                        "returnsPointer": false,
+                        "arguments": [
+                          {
+                            "kind": "address",
+                            "symbol": "c:t296_buffer_marks.c@6300@F@discard_length_unknown@buf"
+                          },
+                          {"kind": "value"}
+                        ],
+                        "argumentValues": [{"kind": "unknown"}, {"kind": "unknown"}]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 238,
+                    "children": [
+                      {
+                        "kind": "memory",
+                        "line": 238,
+                        "value": {
+                          "kind": "address",
+                          "symbol": "c:t296_buffer_marks.c@6300@F@discard_length_unknown@buf"
+                        },
+                        "mode": "read",
+                        "optional": false,
+                        "accessBytes": 1,
+                        "accessAlignment": 1
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "calls": [
+              {"line": 233, "symbol": "c:@F@open_chan"},
+              {"line": 234, "symbol": "c:@F@recv"},
+              {"line": 235, "symbol": "c:@F@done"},
+              {"line": 237, "symbol": "c:@F@discard"}
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t296_buffer_marks.c": "t296_buffer_marks.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: violation (accepted: false)",
+    "t296_buffer_marks.c:235: operation requires @[\"busy\"]; resource may be 'ready' in protocol 'chan' [PROTOCOL_PRECONDITION]",
+    "t296_buffer_marks.c:238: CPU read of bytes that may carry mark 'stale' [UNKNOWN_MARK_ACCESS]",
+    "t296_buffer_marks.c:230: external assumption is not accepted by the project: chan.model [UNACCEPTED_ASSUMPTION]"
+  ]
+}

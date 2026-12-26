@@ -1,0 +1,93 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "limits.test",
+      "sources": ["t301_allocation_limits.c.koir.json"],
+      "contracts": ["api.json"],
+      "profiles": {"p": {"maxLiveHeapBytes": 128}},
+      "checks": [{"file": "t301_allocation_limits.c", "function": "pool_reused", "profile": "p"}],
+      "acceptedAssumptions": ["limits.model"]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "limits.api",
+      "version": "1",
+      "functions": [
+        {
+          "symbol": "c:@F@slot",
+          "effects": [],
+          "accesses": [],
+          "assumption": "limits.model",
+          "allocates": {"sizeArgument": 1, "alignment": 16, "releasedBy": ["c:@F@unslot"]}
+        },
+        {
+          "symbol": "c:@F@unslot",
+          "effects": [],
+          "accesses": [{"argument": 1, "mode": "release"}],
+          "assumption": "limits.model"
+        }
+      ]
+    },
+    "t301_allocation_limits.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t301_allocation_limits.c",
+            "sha1": "5139f2a62f99300c8a5ebd9539debe1dd2758506"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@pool_reused",
+            "name": "pool_reused",
+            "file": "t301_allocation_limits.c",
+            "first": 59,
+            "last": 65,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 59,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 60,
+                    "children": [
+                      {
+                        "kind": "sequence",
+                        "line": 60,
+                        "children": [
+                          {
+                            "kind": "call",
+                            "line": 60,
+                            "symbol": "c:@F@slot",
+                            "site": 2407,
+                            "void": false,
+                            "returnsInt": false,
+                            "returnsPointer": true,
+                            "arguments": [{"kind": "value", "constant": 16}],
+                            "argumentValues": [{"kind": "unknown"}]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "calls": [{"line": 63, "symbol": "c:@F@slot"}, {"line": 63, "symbol": "c:@F@unslot"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t301_allocation_limits.c": "t301_allocation_limits.c\n"},
+  "status": 0,
+  "output": ["koichiro source effects: conditional (accepted: true)"]
+}

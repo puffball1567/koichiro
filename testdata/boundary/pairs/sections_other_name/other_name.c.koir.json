@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 0,
+  "file": "project/sections/other_name.c",
+  "checks": {
+    "locks": true
+  },
+  "functions": [
+    {
+      "name": "give",
+      "line": 3,
+      "facts": {
+        "symbol": "c:@F@give"
+      },
+      "params": [
+        {
+          "contract": "none",
+          "var": {
+            "name": "e",
+            "id": "c:other_name.c@49@F@give@e"
+          }
+        }
+      ],
+      "body": [
+        {
+          "op": "lock",
+          "line": 5,
+          "lock": {
+            "name": "other_lock",
+            "id": "c:@other_lock"
+          }
+        },
+        {
+          "op": "deref",
+          "line": 6,
+          "var": {
+            "name": "e",
+            "id": "c:other_name.c@49@F@give@e"
+          }
+        },
+        {
+          "op": "guardedAccess",
+          "line": 6,
+          "field": {
+            "name": "e->refs",
+            "id": "c:other_name.c@49@F@give@e::refs"
+          },
+          "lock": {
+            "name": "other_lock",
+            "id": "c:@other_lock"
+          },
+          "through": "c:other_name.c@49@F@give@e"
+        },
+        {
+          "op": "unlock",
+          "line": 7,
+          "lock": {
+            "name": "other_lock",
+            "id": "c:@other_lock"
+          }
+        }
+      ]
+    }
+  ],
+  "facts": {
+    "lockSections": [
+      {
+        "name": "cache",
+        "lock": "c:@other_lock",
+        "data": "c:@S@entry@FI@refs",
+        "disp": "refs",
+        "file": "project/sections/other_name.c",
+        "line": 6
+      }
+    ]
+  }
+}

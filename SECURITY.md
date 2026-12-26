@@ -19,6 +19,7 @@ receive fixes.
   [README.md](README.md#what-a-green-does-and-does-not-promise). A defect outside it — an axis
   that was off, code behind a trusted contract or `@unsafe`, code the build excluded — is not a
   false GREEN, but a report is still welcome if the documentation made it look like one.
+  Cases that are already known are listed in [docs/known_gaps.md](docs/known_gaps.md).
 - **A vulnerability in koichiro or its MCP server** (`mcp/`): for example a crash or hang on some
   input, or a way for the arguments of a tool call to do more than run the analysis.
 

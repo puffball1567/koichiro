@@ -1,0 +1,250 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "borrow.test",
+      "sources": ["t239_protocol_results.c.koir.json"],
+      "contracts": ["api.json"],
+      "protocols": ["device.json"],
+      "profiles": {"driver": {"protocols": ["transfer"]}},
+      "checks": [{"file": "t239_protocol_results.c", "function": "logical_guard", "profile": "driver"}],
+      "acceptedAssumptions": ["transfer.model"]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "synthetic.async.api",
+      "version": "1",
+      "functions": [
+        {
+          "symbol": "c:@F@transfer_init",
+          "effects": [],
+          "assumption": "transfer.model",
+          "accesses": []
+        },
+        {
+          "symbol": "c:@F@try_start",
+          "effects": [],
+          "assumption": "transfer.model",
+          "accesses": []
+        },
+        {
+          "symbol": "c:@F@abort_transfer",
+          "effects": [],
+          "assumption": "transfer.model",
+          "accesses": []
+        }
+      ]
+    },
+    "device.json": {
+      "schemaVersion": 1,
+      "kind": "protocols",
+      "id": "synthetic.async",
+      "version": "1",
+      "machines": [
+        {
+          "id": "transfer",
+          "states": ["new", "ready", "busy"],
+          "initial": "new",
+          "terminal": ["ready"],
+          "operations": [
+            {"symbol": "c:@F@transfer_init", "argument": 1, "from": ["new"], "to": "ready"},
+            {
+              "symbol": "c:@F@try_start",
+              "argument": 1,
+              "from": ["ready"],
+              "outcomes": [
+                {"result": "zero", "to": "busy", "borrow": {"argument": 2, "mode": "write"}},
+                {"result": "nonzero", "to": "ready"}
+              ]
+            },
+            {
+              "symbol": "c:@F@abort_transfer",
+              "argument": 1,
+              "from": ["busy"],
+              "to": "ready",
+              "releaseBorrow": true
+            }
+          ]
+        }
+      ]
+    },
+    "t239_protocol_results.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t239_protocol_results.c",
+            "sha1": "0690d22e8ae7fe467bf38118820dbe28437baaae"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@logical_guard",
+            "name": "logical_guard",
+            "file": "t239_protocol_results.c",
+            "first": 149,
+            "last": 154,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 149,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 150,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 150,
+                        "symbol": "c:t239_protocol_results.c@4549@F@logical_guard@t",
+                        "pointer": false,
+                        "storagePermission": "writable",
+                        "storageAlignment": 4,
+                        "storageBytes": 4,
+                        "value": {"kind": "unknown"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 150,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 150,
+                        "symbol": "c:t239_protocol_results.c@4568@F@logical_guard@b",
+                        "pointer": false,
+                        "storagePermission": "writable",
+                        "storageAlignment": 4,
+                        "storageBytes": 16,
+                        "value": {"kind": "unknown"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "call",
+                    "line": 150,
+                    "symbol": "c:@F@transfer_init",
+                    "site": 4578,
+                    "void": true,
+                    "returnsInt": false,
+                    "returnsPointer": false,
+                    "arguments": [
+                      {
+                        "kind": "address",
+                        "symbol": "c:t239_protocol_results.c@4549@F@logical_guard@t"
+                      }
+                    ],
+                    "argumentValues": [{"kind": "unknown"}]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 151,
+                    "children": [
+                      {
+                        "kind": "sequence",
+                        "line": 151,
+                        "children": [
+                          {
+                            "kind": "declare",
+                            "line": 151,
+                            "symbol": "c:t239_protocol_results.c@4599@F@logical_guard@rc",
+                            "pointer": false,
+                            "storagePermission": "writable",
+                            "storageAlignment": 4,
+                            "storageBytes": 4,
+                            "value": {"kind": "unknown"}
+                          },
+                          {
+                            "kind": "call",
+                            "line": 151,
+                            "symbol": "c:@F@try_start",
+                            "site": 4608,
+                            "void": false,
+                            "returnsInt": true,
+                            "returnsPointer": false,
+                            "arguments": [
+                              {
+                                "kind": "address",
+                                "symbol": "c:t239_protocol_results.c@4549@F@logical_guard@t"
+                              },
+                              {
+                                "kind": "address",
+                                "symbol": "c:t239_protocol_results.c@4568@F@logical_guard@b"
+                              }
+                            ],
+                            "argumentValues": [{"kind": "unknown"}, {"kind": "unknown"}]
+                          },
+                          {
+                            "kind": "scalarStore",
+                            "line": 151,
+                            "symbol": "c:t239_protocol_results.c@4599@F@logical_guard@rc",
+                            "value": {"kind": "lastCall"}
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 152,
+                    "children": [
+                      {
+                        "kind": "if",
+                        "line": 152,
+                        "condition": "unknown",
+                        "then": {"kind": "return", "line": 152},
+                        "else": {"kind": "sequence", "line": 152, "children": []},
+                        "conditionValue": {
+                          "kind": "||",
+                          "left": {
+                            "kind": "!=",
+                            "left": {
+                              "kind": "variable",
+                              "symbol": "c:t239_protocol_results.c@4599@F@logical_guard@rc"
+                            },
+                            "right": {"kind": "constant", "value": "zero"}
+                          },
+                          "right": {"kind": "constant", "value": "zero"}
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "call",
+                    "line": 153,
+                    "symbol": "c:@F@abort_transfer",
+                    "site": 4656,
+                    "void": true,
+                    "returnsInt": false,
+                    "returnsPointer": false,
+                    "arguments": [
+                      {
+                        "kind": "address",
+                        "symbol": "c:t239_protocol_results.c@4549@F@logical_guard@t"
+                      }
+                    ],
+                    "argumentValues": [{"kind": "unknown"}]
+                  }
+                ]
+              }
+            },
+            "calls": [
+              {"line": 150, "symbol": "c:@F@transfer_init"},
+              {"line": 151, "symbol": "c:@F@try_start"},
+              {"line": 153, "symbol": "c:@F@abort_transfer"}
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t239_protocol_results.c": "t239_protocol_results.c\n"},
+  "status": 0,
+  "output": ["koichiro source effects: conditional (accepted: true)"]
+}

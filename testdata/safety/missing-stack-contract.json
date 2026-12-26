@@ -1,0 +1,38 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "stack.test",
+      "sources": ["t302_stack_usage.c.koir.json"],
+      "profiles": {"p": {"maxStackBytes": 64}},
+      "checks": [{"file": "t302_stack_usage.c", "function": "calls_unbounded", "profile": "p"}]
+    },
+    "t302_stack_usage.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "t302_stack_usage.c", "sha1": "fff750444a1edb7c663d3e7b492bd22d6647123c"}],
+        "functions": [
+          {
+            "symbol": "c:@F@calls_unbounded",
+            "name": "calls_unbounded",
+            "file": "t302_stack_usage.c",
+            "first": 10,
+            "last": 10,
+            "calls": [{"line": 10, "symbol": "c:@F@unbounded_api"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t302_stack_usage.c": "t302_stack_usage.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    ":10: no analyzed body or external effect contract for c:@F@unbounded_api [MISSING_EFFECT_CONTRACT]",
+    "t302_stack_usage.c:10: no stack-usage report entry for calls_unbounded at t302_stack_usage.c:0 [MISSING_STACK_EVIDENCE]",
+    ":10: external callee requires a declared maxStackBytes [MISSING_STACK_CONTRACT]"
+  ]
+}

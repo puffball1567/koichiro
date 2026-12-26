@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 0,
+  "file": "user.cpp",
+  "adopted": true,
+  "resources": [
+    {
+      "name": "node",
+      "free": [
+        "retire_node"
+      ],
+      "alloc": [
+        "make_node"
+      ],
+      "line": 9
+    }
+  ],
+  "functions": [
+    {
+      "name": "use_it",
+      "line": 11,
+      "facts": {
+        "symbol": "c:@F@use_it#"
+      },
+      "calls": [
+        {
+          "line": 12,
+          "kind": "contracted",
+          "callee": "make_node",
+          "symbol": "c:@F@make_node"
+        },
+        {
+          "line": 14,
+          "kind": "contracted",
+          "callee": "retire_node",
+          "symbol": "c:@F@retire_node"
+        }
+      ],
+      "body": [
+        {
+          "op": "mayThrow",
+          "line": 12,
+          "callee": "make_node"
+        },
+        {
+          "op": "alloc",
+          "line": 12,
+          "var": {
+            "name": "p",
+            "id": "c:user.cpp@282@F@use_it#@p"
+          },
+          "resource": "node"
+        },
+        {
+          "op": "if",
+          "line": 13,
+          "then": [
+            {
+              "op": "return",
+              "line": 13
+            }
+          ],
+          "nullTest": {
+            "var": {
+              "name": "p",
+              "id": "c:user.cpp@282@F@use_it#@p"
+            },
+            "nonNullIn": "else"
+          },
+          "nonNull": {
+            "else": [
+              {
+                "name": "p",
+                "id": "c:user.cpp@282@F@use_it#@p"
+              }
+            ]
+          }
+        },
+        {
+          "op": "free",
+          "line": 14,
+          "var": {
+            "name": "p",
+            "id": "c:user.cpp@282@F@use_it#@p"
+          }
+        },
+        {
+          "op": "mayThrow",
+          "line": 14,
+          "callee": "retire_node"
+        }
+      ]
+    }
+  ],
+  "facts": {
+    "localPtrVars": [
+      "c:user.cpp@282@F@use_it#@p"
+    ],
+    "contracts": [
+      {
+        "fn": "make_node",
+        "effect": "@owns",
+        "symbol": "c:@F@make_node",
+        "external": true,
+        "file": "user.cpp",
+        "line": 5
+      },
+      {
+        "fn": "retire_node",
+        "effect": "@frees",
+        "param": "p",
+        "positions": [
+          0
+        ],
+        "symbol": "c:@F@retire_node",
+        "at": "$1",
+        "external": true,
+        "file": "user.cpp",
+        "line": 7
+      }
+    ]
+  }
+}

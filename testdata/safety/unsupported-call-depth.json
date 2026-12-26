@@ -1,0 +1,37 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "depth.test",
+      "sources": ["t248_call_depth.c.koir.json"],
+      "profiles": {"bounded": {"maxCallDepth": 3}},
+      "checks": [{"file": "t248_call_depth.c", "function": "deep", "profile": "bounded"}]
+    },
+    "t248_call_depth.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "t248_call_depth.c", "sha1": "338cafc15290f12bb11ac6ada7004efe17cbaf82"}],
+        "functions": [
+          {
+            "symbol": "c:@F@deep",
+            "name": "deep",
+            "file": "t248_call_depth.c",
+            "first": 6,
+            "last": 6,
+            "unsupported": [{"line": 3, "reason": "x"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t248_call_depth.c": "t248_call_depth.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    "t248_call_depth.c:3: x [UNSUPPORTED_EFFECT_MODEL]",
+    "t248_call_depth.c:6: implicit/unmodeled calls prevent a depth bound [UNSUPPORTED_CALL_DEPTH]"
+  ]
+}

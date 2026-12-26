@@ -6,7 +6,7 @@
 
 **为与 AI agent 一起编写 C/C++ 而设计。** 通过它的 [MCP 服务器](#与-ai-编程-agent-一起使用-mcp)，agent 检查自己刚写的 C/C++，询问某个结果为何出现、修复应是什么样子，并反复进行，直到检查不再报告任何问题。内存安全由此成为 agent 编写循环的一部分，而不是事后的审查；agent 写下的注解留在代码中，作为 koichiro 持续检查的规则。
 
-> 状态：**v0.5.6**，早期开发阶段。接口、注解词汇以及 JSON 输出仍可能变化。
+> 状态：**v0.6.0**，早期开发阶段。接口、注解词汇以及 JSON 输出仍可能变化。
 >
 > 0.3.4 及之前的版本名为 **kenbi**。
 
@@ -174,7 +174,7 @@ tar xzf koichiro-<version>-linux-x86_64.tar.gz
 ./koichiro-<version>-linux-x86_64/koichiro path/to/file.c
 ```
 
-压缩包中包含 `koichiro` 可执行文件、C 库的契约包和许可证文件；可放在任意位置。
+压缩包中包含可执行文件 `koichiro` 和 `koichiro-c`（由 `koichiro` 启动的 C/C++ 前端，两者须放在一起）、C 库的契约包和许可证文件；可放在任意位置。
 其中不包含 libclang —— koichiro 使用系统中已安装的版本。
 
 Linux 版二进制文件需要 glibc 2.35 或更高版本（Ubuntu 22.04、Debian 12）。更旧的系统、Intel 的 macOS
@@ -185,11 +185,11 @@ Tools 自带的 libclang 在搜索位置之内，但不在这些测试之内。
 从源码构建：
 
 ```sh
-# Nim 2.2 or later: https://nim-lang.org/install.html
+# Go 1.26 or later (https://go.dev/doc/install) and a C compiler
 sudo apt-get install libclang1-14 libclang-common-14-dev
 git clone https://github.com/puffball1567/koichiro
 cd koichiro
-nimble build -d:release
+go build -o . . ./cmd/koichiro-c
 ./koichiro demo/quickstart.c
 ```
 
@@ -200,7 +200,7 @@ nimble build -d:release
 - **clang 的内置头文件**（`stddef.h`、`stdarg.h` 等），libclang 解析包含它们的文件时需要。
   大多数 clang/LLVM 软件包会随库一起提供；在 Debian 和 Ubuntu 上它们是单独的软件包
   `libclang-common-N-dev`。
-- **Nim** >= 2.2（[安装方法](https://nim-lang.org/install.html)），仅在从源码构建时需要。
+- **Go** >= 1.26（[安装方法](https://go.dev/doc/install)）和 C 编译器，仅在从源码构建时需要。
 
 ### 加载哪个 libclang
 
@@ -215,22 +215,20 @@ KOICHIRO_LIBCLANG=/usr/lib/llvm-18/lib/libclang.so.1 koichiro file.c
 
 `koichiro --version` 会显示已加载的 libclang；若无法加载任何一个，koichiro 会列出尝试过的位置并退出。
 内置头文件取自已加载库旁边的 `lib/clang/<version>` 目录，除非编译命令行自带 `-resource-dir`。
-（构建时的 `-d:koichiroLibclang=...` 仍可设置该构建的默认值。）
+
+`koichiro` 通过程序 `koichiro-c` 读取 C 和 C++：先在自身所在目录查找，再在 `PATH` 中查找。找不到时
+C 和 C++ 文件会被拒绝（退出码 2），描述文件（`*.koir.json`）仍可检查。
 
 ## 构建与测试
 
 ```sh
-nimble build          # produces ./koichiro
-nimble test           # mini-format engine suite (no libclang needed)
-nimble testc          # libclang suite on real C / C++  (needs libclang)
-nimble testsafety     # --safety suites (needs libclang and python3)
-nimble testall        # everything
+go build -o . . ./cmd/koichiro-c        # produces ./koichiro and ./koichiro-c
+go test ./...                       # every Go suite; those on C / C++ need libclang
+python3 tests/run_all.py            # --safety suites and the demos (needs libclang and python3)
 
-# or directly:
-nim c -d:release -o:koichiro src/koichiro.nim
 ./koichiro path/to/file.c
 ./koichiro path/to/file.cpp
-./koichiro tests/t01_double_free.mc       # mini-format
+./koichiro path/to/file.koir.json
 ```
 
 ### 各操作系统安装 libclang
@@ -280,7 +278,7 @@ koichiro --version
 
 - `koichiro --version` 输出 koichiro 的版本以及所加载的 libclang。
 - `*.c *.cc *.cpp *.cxx` → libclang 前端（按扩展名判定 C 或 C++）。
-- `*.mc` → 迷你格式。
+- `*.koir.json` → 描述文件（[格式](docs/ir_interchange.md)）
 - 对 C/C++，解析标志来自 `compile_commands.json`：用 `--compile-commands=PATH`
   传入，或从源文件向上逐级目录自动查找。`--` 之后的所有内容都会追加到 clang 命令行。
 - 生成 `compile_commands.json` 时可能会运行项目自身的代码：CMake 的配置步骤会执行其
@@ -409,6 +407,8 @@ koichiro --emit-contracts --project=build/compile_commands.json > imagemagick.co
 | `verified` | 其整个契约化依赖闭包也被覆盖：没有任何内容是基于信任的 |
 | `trusted frontier` | 一个 GREEN 当前所依赖的未覆盖被调用者 —— 覆盖它们即可闭合 |
 | `@unsafe vouches` | 作者对 koichiro 无法检查的内容作出断言的位置，每处附带被抑制的诊断代码 |
+
+已知会让 GREEN 漏报缺陷的写法见 [docs/known_gaps.md](docs/known_gaps.md)（英文）。
 
 `verified` 是 `GREEN` 的严格子集。在一个未覆盖的被调用者上声明契约，会使函数从 RED 变为
 GREEN，并把该被调用者放到可信前沿上；一个实际抑制了某条结果的 `@unsafe` 会使函数保持
@@ -697,14 +697,6 @@ case 是跳转的落点）。它可以位于函数的任意深度。每个可能
 绝不门禁构建** —— 它们是给 AI/人类审查者的指令。`// @llm <freeform>` → `LLM_REVIEW`
 是一条自由格式的指令，告诉审查者要检查什么。
 
-### 迷你格式（引擎夹具）
-
-```
-@mem <scoped::name> { size: <id>, free: <id>, owner: <id> }
-alloc <var> <resource> | copy <dst> <src> | interior <dst> <src> <off>
-use <var> | free <var> | move <var> | if / else / endif
-```
-
 ## 目前可检测
 
 确定性（`error` / `warning`）：`DOUBLE_FREE`、`USE_AFTER_FREE`、
@@ -739,7 +731,8 @@ use <var> | free <var> | move <var> | if / else / endif
 `UNCONTRACTED_MOVE`（从借用中移出，或移入一个未声明接收的被调用者）、
 `REALLOC_UNVERIFIED` / `REALLOC_SELF_REASSIGN`（一个在使用前结果未被确定的 `realloc`，或其
 唯一句柄被覆盖的 `realloc`）、`MISSING_COPY_CONTROL` / `SELF_ASSIGN_UNSAFE` / `DELETE_NONVIRTUAL_BASE` / `RAII_CONSTRUCTOR_ELSEWHERE`（C++）、
-`UNSUPPORTED_CONSTRUCT`（位于 koichiro 不建模的构造中的分配或释放：拒绝，而不是丢弃），
+`UNSUPPORTED_CONSTRUCT`（位于 koichiro 不建模的构造中的分配或释放，
+以及内联汇编：拒绝，而不是丢弃），
 外加 `UNKNOWN_RESOURCE` / `STALE_UNSAFE` 卫生检查。在选择加入的轴下：`UNVALIDATED_INDEX`、
 `UNVALIDATED_SIZE`、`INAPPROPRIATE_BOUND`、`INDEX_MAYBE_NEGATIVE`、
 `UNGUARDED_INVARIANT_WRITE`、`INVARIANT_NOT_MAINTAINED`（`@spatial`）、`USE_OF_UNINITIALIZED`
@@ -974,29 +967,28 @@ koichiro 无法建模的内容会被拒绝而不是被跳过：`UNSTRUCTURED_GOT
 分析引擎与前端解耦：它运行在与前端无关的 IR 上，因此解析 C/C++ 是可替换的部分。
 
 ```
-*.c / *.cpp  ──▶ libclang front-end  ┐
-                 (src/frontend_c.nim) ├─▶ Program IR ─▶ typestate engine ─▶ diagnostics
-*.mc         ──▶ mini-format parser  ┘   (src/ir.nim)   (src/analyze.nim)
-                 (src/parse.nim)
+*.c / *.cpp  ──▶ koichiro-c (libclang)  ┐
+                 (internal/cfront)      ├─▶ Program IR ─▶ typestate engine ─▶ diagnostics
+*.koir.json  ──▶ description reader     ┘  (internal/ir)  (internal/engine)
+                 (internal/koir)
 ```
 
 | 文件 | 职责 |
 |---|---|
-| `src/ir.nim` | 与前端无关的 IR（`Program`：资源 + 语句树） |
-| `src/analyze.nim` | typestate 引擎（origin、may-set 合并、循环不动点、泄漏扫描、覆盖率） |
-| `src/clang.nim` | 最小 libclang FFI（按值结构体与 C ABI 一致） |
-| `src/frontend_c.nim`、`src/cfront_*.nim` | 将真实 C/C++ 及注解注释下降为 `Program` |
-| `src/annotations/` | 注解词汇的注册表 |
-| `src/compile_db.nim` | 从 `compile_commands.json` 提取解析标志 |
-| `src/safety_config.nim`、`src/safety_check.nim` | `--safety`：项目文件与契约文件、配置驱动的检查 |
-| `src/effect_facts.nim`、`src/protocol_*.nim` | `--safety`：调用闭包效应、状态机与借用 |
-| `src/parse.nim` | 迷你格式解析器（引擎夹具） |
-| `src/koichiro.nim` | CLI：按扩展名分派，打印诊断 |
+| `internal/ir` | 与前端无关的 IR（`Program`：资源 + 语句树） |
+| `internal/koir` | 读写描述文件（`*.koir.json`） |
+| `internal/engine` | typestate 引擎（origin、may-set 合并、循环不动点、泄漏扫描、覆盖率） |
+| `internal/clang` | 最小 libclang FFI（按值结构体与 C ABI 一致） |
+| `internal/cfront`, `cmd/koichiro-c` | 将真实 C/C++ 及注解注释下降为 `Program` |
+| `internal/compiledb` | 从 `compile_commands.json` 提取解析标志 |
+| `internal/safety` | `--safety`：项目文件与契约文件、配置驱动的检查; 调用闭包效应、状态机与借用 |
+| `internal/report` | 以文本、JSON 和 SARIF 输出报告 |
+| `main.go` | CLI：选项、输入、退出码 |
 
 ## 其他语言：IR 交换格式（实验性）
 
 引擎不读取源代码：前端把每个函数下降为 koichiro 的中间表示（IR），引擎分析的是它。C/C++ 前端
-是内置的。其他语言的前端可以放在 koichiro 之外，把函数以 JSON 文件的形式交给 koichiro，
+随 koichiro 提供。其他语言的前端可以放在 koichiro 之外，把函数以 JSON 文件的形式交给 koichiro，
 koichiro 像分析 C 文件一样分析它：
 
 ```sh
@@ -1010,12 +1002,11 @@ koichiro build/parser.koir.json
 
 ## 测试
 
-`tests/*.mc` 直接驱动引擎（17 个用例），`tests/ir/*.koir.json` 通过 IR 交换格式驱动引擎
-（104 个用例）。`tests/c/*.c` 与 `tests/cpp/*.cpp` 以真实
-C 和 C++ 承载这些场景外加注解专属的检查（442 个用例）；运行器通过 libclang 下降每个
+`testdata/cases/*.koir.json` 通过 IR 交换格式驱动引擎（104 个用例）。`tests/c/*.c` 与 `tests/cpp/*.cpp` 以真实
+C 和 C++ 承载这些场景外加注解专属的检查（451 个用例）；运行器通过 libclang 下降每个
 文件，并将产生的诊断 —— **连同其源代码行号** —— 与各文件中的 `//EXPECT CODE` 标记进行
 核对（标记位于该行本身，或写作 `//EXPECT CODE@LINE`）。行号错误，或诊断缺失 / 多余，都会
-使测试集失败。`tests/run_tests_project.nim` 检查项目范围的覆盖率结果，`tests/run_tests_*.py`
+使测试集失败。`project_test.go` 检查项目范围的覆盖率结果，`tests/run_tests_*.py`
 测试集端到端地检查 `--safety`，而 `demo/verify_three_state.py` 检查
 [三态语料库](demo/README_three_state.md)以及由其生成的 MCP 服务器材料。
 

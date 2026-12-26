@@ -1,0 +1,165 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "capacity.test",
+      "sources": ["entry.c.koir.json"],
+      "contracts": ["api.json"],
+      "protocols": ["spec.json"],
+      "acceptedAssumptions": ["device.model"],
+      "profiles": {"driver": {"protocols": ["transfer"]}},
+      "checks": [{"file": "entry.c", "function": "good", "profile": "driver"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "capacity.api",
+      "version": "1",
+      "functions": [
+        {"symbol": "c:@F@start", "effects": [], "accesses": [], "assumption": "device.model"},
+        {"symbol": "c:@F@finish", "effects": [], "accesses": [], "assumption": "device.model"}
+      ]
+    },
+    "entry.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "entry.c", "sha1": "0d99dc0273bd23ca26da0dae836757307c9cde8e"}],
+        "functions": [
+          {
+            "symbol": "c:@F@good",
+            "name": "good",
+            "file": "entry.c",
+            "first": 1,
+            "last": 1,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 1,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 1,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 1,
+                        "symbol": "c:entry.c@130@F@good@t",
+                        "pointer": false,
+                        "storagePermission": "writable",
+                        "storageAlignment": 4,
+                        "storageBytes": 4,
+                        "value": {"kind": "unknown"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 1,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 1,
+                        "symbol": "c:entry.c@149@F@good@b",
+                        "pointer": false,
+                        "storagePermission": "writable",
+                        "storageAlignment": 4,
+                        "storageBytes": 32,
+                        "value": {"kind": "unknown"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 1,
+                    "children": [
+                      {
+                        "kind": "call",
+                        "line": 1,
+                        "symbol": "c:@F@start",
+                        "site": 163,
+                        "void": false,
+                        "returnsInt": true,
+                        "returnsPointer": false,
+                        "arguments": [
+                          {"kind": "address", "symbol": "c:entry.c@130@F@good@t"},
+                          {"kind": "address", "symbol": "c:entry.c@149@F@good@b"}
+                        ],
+                        "argumentValues": [{"kind": "unknown"}, {"kind": "unknown"}]
+                      },
+                      {
+                        "kind": "if",
+                        "line": 1,
+                        "condition": "unknown",
+                        "then": {
+                          "kind": "call",
+                          "line": 1,
+                          "symbol": "c:@F@finish",
+                          "site": 181,
+                          "void": true,
+                          "returnsInt": false,
+                          "returnsPointer": false,
+                          "arguments": [{"kind": "address", "symbol": "c:entry.c@130@F@good@t"}],
+                          "argumentValues": [{"kind": "unknown"}]
+                        },
+                        "else": {"kind": "sequence", "line": 1, "children": []},
+                        "conditionValue": {
+                          "kind": "==",
+                          "left": {"kind": "lastCall"},
+                          "right": {"kind": "constant", "value": "zero"}
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "calls": [{"line": 1, "symbol": "c:@F@start"}, {"line": 1, "symbol": "c:@F@finish"}]
+          }
+        ]
+      }
+    },
+    "spec.json": {
+      "schemaVersion": 1,
+      "kind": "protocols",
+      "id": "capacity.spec",
+      "version": "1",
+      "machines": [
+        {
+          "id": "transfer",
+          "states": ["ready", "busy"],
+          "initial": "ready",
+          "terminal": ["ready"],
+          "operations": [
+            {
+              "symbol": "c:@F@start",
+              "argument": 1,
+              "from": ["ready"],
+              "outcomes": [
+                {
+                  "result": "zero",
+                  "to": "busy",
+                  "borrow": {"argument": 2, "mode": "read", "minBytes": 1, "alignment": 4}
+                },
+                {"result": "nonzero", "to": "ready"}
+              ]
+            },
+            {
+              "symbol": "c:@F@finish",
+              "argument": 1,
+              "from": ["busy"],
+              "to": "ready",
+              "releaseBorrow": true
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "texts": {"entry.c": "entry.c\n"},
+  "status": 0,
+  "output": ["koichiro source effects: conditional (accepted: true)"]
+}

@@ -1,0 +1,61 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "stores",
+      "sources": ["st.c.koir.json"],
+      "profiles": {"no_heap": {"forbid": ["heap_allocate"]}},
+      "checks": [{"file": "st.c", "function": "through_write", "profile": "no_heap"}],
+      "contracts": ["c.json"]
+    },
+    "c.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "device",
+      "version": "1",
+      "functions": [{"symbol": "c:@S@device@FI@write", "effects": [], "assumption": "device.write.no-heap"}]
+    },
+    "st.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "st.c", "sha1": "dcf8b0ad4c681cf7b3bad0611b3d1560b2301290"}],
+        "functions": [
+          {
+            "symbol": "st.c#c:st.c@F@write_alloc",
+            "name": "write_alloc",
+            "file": "st.c",
+            "first": 7,
+            "last": 7,
+            "calls": [{"line": 7, "symbol": "c:@F@malloc"}]
+          },
+          {
+            "symbol": "c:@F@through_write",
+            "name": "through_write",
+            "file": "st.c",
+            "first": 17,
+            "last": 17
+          }
+        ],
+        "cellStores": [
+          {
+            "cell": "c:@S@device@FI@write",
+            "kind": "function",
+            "file": "st.c",
+            "line": 11,
+            "symbol": "st.c#c:st.c@F@write_alloc"
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"st.c": "st.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: violation (accepted: false)",
+    "st.c:11: the function stored here may perform effect 'heap_allocate', which the contract for c:@S@device@FI@write does not declare [CONTRACT_EFFECT_MISMATCH]",
+    "st.c:11: the effects of the function stored here could not be established, so the contract for c:@S@device@FI@write is not shown to cover it [CONTRACT_BODY_UNVERIFIED]"
+  ]
+}

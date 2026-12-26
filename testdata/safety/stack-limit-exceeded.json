@@ -1,0 +1,75 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "stack.test",
+      "sources": ["t302_stack_usage.c.koir.json"],
+      "stackUsage": ["stack.json"],
+      "profiles": {"p": {"maxStackBytes": 63}},
+      "checks": [{"file": "t302_stack_usage.c", "function": "top", "profile": "p"}]
+    },
+    "stack.json": {
+      "schemaVersion": 1,
+      "kind": "stackUsage",
+      "id": "stack.evidence",
+      "version": "1",
+      "assumption": "compiler.stack-usage",
+      "perCallBytes": 0,
+      "reports": [
+        {
+          "path": "unit.su",
+          "format": "gcc",
+          "source": "t302_stack_usage.c",
+          "sourceSha1": "fff750444a1edb7c663d3e7b492bd22d6647123c"
+        }
+      ]
+    },
+    "t302_stack_usage.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "t302_stack_usage.c", "sha1": "fff750444a1edb7c663d3e7b492bd22d6647123c"}],
+        "functions": [
+          {
+            "symbol": "t302_stack_usage.c#c:t302_stack_usage.c@F@leaf",
+            "name": "leaf",
+            "file": "t302_stack_usage.c",
+            "first": 5,
+            "last": 5,
+            "nameLine": 5
+          },
+          {
+            "symbol": "c:@F@mid",
+            "name": "mid",
+            "file": "t302_stack_usage.c",
+            "first": 6,
+            "last": 6,
+            "nameLine": 6,
+            "calls": [{"line": 6, "symbol": "t302_stack_usage.c#c:t302_stack_usage.c@F@leaf"}]
+          },
+          {
+            "symbol": "c:@F@top",
+            "name": "top",
+            "file": "t302_stack_usage.c",
+            "first": 7,
+            "last": 7,
+            "nameLine": 7,
+            "calls": [{"line": 7, "symbol": "c:@F@mid"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {
+    "t302_stack_usage.c": "t302_stack_usage.c\n",
+    "unit.su": "t302_stack_usage.c:5:12:leaf\t16\tstatic\nt302_stack_usage.c:6:5:mid\t32\tstatic\nt302_stack_usage.c:7:5:top\t16\tstatic\nt302_stack_usage.c:8:5:two_paths\t24\tstatic\nt302_stack_usage.c:9:5:calls_bounded\t16\tstatic\nt302_stack_usage.c:10:5:calls_unbounded\t16\tstatic\nt302_stack_usage.c:11:5:recursive\t16\tstatic\nt302_stack_usage.c:12:5:through_pointer\t16\tstatic\nt302_stack_usage.c:13:5:variable_frame\t48\tdynamic\nt302_stack_usage.c:15:5:calls_unreported\t16\tstatic\nt302_stack_usage.c:17:1:name_on_next_line\t16\tstatic\nt302_stack_usage.c:18:5:uses_next_line\t16\tstatic\nt302_stack_usage.c:19:6:isr_low\t24\tstatic\nt302_stack_usage.c:20:6:isr_mid\t40\tstatic\nt302_stack_usage.c:21:6:isr_high\t8\tstatic\n"
+  },
+  "status": 1,
+  "output": [
+    "koichiro source effects: violation (accepted: false)",
+    "t302_stack_usage.c:7: worst-case stack 64 bytes (64 own, 0 for interrupts) exceeds the profile's maxStackBytes of 63 [STACK_LIMIT_EXCEEDED]",
+    "t302_stack_usage.c:7: external assumption is not accepted by the project: compiler.stack-usage [UNACCEPTED_ASSUMPTION]"
+  ]
+}

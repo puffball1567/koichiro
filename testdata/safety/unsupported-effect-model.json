@@ -1,0 +1,63 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "capacity.test",
+      "sources": ["invalid.c.koir.json"],
+      "contracts": ["api.json"],
+      "protocols": ["spec.json"],
+      "profiles": {"driver": {"protocols": ["transfer"]}},
+      "checks": [{"file": "invalid.c", "function": "good", "profile": "driver"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "capacity.api",
+      "version": "1",
+      "functions": [{"symbol": "c:@F@start", "effects": [], "assumption": "device.model"}]
+    },
+    "invalid.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "invalid.c", "sha1": "841d1d0083d9fbd0c2142efc9ef6ec7cd0f3d0ff"}],
+        "functions": [
+          {
+            "symbol": "c:@F@good",
+            "name": "good",
+            "file": "invalid.c",
+            "first": 1,
+            "last": 1,
+            "unsupported": [{"line": 1, "reason": "local declaration attribute may have implicit effects"}],
+            "calls": [{"line": 1, "symbol": "c:@F@start"}]
+          }
+        ]
+      }
+    },
+    "spec.json": {
+      "schemaVersion": 1,
+      "kind": "protocols",
+      "id": "capacity.spec",
+      "version": "1",
+      "machines": [
+        {
+          "id": "transfer",
+          "states": ["ready", "busy"],
+          "initial": "ready",
+          "terminal": ["ready"],
+          "operations": [{"symbol": "c:@F@start", "argument": 1, "from": ["ready"], "to": "busy"}]
+        }
+      ]
+    }
+  },
+  "texts": {"invalid.c": "invalid.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    "invalid.c:1: local declaration attribute may have implicit effects [UNSUPPORTED_EFFECT_MODEL]",
+    "invalid.c:1: no ordered protocol facts [UNSUPPORTED_PROTOCOL_MODEL]",
+    "invalid.c:1: external assumption is not accepted by the project: device.model [UNACCEPTED_ASSUMPTION]"
+  ]
+}

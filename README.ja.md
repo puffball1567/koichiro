@@ -6,7 +6,7 @@
 
 **AI エージェントと C/C++ を書くために作りました。** [MCP サーバ](#ai-コーディングエージェントと使う-mcp)を通して、エージェントは書いたばかりの C/C++ を検査し、指摘が出た理由と直し方を確かめ、検査が何も報告しなくなるまで繰り返します。メモリ安全性は、書いた後のレビューではなく、エージェントが書く流れの一部になります。エージェントが書いた注釈は、koichiro が検査し続ける規則としてコードに残ります。
 
-> ステータス: **v0.5.6**、開発初期段階です。インタフェース、注釈の語彙、
+> ステータス: **v0.6.0**、開発初期段階です。インタフェース、注釈の語彙、
 > JSON 出力は今後も変わる可能性があります。
 >
 > 0.3.4 までは **kenbi** という名前でした。
@@ -177,7 +177,8 @@ tar xzf koichiro-<version>-linux-x86_64.tar.gz
 ./koichiro-<version>-linux-x86_64/koichiro path/to/file.c
 ```
 
-アーカイブには `koichiro` の実行ファイル、C ライブラリ用の契約パッケージ、ライセンス文書が入っています。
+アーカイブには実行ファイル `koichiro` と `koichiro-c`（`koichiro` が起動する C/C++ フロントエンド。
+2 つは同じ場所に置いてください）、C ライブラリ用の契約パッケージ、ライセンス文書が入っています。
 置き場所は自由です。libclang は含まれません —— koichiro はシステムにあるものを使います。
 
 Linux 用のバイナリには glibc 2.35 以降（Ubuntu 22.04、Debian 12）が必要です。それより古いシステム、
@@ -189,11 +190,11 @@ Intel の macOS、arm64 の Linux 用のビルド済みバイナリはありま�
 ソースからビルドする場合:
 
 ```sh
-# Nim 2.2 or later: https://nim-lang.org/install.html
+# Go 1.26 or later (https://go.dev/doc/install) and a C compiler
 sudo apt-get install libclang1-14 libclang-common-14-dev
 git clone https://github.com/puffball1567/koichiro
 cd koichiro
-nimble build -d:release
+go build -o . . ./cmd/koichiro-c
 ./koichiro demo/quickstart.c
 ```
 
@@ -204,8 +205,8 @@ nimble build -d:release
 - **clang の組み込みヘッダ**（`stddef.h`、`stdarg.h` など）。これらを include するファイルを
   libclang が解析するのに必要です。多くの clang/LLVM パッケージではライブラリと一緒に入りますが、
   Debian と Ubuntu では別パッケージ `libclang-common-N-dev` です。
-- **Nim** >= 2.2（[インストール方法](https://nim-lang.org/install.html)）。ソースからビルドする
-  場合のみ必要です。
+- **Go** >= 1.26（[インストール方法](https://go.dev/doc/install)）と C コンパイラ。ソースから
+  ビルドする場合のみ必要です。
 
 ### どの libclang が読み込まれるか
 
@@ -220,23 +221,22 @@ KOICHIRO_LIBCLANG=/usr/lib/llvm-18/lib/libclang.so.1 koichiro file.c
 
 `koichiro --version` は読み込んだ libclang を表示します。読み込めるものがない場合は、試した場所を
 表示して終了します。組み込みヘッダは、読み込んだライブラリの隣の `lib/clang/<version>` から
-取ります（コンパイル行に `-resource-dir` がある場合はそちらが優先されます）。ビルド時の
-`-d:koichiroLibclang=...` は、そのビルドの既定値として引き続き使えます。
+取ります（コンパイル行に `-resource-dir` がある場合はそちらが優先されます）。
+
+`koichiro` は C / C++ を `koichiro-c` というプログラムで読みます。自分と同じ場所、次に `PATH` の順で
+探します。見つからない場合、C / C++ のファイルは拒否されます（終了コード 2）。記述ファイル
+（`*.koir.json`）はそのまま検査できます。
 
 ## ビルドとテスト
 
 ```sh
-nimble build          # produces ./koichiro
-nimble test           # mini-format engine suite (no libclang needed)
-nimble testc          # libclang suite on real C / C++  (needs libclang)
-nimble testsafety     # --safety suites (needs libclang and python3)
-nimble testall        # everything
+go build -o . . ./cmd/koichiro-c        # produces ./koichiro and ./koichiro-c
+go test ./...                       # every Go suite; those on C / C++ need libclang
+python3 tests/run_all.py            # --safety suites and the demos (needs libclang and python3)
 
-# or directly:
-nim c -d:release -o:koichiro src/koichiro.nim
 ./koichiro path/to/file.c
 ./koichiro path/to/file.cpp
-./koichiro tests/t01_double_free.mc       # mini-format
+./koichiro path/to/file.koir.json
 ```
 
 ### OS 別 libclang インストール
@@ -286,7 +286,7 @@ koichiro --version
 
 - `koichiro --version` は koichiro のバージョンと、読み込んだ libclang を表示します。
 - `*.c *.cc *.cpp *.cxx` → libclang フロントエンド（C か C++ かは拡張子で判定）。
-- `*.mc` → mini-format。
+- `*.koir.json` → 記述ファイル（[形式](docs/ir_interchange.md)）
 - C/C++ ではパースフラグを `compile_commands.json` から取得します。
   `--compile-commands=PATH` で渡すか、ソースファイルから上方向に辿って自動検出します。
   `--` 以降は clang コマンドラインに追加されます。
@@ -425,6 +425,8 @@ findings は通常の `koichiro` 実行で確認してください。
 | `verified` | コントラクト付き依存閉包の全体もカバーされている: 信頼に委ねたものがない |
 | `trusted frontier` | GREEN が現在依拠している、カバーされていない callee —— これらをカバーすれば閉じる |
 | `@unsafe vouches` | koichiro が検査できなかった内容を作者が表明した箇所。それぞれ、抑制した指摘のコード付き |
+
+GREEN でも見逃すことが分かっている書き方は [docs/known_gaps.md](docs/known_gaps.md)（英語）にあります。
 
 `verified` は `GREEN` の真部分集合です。カバーされていない callee にコントラクトを宣言すると、関数は
 RED から GREEN に移り、その callee は trusted frontier に載ります。実際に finding を抑制している
@@ -758,14 +760,6 @@ default-red で **検証** されます:
 ディレクティブです。`// @llm <freeform>` → `LLM_REVIEW` は、レビュアーに何を確認すべきか伝える
 自由記述の指示です。
 
-### mini-format（エンジン用フィクスチャ）
-
-```
-@mem <scoped::name> { size: <id>, free: <id>, owner: <id> }
-alloc <var> <resource> | copy <dst> <src> | interior <dst> <src> <off>
-use <var> | free <var> | move <var> | if / else / endif
-```
-
 ## 現在の検出項目
 
 決定論的（`error` / `warning`）: `DOUBLE_FREE`、`USE_AFTER_FREE`、
@@ -802,7 +796,8 @@ use <var> | free <var> | move <var> | if / else / endif
 `UNCONTRACTED_MOVE`（借用からの move、または受け取りを宣言しない callee への move）、
 `REALLOC_UNVERIFIED` / `REALLOC_SELF_REASSIGN`（結果が使用前に確定しない `realloc`、または唯一の
 ハンドルが上書きされる `realloc`）、`MISSING_COPY_CONTROL` / `SELF_ASSIGN_UNSAFE` / `DELETE_NONVIRTUAL_BASE` / `RAII_CONSTRUCTOR_ELSEWHERE`（C++）、
-`UNSUPPORTED_CONSTRUCT`（koichiro がモデル化しない構文内の確保や解放。捨てずに拒否する）、
+`UNSUPPORTED_CONSTRUCT`（koichiro がモデル化しない構文内の確保や解放、
+およびインラインアセンブラ。捨てずに拒否する）、
 加えて `UNKNOWN_RESOURCE` / `STALE_UNSAFE` の衛生チェック。opt-in の軸の下では:
 `UNVALIDATED_INDEX`、`UNVALIDATED_SIZE`、`INAPPROPRIATE_BOUND`、`INDEX_MAYBE_NEGATIVE`、
 `UNGUARDED_INVARIANT_WRITE`、`INVARIANT_NOT_MAINTAINED`（`@spatial`）、`USE_OF_UNINITIALIZED`
@@ -1050,29 +1045,28 @@ GREEN であるべきでない GREEN を見つけたら、最小の再現例を�
 C/C++ のパースは差し替え可能な部品です。
 
 ```
-*.c / *.cpp  ──▶ libclang front-end  ┐
-                 (src/frontend_c.nim) ├─▶ Program IR ─▶ typestate engine ─▶ diagnostics
-*.mc         ──▶ mini-format parser  ┘   (src/ir.nim)   (src/analyze.nim)
-                 (src/parse.nim)
+*.c / *.cpp  ──▶ koichiro-c (libclang)  ┐
+                 (internal/cfront)      ├─▶ Program IR ─▶ typestate engine ─▶ diagnostics
+*.koir.json  ──▶ description reader     ┘  (internal/ir)  (internal/engine)
+                 (internal/koir)
 ```
 
 | ファイル | 役割 |
 |---|---|
-| `src/ir.nim` | フロントエンド非依存の IR（`Program`: リソース + 文の木） |
-| `src/analyze.nim` | typestate エンジン（origin、may-set 合流、ループ不動点、リーク走査、カバレッジ） |
-| `src/clang.nim` | 最小 libclang FFI（by-value 構造体は C ABI に一致） |
-| `src/frontend_c.nim`、`src/cfront_*.nim` | 実際の C/C++ と注釈コメントを `Program` へ lowering |
-| `src/annotations/` | 注釈語彙のレジストリ |
-| `src/compile_db.nim` | `compile_commands.json` からパースフラグを抽出 |
-| `src/safety_config.nim`、`src/safety_check.nim` | `--safety`: プロジェクトファイルと契約ファイル、設定による検査 |
-| `src/effect_facts.nim`、`src/protocol_*.nim` | `--safety`: 呼び出し閉包の効果、状態機械、借用 |
-| `src/parse.nim` | mini-format パーサ（エンジン用フィクスチャ） |
-| `src/koichiro.nim` | CLI: 拡張子で振り分け、診断を出力 |
+| `internal/ir` | フロントエンド非依存の IR（`Program`: リソース + 文の木） |
+| `internal/koir` | 記述ファイル（`*.koir.json`）の読み書き |
+| `internal/engine` | typestate エンジン（origin、may-set 合流、ループ不動点、リーク走査、カバレッジ） |
+| `internal/clang` | 最小 libclang FFI（by-value 構造体は C ABI に一致） |
+| `internal/cfront`, `cmd/koichiro-c` | 実際の C/C++ と注釈コメントを `Program` へ lowering |
+| `internal/compiledb` | `compile_commands.json` からパースフラグを抽出 |
+| `internal/safety` | `--safety`: プロジェクトファイルと契約ファイル、設定による検査; 呼び出し閉包の効果、状態機械、借用 |
+| `internal/report` | テキスト、JSON、SARIF の出力 |
+| `main.go` | CLI: オプション、入力、終了コード |
 
 ## ほかの言語: IR 交換形式（実験的）
 
 エンジンはソースコードを読みません。フロントエンドが各関数を koichiro の中間表現（IR）に
-下ろし、エンジンはそれを解析します。C/C++ のフロントエンドは組み込みです。ほかの言語の
+下ろし、エンジンはそれを解析します。C/C++ のフロントエンドは koichiro に付属します。ほかの言語の
 フロントエンドは koichiro の外に置くことができ、関数を JSON ファイルとして渡します。
 koichiro はそれを C のファイルと同じように解析します。
 
@@ -1089,12 +1083,11 @@ koichiro build/parser.koir.json
 
 ## テスト
 
-`tests/*.mc` はエンジンを直接駆動し（17 ケース）、`tests/ir/*.koir.json` は IR 交換形式を
-通して駆動します（104 ケース）。`tests/c/*.c` と `tests/cpp/*.cpp` は、
-それらのシナリオに加えて注釈固有のチェックを実際の C / C++ で書いたものです（442 ケース）。ランナーは
+`testdata/cases/*.koir.json` は IR 交換形式を通してエンジンを駆動します（104 ケース）。`tests/c/*.c` と `tests/cpp/*.cpp` は、
+それらのシナリオに加えて注釈固有のチェックを実際の C / C++ で書いたものです（451 ケース）。ランナーは
 各ファイルを libclang で lowering し、生成された診断を —— **その発生行も含めて** —— 各ファイルの
 `//EXPECT CODE` マーカー（その行自体に書くか、`//EXPECT CODE@LINE`）と突き合わせて検証します。
-行が違っても、診断の過不足があっても suite は失敗します。`tests/run_tests_project.nim` は
+行が違っても、診断の過不足があっても suite は失敗します。`project_test.go` は
 プロジェクト横断のカバレッジ結果を、`tests/run_tests_*.py` の各 suite は `--safety` をエンドツーエンドで、
 `demo/verify_three_state.py` は [三段階コーパス](demo/README_three_state.md) とそこから生成される
 MCP サーバの資料を検査します。

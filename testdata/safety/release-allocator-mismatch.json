@@ -1,0 +1,136 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "alloc.test",
+      "sources": ["t298_allocation_contract.c.koir.json"],
+      "contracts": ["api.json"],
+      "profiles": {"p": {"memoryAccess": true}},
+      "checks": [{"file": "t298_allocation_contract.c", "function": "wrong_releaser", "profile": "p"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "alloc.api",
+      "version": "1",
+      "functions": [
+        {
+          "symbol": "c:@F@get",
+          "effects": [],
+          "accesses": [],
+          "assumption": "alloc.model",
+          "allocates": {"sizeArgument": 1, "alignment": 16, "releasedBy": ["c:@F@put"]}
+        },
+        {
+          "symbol": "c:@F@put",
+          "effects": [],
+          "accesses": [{"argument": 1, "mode": "release"}],
+          "assumption": "alloc.model"
+        }
+      ]
+    },
+    "t298_allocation_contract.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t298_allocation_contract.c",
+            "sha1": "48e29f99b91de7337a4ba399372192dfe8c90021"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@two_objects",
+            "name": "two_objects",
+            "file": "t298_allocation_contract.c",
+            "first": 25,
+            "last": 29,
+            "calls": [{"line": 28, "symbol": "c:@F@put"}]
+          },
+          {
+            "symbol": "c:@F@wrong_releaser",
+            "name": "wrong_releaser",
+            "file": "t298_allocation_contract.c",
+            "first": 36,
+            "last": 36,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 36,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 36,
+                    "children": [
+                      {
+                        "kind": "sequence",
+                        "line": 36,
+                        "children": [
+                          {
+                            "kind": "call",
+                            "line": 36,
+                            "symbol": "c:@F@get",
+                            "site": 2557,
+                            "void": false,
+                            "returnsInt": false,
+                            "returnsPointer": true,
+                            "arguments": [{"kind": "value"}],
+                            "argumentValues": [{"kind": "unknown"}]
+                          },
+                          {
+                            "kind": "declare",
+                            "line": 36,
+                            "symbol": "c:t298_allocation_contract.c@2547@F@wrong_releaser@p",
+                            "pointer": true,
+                            "storagePermission": "writable",
+                            "storageAlignment": 8,
+                            "storageBytes": 8,
+                            "value": {"kind": "lastPointer"}
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 36,
+                    "children": [
+                      {
+                        "kind": "call",
+                        "line": 36,
+                        "symbol": "c:@F@free",
+                        "site": 2583,
+                        "void": true,
+                        "returnsInt": false,
+                        "returnsPointer": false,
+                        "arguments": [
+                          {
+                            "kind": "pointer",
+                            "symbol": "c:t298_allocation_contract.c@2547@F@wrong_releaser@p"
+                          }
+                        ],
+                        "argumentValues": [{"kind": "unknown"}]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "calls": [{"line": 36, "symbol": "c:@F@get"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t298_allocation_contract.c": "t298_allocation_contract.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: violation (accepted: false)",
+    "t298_allocation_contract.c:36: storage from c:@F@get is released by c:@F@free, which its allocation contract does not name [RELEASE_ALLOCATOR_MISMATCH]",
+    "t298_allocation_contract.c:36: external assumption is not accepted by the project: alloc.model [UNACCEPTED_ASSUMPTION]"
+  ]
+}

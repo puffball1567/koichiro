@@ -1,0 +1,57 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "stack.test",
+      "sources": ["t302_stack_usage.c.koir.json"],
+      "stackUsage": ["stack.json"],
+      "profiles": {"p": {"maxStackBytes": 64}},
+      "checks": [{"file": "t302_stack_usage.c", "function": "variable_frame", "profile": "p"}]
+    },
+    "stack.json": {
+      "schemaVersion": 1,
+      "kind": "stackUsage",
+      "id": "stack.evidence",
+      "version": "1",
+      "assumption": "compiler.stack-usage",
+      "perCallBytes": 0,
+      "reports": [
+        {
+          "path": "unit.su",
+          "format": "gcc",
+          "source": "t302_stack_usage.c",
+          "sourceSha1": "fff750444a1edb7c663d3e7b492bd22d6647123c"
+        }
+      ]
+    },
+    "t302_stack_usage.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "t302_stack_usage.c", "sha1": "fff750444a1edb7c663d3e7b492bd22d6647123c"}],
+        "functions": [
+          {
+            "symbol": "c:@F@variable_frame",
+            "name": "variable_frame",
+            "file": "t302_stack_usage.c",
+            "first": 13,
+            "last": 13,
+            "nameLine": 13
+          }
+        ]
+      }
+    }
+  },
+  "texts": {
+    "t302_stack_usage.c": "t302_stack_usage.c\n",
+    "unit.su": "t302_stack_usage.c:5:12:leaf\t16\tstatic\nt302_stack_usage.c:6:5:mid\t32\tstatic\nt302_stack_usage.c:7:5:top\t16\tstatic\nt302_stack_usage.c:8:5:two_paths\t24\tstatic\nt302_stack_usage.c:9:5:calls_bounded\t16\tstatic\nt302_stack_usage.c:10:5:calls_unbounded\t16\tstatic\nt302_stack_usage.c:11:5:recursive\t16\tstatic\nt302_stack_usage.c:12:5:through_pointer\t16\tstatic\nt302_stack_usage.c:13:5:variable_frame\t48\tdynamic\nt302_stack_usage.c:15:5:calls_unreported\t16\tstatic\nt302_stack_usage.c:17:1:name_on_next_line\t16\tstatic\nt302_stack_usage.c:18:5:uses_next_line\t16\tstatic\nt302_stack_usage.c:19:6:isr_low\t24\tstatic\nt302_stack_usage.c:20:6:isr_mid\t40\tstatic\nt302_stack_usage.c:21:6:isr_high\t8\tstatic\n"
+  },
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    "t302_stack_usage.c:13: the compiler reports a dynamic, unbounded frame for variable_frame [DYNAMIC_STACK_FRAME]",
+    "t302_stack_usage.c:13: external assumption is not accepted by the project: compiler.stack-usage [UNACCEPTED_ASSUMPTION]"
+  ]
+}

@@ -1,0 +1,120 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "limits.test",
+      "sources": ["t301_allocation_limits.c.koir.json"],
+      "contracts": ["api.json"],
+      "profiles": {"p": {"maxLiveHeapBytes": 128}},
+      "checks": [{"file": "t301_allocation_limits.c", "function": "pool_loop_leaks", "profile": "p"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "limits.api",
+      "version": "1",
+      "functions": [
+        {
+          "symbol": "c:@F@slot",
+          "effects": [],
+          "accesses": [],
+          "assumption": "limits.model",
+          "allocates": {"sizeArgument": 1, "alignment": 16, "releasedBy": ["c:@F@unslot"], "capacity": 2}
+        },
+        {
+          "symbol": "c:@F@unslot",
+          "effects": [],
+          "accesses": [{"argument": 1, "mode": "release"}],
+          "assumption": "limits.model"
+        }
+      ]
+    },
+    "t301_allocation_limits.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t301_allocation_limits.c",
+            "sha1": "5139f2a62f99300c8a5ebd9539debe1dd2758506"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@pool_loop_leaks",
+            "name": "pool_loop_leaks",
+            "file": "t301_allocation_limits.c",
+            "first": 55,
+            "last": 58,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 55,
+                "children": [
+                  {
+                    "kind": "scope",
+                    "line": 56,
+                    "children": [
+                      {
+                        "kind": "while",
+                        "line": 56,
+                        "condition": "unknown",
+                        "conditionReads": [],
+                        "body": {
+                          "kind": "scope",
+                          "line": 56,
+                          "children": [
+                            {
+                              "kind": "sequence",
+                              "line": 56,
+                              "children": [
+                                {
+                                  "kind": "sequence",
+                                  "line": 56,
+                                  "children": [
+                                    {
+                                      "kind": "call",
+                                      "line": 56,
+                                      "symbol": "c:@F@slot",
+                                      "site": 2278,
+                                      "void": false,
+                                      "returnsInt": false,
+                                      "returnsPointer": true,
+                                      "arguments": [{"kind": "value", "constant": 16}],
+                                      "argumentValues": [{"kind": "unknown"}]
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "symbol": "c:@F@pool_reused",
+            "name": "pool_reused",
+            "file": "t301_allocation_limits.c",
+            "first": 59,
+            "last": 65,
+            "calls": [{"line": 63, "symbol": "c:@F@slot"}, {"line": 63, "symbol": "c:@F@unslot"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t301_allocation_limits.c": "t301_allocation_limits.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    "t301_allocation_limits.c:56: live objects of c:@F@slot cannot be counted: an earlier allocation from this site may still be live [UNKNOWN_ALLOCATION_CAPACITY]"
+  ]
+}

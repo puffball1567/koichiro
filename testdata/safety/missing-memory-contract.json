@@ -1,0 +1,72 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "access.test",
+      "sources": ["t259_access_capacity.c.koir.json"],
+      "contracts": ["api.json"],
+      "profiles": {"main": {"forbid": ["heap_allocate"]}},
+      "checks": [{"file": "t259_access_capacity.c", "function": "unknown_call", "profile": "main"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "access.api",
+      "version": "1",
+      "functions": [
+        {
+          "symbol": "c:@F@consume",
+          "effects": [],
+          "accesses": [{"argument": 1, "mode": "read", "minBytes": 8}],
+          "assumption": "api.behavior"
+        }
+      ]
+    },
+    "t259_access_capacity.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "t259_access_capacity.c", "sha1": "bc2d699854ca5c9b2bc70008662462f84d70fae1"}],
+        "functions": [
+          {
+            "symbol": "c:@F@unknown_call",
+            "name": "unknown_call",
+            "file": "t259_access_capacity.c",
+            "first": 18,
+            "last": 18,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 18,
+                "children": [
+                  {
+                    "kind": "call",
+                    "line": 18,
+                    "symbol": "c:@F@unknown_api",
+                    "site": 911,
+                    "void": true,
+                    "returnsInt": false,
+                    "returnsPointer": false,
+                    "arguments": [],
+                    "argumentValues": []
+                  }
+                ]
+              }
+            },
+            "calls": [{"line": 18, "symbol": "c:@F@consume"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t259_access_capacity.c": "t259_access_capacity.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    "t259_access_capacity.c:18: ordered memory verification requires a complete external access contract [MISSING_MEMORY_CONTRACT]",
+    "t259_access_capacity.c:18: external assumption is not accepted by the project: api.behavior [UNACCEPTED_ASSUMPTION]"
+  ]
+}

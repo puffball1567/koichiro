@@ -1,0 +1,108 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "protocol.test",
+      "sources": ["t237_configured_protocols.c.koir.json", "implementation.c.koir.json"],
+      "contracts": ["api.json"],
+      "protocols": ["device.json"],
+      "profiles": {"driver": {"protocols": ["device"]}},
+      "checks": [{"file": "t237_configured_protocols.c", "function": "good", "profile": "driver"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "synthetic.api",
+      "version": "1",
+      "functions": [{"symbol": "c:@F@device_start", "effects": [], "assumption": "device.model"}]
+    },
+    "device.json": {
+      "schemaVersion": 1,
+      "kind": "protocols",
+      "id": "synthetic.device",
+      "version": "1",
+      "machines": [
+        {
+          "id": "device",
+          "states": ["new", "ready", "busy"],
+          "initial": "new",
+          "terminal": ["ready"],
+          "operations": [{"symbol": "c:@F@device_start", "argument": 1, "from": ["ready"], "to": "busy"}]
+        }
+      ]
+    },
+    "implementation.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "implementation.c", "sha1": "df0f7a1c5aedb2a8ea91f9030443b830dfd1c9e3"}],
+        "functions": [
+          {
+            "symbol": "c:@F@device_start",
+            "name": "device_start",
+            "file": "implementation.c",
+            "first": 1,
+            "last": 1
+          }
+        ]
+      }
+    },
+    "t237_configured_protocols.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t237_configured_protocols.c",
+            "sha1": "f7622fdcbdce6ba438adccbd57e84de9387d6dce"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@good",
+            "name": "good",
+            "file": "t237_configured_protocols.c",
+            "first": 13,
+            "last": 16,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 13,
+                "children": [
+                  {
+                    "kind": "call",
+                    "line": 15,
+                    "symbol": "c:@F@device_start",
+                    "site": 559,
+                    "void": true,
+                    "returnsInt": false,
+                    "returnsPointer": false,
+                    "arguments": [
+                      {
+                        "kind": "address",
+                        "symbol": "c:t237_configured_protocols.c@523@F@good@d"
+                      }
+                    ],
+                    "argumentValues": [{"kind": "unknown"}]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "texts": {
+    "implementation.c": "implementation.c\n",
+    "t237_configured_protocols.c": "t237_configured_protocols.c\n"
+  },
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    "t237_configured_protocols.c:15: an available operation implementation needs protocol refinement checking [PROTOCOL_IMPLEMENTATION_UNVERIFIED]"
+  ]
+}

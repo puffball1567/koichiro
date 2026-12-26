@@ -1,0 +1,144 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "return.test",
+      "sources": ["t284_conditional_access.c.koir.json"],
+      "contracts": ["api.json"],
+      "acceptedAssumptions": ["api.behavior"],
+      "profiles": {"main": {"memoryAccess": true}},
+      "checks": [{"file": "t284_conditional_access.c", "function": "short_circuit", "profile": "main"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "return.api",
+      "version": "1",
+      "functions": [
+        {
+          "symbol": "c:@F@view",
+          "effects": [],
+          "accesses": [],
+          "assumption": "api.behavior",
+          "returnPointer": {"argument": 1, "nullable": true}
+        }
+      ]
+    },
+    "t284_conditional_access.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t284_conditional_access.c",
+            "sha1": "9617c2dd14ef7f7c4feee1ed95d68ac394348e67"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@short_circuit",
+            "name": "short_circuit",
+            "file": "t284_conditional_access.c",
+            "first": 24,
+            "last": 24,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 24,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 24,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 24,
+                        "symbol": "c:t284_conditional_access.c@1351@F@short_circuit@a",
+                        "pointer": false,
+                        "storagePermission": "writable",
+                        "storageAlignment": 1,
+                        "storageBytes": 8,
+                        "value": {"kind": "unknown"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 24,
+                    "children": [
+                      {
+                        "kind": "sequence",
+                        "line": 24,
+                        "children": [
+                          {
+                            "kind": "call",
+                            "line": 24,
+                            "symbol": "c:@F@view",
+                            "site": 1368,
+                            "void": false,
+                            "returnsInt": false,
+                            "returnsPointer": true,
+                            "arguments": [
+                              {
+                                "kind": "address",
+                                "symbol": "c:t284_conditional_access.c@1351@F@short_circuit@a"
+                              }
+                            ],
+                            "argumentValues": [{"kind": "unknown"}]
+                          },
+                          {
+                            "kind": "declare",
+                            "line": 24,
+                            "symbol": "c:t284_conditional_access.c@1361@F@short_circuit@p",
+                            "pointer": true,
+                            "storagePermission": "writable",
+                            "storageAlignment": 8,
+                            "storageBytes": 8,
+                            "value": {"kind": "lastPointer"}
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 24,
+                    "children": [
+                      {
+                        "kind": "return",
+                        "line": 24,
+                        "value": {
+                          "kind": "choice",
+                          "condition": {
+                            "kind": "&&",
+                            "left": {
+                              "kind": "pointerTruth",
+                              "value": {
+                                "kind": "pointer",
+                                "symbol": "c:t284_conditional_access.c@1361@F@short_circuit@p"
+                              }
+                            },
+                            "right": {"kind": "unknown"}
+                          },
+                          "then": {"kind": "unknown"},
+                          "else": {"kind": "constant", "value": "zero"}
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "calls": [{"line": 24, "symbol": "c:@F@view"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t284_conditional_access.c": "t284_conditional_access.c\n"},
+  "status": 0,
+  "output": ["koichiro source effects: conditional (accepted: true)"]
+}

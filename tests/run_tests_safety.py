@@ -172,6 +172,15 @@ with tempfile.TemporaryDirectory(prefix='safety-', dir=repo / 'tmp') as temporar
         config.update(sources=[source], contracts=[], acceptedAssumptions=[])
         config['checks'][0].update(file=source, function=name)
         run(name, config, 1, 'unverified', ['UNSUPPORTED_EFFECT_MODEL'])
+    labelled = work / 'labelled.c'
+    config.update(sources=[str(labelled)])
+    config['checks'][0].update(file=str(labelled), function='f')
+    labelled.write_text('int pure(int) __asm__("other");\nint f(void) { return pure(1); }\n')
+    run('asm label hides the function called', config, 1, 'unverified', ['UNSUPPORTED_EFFECT_MODEL'])
+    labelled.write_text('__asm__(".globl g\\ng: ret");\nint f(void) { return 1; }\n')
+    run('assembly outside of functions', config, 1, 'unverified', ['UNSUPPORTED_EFFECT_MODEL'])
+    labelled.write_text('int f(void) { return 1; }\n')
+    run('the same without assembly', config, 0, 'verified')
     cpp = work / 'source.cpp'
     cpp.write_text('int plain() { return 1; }\n')
     config.update(sources=[str(cpp)])
