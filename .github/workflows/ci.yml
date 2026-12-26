@@ -30,6 +30,7 @@ jobs:
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: go.mod
+          cache-dependency-path: go.mod   # there is no go.sum: nothing but the standard library is used
 
       - name: Install libclang
         # The runtime library (loaded by soname) and clang's builtin headers (stddef.h, ...),
@@ -69,6 +70,7 @@ jobs:
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: go.mod
+          cache-dependency-path: go.mod   # there is no go.sum: nothing but the standard library is used
 
       - name: Install libclang ${{ matrix.llvm }}
         run: sudo apt-get update && sudo apt-get install -y libclang1-${{ matrix.llvm }} libclang-common-${{ matrix.llvm }}-dev
@@ -101,6 +103,7 @@ jobs:
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: go.mod
+          cache-dependency-path: go.mod   # there is no go.sum: nothing but the standard library is used
 
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
@@ -147,6 +150,7 @@ jobs:
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: go.mod
+          cache-dependency-path: go.mod   # there is no go.sum: nothing but the standard library is used
 
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
