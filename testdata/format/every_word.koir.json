@@ -1,0 +1,438 @@
+{
+ "schemaVersion": 0,
+ "functions": [
+  {
+   "name": "f",
+   "line": 1,
+   "body": [
+    {
+     "op": "ownedReturn",
+     "line": 2,
+     "what": "variable"
+    },
+    {
+     "op": "ownedReturn",
+     "line": 3,
+     "what": "notOwned"
+    },
+    {
+     "op": "ownedReturn",
+     "line": 4,
+     "what": "unknown"
+    },
+    {
+     "op": "ownedReturn",
+     "line": 5,
+     "what": "checkedElsewhere"
+    },
+    {
+     "op": "distinctArguments",
+     "line": 6,
+     "first": "a",
+     "second": "b",
+     "relation": "byBinding"
+    },
+    {
+     "op": "distinctArguments",
+     "line": 7,
+     "first": "a",
+     "second": "b",
+     "relation": "same"
+    },
+    {
+     "op": "distinctArguments",
+     "line": 8,
+     "first": "a",
+     "second": "b",
+     "relation": "unproven"
+    },
+    {
+     "op": "distinctArguments",
+     "line": 9,
+     "first": "a",
+     "second": "b",
+     "relation": "localObject"
+    },
+    {
+     "op": "pointerLoad",
+     "line": 10,
+     "pointer": "p",
+     "origin": "guarded"
+    },
+    {
+     "op": "pointerLoad",
+     "line": 11,
+     "pointer": "p",
+     "origin": "setOnce"
+    },
+    {
+     "op": "pointerLoad",
+     "line": 12,
+     "pointer": "p",
+     "origin": "unknown"
+    },
+    {
+     "op": "pointerLoad",
+     "line": 13,
+     "pointer": "p",
+     "origin": "pointer"
+    },
+    {
+     "op": "parameterKept",
+     "line": 14,
+     "var": "p",
+     "parameter": "q",
+     "how": "stored"
+    },
+    {
+     "op": "parameterKept",
+     "line": 15,
+     "var": "p",
+     "parameter": "q",
+     "how": "passed"
+    },
+    {
+     "op": "parameterKept",
+     "line": 16,
+     "var": "p",
+     "parameter": "q",
+     "how": "taken"
+    },
+    {
+     "op": "invalidate",
+     "line": 17,
+     "how": "declared"
+    },
+    {
+     "op": "notPreserved",
+     "line": 18,
+     "how": "declared"
+    },
+    {
+     "op": "invalidate",
+     "line": 19,
+     "how": "possible"
+    },
+    {
+     "op": "notPreserved",
+     "line": 20,
+     "how": "possible"
+    },
+    {
+     "op": "invalidate",
+     "line": 21,
+     "how": "released"
+    },
+    {
+     "op": "notPreserved",
+     "line": 22,
+     "how": "released"
+    },
+    {
+     "op": "invalidate",
+     "line": 23,
+     "how": "globals"
+    },
+    {
+     "op": "notPreserved",
+     "line": 24,
+     "how": "globals"
+    },
+    {
+     "op": "pointerUse",
+     "line": 25,
+     "pointer": "p",
+     "how": "read"
+    },
+    {
+     "op": "pointerUse",
+     "line": 26,
+     "pointer": "p",
+     "how": "write"
+    },
+    {
+     "op": "pointerUse",
+     "line": 27,
+     "pointer": "p",
+     "how": "kept"
+    },
+    {
+     "op": "noReturn",
+     "line": 28,
+     "what": "ends"
+    },
+    {
+     "op": "noReturn",
+     "line": 29,
+     "what": "broken"
+    },
+    {
+     "op": "undeclaredTarget",
+     "line": 30,
+     "pointer": "p",
+     "function": "f",
+     "what": "outside"
+    },
+    {
+     "op": "undeclaredTarget",
+     "line": 31,
+     "pointer": "p",
+     "function": "f",
+     "what": "unproven"
+    },
+    {
+     "op": "undeclaredTarget",
+     "line": 32,
+     "pointer": "p",
+     "function": "f",
+     "what": "callRelies"
+    },
+    {
+     "op": "obligation",
+     "line": 33,
+     "var": "o",
+     "contract": "moves"
+    },
+    {
+     "op": "obligation",
+     "line": 34,
+     "var": "o",
+     "contract": "adopts"
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "inputs": [
+   {
+    "path": "words.ex",
+    "sha1": "2fd4e1c67a2d28fced849ee1bb76e7391b93eb12"
+   }
+  ],
+  "functions": [
+   {
+    "symbol": "f",
+    "name": "f",
+    "file": "words.ex",
+    "first": 1,
+    "last": 55,
+    "pointerStores": [
+     {
+      "target": "t",
+      "kind": "function"
+     },
+     {
+      "target": "t",
+      "kind": "parameter"
+     },
+     {
+      "target": "t",
+      "kind": "null"
+     },
+     {
+      "target": "t",
+      "kind": "other"
+     }
+    ],
+    "order": {
+     "parameters": [
+      {
+       "symbol": "p0",
+       "kind": "int",
+       "permission": "writable",
+       "alignment": 0,
+       "bytes": 0
+      },
+      {
+       "symbol": "p1",
+       "kind": "scalar",
+       "permission": "readonly",
+       "alignment": 0,
+       "bytes": 0
+      },
+      {
+       "symbol": "p2",
+       "kind": "pointer",
+       "permission": "unknown",
+       "alignment": 0,
+       "bytes": 0
+      },
+      {
+       "symbol": "p3",
+       "kind": "other",
+       "permission": "unknown",
+       "alignment": 0,
+       "bytes": 0
+      }
+     ],
+     "body": {
+      "kind": "scope",
+      "line": 1,
+      "children": [
+       {
+        "kind": "pointerComparison",
+        "line": 35,
+        "operator": "==",
+        "left": {
+         "kind": "null"
+        },
+        "right": {
+         "kind": "null"
+        }
+       },
+       {
+        "kind": "pointerComparison",
+        "line": 36,
+        "operator": "!=",
+        "left": {
+         "kind": "null"
+        },
+        "right": {
+         "kind": "null"
+        }
+       },
+       {
+        "kind": "pointerComparison",
+        "line": 37,
+        "operator": "<",
+        "left": {
+         "kind": "null"
+        },
+        "right": {
+         "kind": "null"
+        }
+       },
+       {
+        "kind": "pointerComparison",
+        "line": 38,
+        "operator": ">",
+        "left": {
+         "kind": "null"
+        },
+        "right": {
+         "kind": "null"
+        }
+       },
+       {
+        "kind": "pointerComparison",
+        "line": 39,
+        "operator": "<=",
+        "left": {
+         "kind": "null"
+        },
+        "right": {
+         "kind": "null"
+        }
+       },
+       {
+        "kind": "pointerComparison",
+        "line": 40,
+        "operator": ">=",
+        "left": {
+         "kind": "null"
+        },
+        "right": {
+         "kind": "null"
+        }
+       },
+       {
+        "kind": "memory",
+        "line": 41,
+        "value": {
+         "kind": "null"
+        },
+        "mode": "read",
+        "optional": false,
+        "accessBytes": 0,
+        "accessAlignment": 0
+       },
+       {
+        "kind": "memory",
+        "line": 42,
+        "value": {
+         "kind": "null"
+        },
+        "mode": "write",
+        "optional": false,
+        "accessBytes": 0,
+        "accessAlignment": 0
+       },
+       {
+        "kind": "memory",
+        "line": 43,
+        "value": {
+         "kind": "null"
+        },
+        "mode": "update",
+        "optional": false,
+        "accessBytes": 0,
+        "accessAlignment": 0
+       },
+       {
+        "kind": "scalarResult",
+        "line": 44,
+        "value": {
+         "kind": "constant",
+         "value": "zero"
+        }
+       },
+       {
+        "kind": "scalarResult",
+        "line": 45,
+        "value": {
+         "kind": "constant",
+         "value": "nonzero"
+        }
+       },
+       {
+        "kind": "if",
+        "line": 46,
+        "condition": "true",
+        "then": {
+         "kind": "sequence",
+         "line": 47,
+         "children": []
+        },
+        "else": {
+         "kind": "sequence",
+         "line": 48,
+         "children": []
+        }
+       },
+       {
+        "kind": "if",
+        "line": 49,
+        "condition": "false",
+        "then": {
+         "kind": "sequence",
+         "line": 50,
+         "children": []
+        },
+        "else": {
+         "kind": "sequence",
+         "line": 51,
+         "children": []
+        }
+       },
+       {
+        "kind": "if",
+        "line": 52,
+        "condition": "unknown",
+        "then": {
+         "kind": "sequence",
+         "line": 53,
+         "children": []
+        },
+        "else": {
+         "kind": "sequence",
+         "line": 54,
+         "children": []
+        }
+       }
+      ]
+     }
+    }
+   }
+  ]
+ }
+}

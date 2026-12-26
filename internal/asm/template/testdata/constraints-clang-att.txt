@@ -1,0 +1,1933 @@
+Each statement, and what the compiler makes of its template.
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "r"(l) : ); return i + j + (int)l; }
+=>
+%r8
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "r"(d) : ); return i + j + (int)l; }
+=>
+%rax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "r"(s) : ); return i + j + (int)l; }
+=>
+%si
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "r"(1) : ); return i + j + (int)l; }
+=>
+%eax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "r"(&g) : ); return i + j + (int)l; }
+=>
+%rax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "l"(l) : ); return i + j + (int)l; }
+=>
+%r8
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "l"(d) : ); return i + j + (int)l; }
+=>
+%rax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "l"(s) : ); return i + j + (int)l; }
+=>
+%si
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "l"(1) : ); return i + j + (int)l; }
+=>
+%eax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "l"(&g) : ); return i + j + (int)l; }
+=>
+%rax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "R"(l) : ); return i + j + (int)l; }
+=>
+%rsi
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "R"(d) : ); return i + j + (int)l; }
+=>
+%rax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "R"(s) : ); return i + j + (int)l; }
+=>
+%si
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "R"(1) : ); return i + j + (int)l; }
+=>
+%eax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "R"(&g) : ); return i + j + (int)l; }
+=>
+%rax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "q"(l) : ); return i + j + (int)l; }
+=>
+%r8
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "q"(d) : ); return i + j + (int)l; }
+=>
+%rax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "q"(s) : ); return i + j + (int)l; }
+=>
+%si
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "q"(1) : ); return i + j + (int)l; }
+=>
+%eax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "q"(&g) : ); return i + j + (int)l; }
+=>
+%rax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Q"(l) : ); return i + j + (int)l; }
+=>
+%rbx
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Q"(d) : ); return i + j + (int)l; }
+=>
+%rax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Q"(s) : ); return i + j + (int)l; }
+=>
+%ax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Q"(1) : ); return i + j + (int)l; }
+=>
+%eax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Q"(&g) : ); return i + j + (int)l; }
+=>
+%rax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "U"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "U"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "U"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "U"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "U"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "a"(l) : ); return i + j + (int)l; }
+=>
+%rax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "a"(d) : ); return i + j + (int)l; }
+=>
+%rax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "a"(s) : ); return i + j + (int)l; }
+=>
+%ax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "a"(1) : ); return i + j + (int)l; }
+=>
+%eax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "a"(&g) : ); return i + j + (int)l; }
+=>
+%rax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "b"(l) : ); return i + j + (int)l; }
+=>
+%rbx
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "b"(d) : ); return i + j + (int)l; }
+=>
+%rbx
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "b"(s) : ); return i + j + (int)l; }
+=>
+%bx
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "b"(1) : ); return i + j + (int)l; }
+=>
+%ebx
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "b"(&g) : ); return i + j + (int)l; }
+=>
+%rbx
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "c"(l) : ); return i + j + (int)l; }
+=>
+%rcx
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "c"(d) : ); return i + j + (int)l; }
+=>
+%rcx
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "c"(s) : ); return i + j + (int)l; }
+=>
+%cx
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "c"(1) : ); return i + j + (int)l; }
+=>
+%ecx
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "c"(&g) : ); return i + j + (int)l; }
+=>
+%rcx
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "d"(l) : ); return i + j + (int)l; }
+=>
+%rdx
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "d"(d) : ); return i + j + (int)l; }
+=>
+%rdx
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "d"(s) : ); return i + j + (int)l; }
+=>
+%dx
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "d"(1) : ); return i + j + (int)l; }
+=>
+%edx
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "d"(&g) : ); return i + j + (int)l; }
+=>
+%rdx
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "S"(l) : ); return i + j + (int)l; }
+=>
+%rsi
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "S"(d) : ); return i + j + (int)l; }
+=>
+%rsi
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "S"(s) : ); return i + j + (int)l; }
+=>
+%si
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "S"(1) : ); return i + j + (int)l; }
+=>
+%esi
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "S"(&g) : ); return i + j + (int)l; }
+=>
+%rsi
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "D"(l) : ); return i + j + (int)l; }
+=>
+%rdi
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "D"(d) : ); return i + j + (int)l; }
+=>
+%rdi
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "D"(s) : ); return i + j + (int)l; }
+=>
+%di
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "D"(1) : ); return i + j + (int)l; }
+=>
+%edi
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "D"(&g) : ); return i + j + (int)l; }
+=>
+%rdi
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "A"(l) : ); return i + j + (int)l; }
+=>
+%rax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "A"(d) : ); return i + j + (int)l; }
+=>
+%rax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "A"(s) : ); return i + j + (int)l; }
+=>
+%rax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "A"(1) : ); return i + j + (int)l; }
+=>
+%rax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "A"(&g) : ); return i + j + (int)l; }
+=>
+%rax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "f"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "f"(d) : ); return i + j + (int)l; }
+=>
+%st
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "f"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "f"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "f"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "t"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "t"(d) : ); return i + j + (int)l; }
+=>
+%st
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "t"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "t"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "t"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "u"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "u"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "u"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "u"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "u"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "y"(l) : ); return i + j + (int)l; }
+=>
+%mm0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "y"(d) : ); return i + j + (int)l; }
+=>
+%mm0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "y"(s) : ); return i + j + (int)l; }
+=>
+%mm0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "y"(1) : ); return i + j + (int)l; }
+=>
+%mm0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "y"(&g) : ); return i + j + (int)l; }
+=>
+%mm0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "x"(l) : ); return i + j + (int)l; }
+=>
+%xmm0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "x"(d) : ); return i + j + (int)l; }
+=>
+%xmm0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "x"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "x"(1) : ); return i + j + (int)l; }
+=>
+%xmm0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "x"(&g) : ); return i + j + (int)l; }
+=>
+%xmm0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "v"(l) : ); return i + j + (int)l; }
+=>
+%xmm0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "v"(d) : ); return i + j + (int)l; }
+=>
+%xmm0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "v"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "v"(1) : ); return i + j + (int)l; }
+=>
+%xmm0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "v"(&g) : ); return i + j + (int)l; }
+=>
+%xmm0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "w"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "w"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "w"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "w"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "w"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "k"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "k"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "k"(s) : ); return i + j + (int)l; }
+=>
+%k0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "k"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "k"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Yk"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Yk"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Yk"(s) : ); return i + j + (int)l; }
+=>
+%k1
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Yk"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Yk"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Yi"(l) : ); return i + j + (int)l; }
+=>
+%xmm0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Yi"(d) : ); return i + j + (int)l; }
+=>
+%xmm0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Yi"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Yi"(1) : ); return i + j + (int)l; }
+=>
+%xmm0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Yi"(&g) : ); return i + j + (int)l; }
+=>
+%xmm0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Yt"(l) : ); return i + j + (int)l; }
+=>
+%xmm0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Yt"(d) : ); return i + j + (int)l; }
+=>
+%xmm0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Yt"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Yt"(1) : ); return i + j + (int)l; }
+=>
+%xmm0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Yt"(&g) : ); return i + j + (int)l; }
+=>
+%xmm0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Y2"(l) : ); return i + j + (int)l; }
+=>
+%xmm0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Y2"(d) : ); return i + j + (int)l; }
+=>
+%xmm0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Y2"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Y2"(1) : ); return i + j + (int)l; }
+=>
+%xmm0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Y2"(&g) : ); return i + j + (int)l; }
+=>
+%xmm0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Yv"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Yv"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Yv"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Yv"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Yv"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Ym"(l) : ); return i + j + (int)l; }
+=>
+%mm0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Ym"(d) : ); return i + j + (int)l; }
+=>
+%mm0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Ym"(s) : ); return i + j + (int)l; }
+=>
+%mm0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Ym"(1) : ); return i + j + (int)l; }
+=>
+%mm0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Ym"(&g) : ); return i + j + (int)l; }
+=>
+%mm0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Yz"(l) : ); return i + j + (int)l; }
+=>
+%xmm0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Yz"(d) : ); return i + j + (int)l; }
+=>
+%xmm0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Yz"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Yz"(1) : ); return i + j + (int)l; }
+=>
+%xmm0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Yz"(&g) : ); return i + j + (int)l; }
+=>
+%xmm0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "I"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "I"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "I"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "I"(1) : ); return i + j + (int)l; }
+=>
+$1
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "I"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "J"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "J"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "J"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "J"(1) : ); return i + j + (int)l; }
+=>
+$1
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "J"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "K"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "K"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "K"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "K"(1) : ); return i + j + (int)l; }
+=>
+$1
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "K"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "L"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "L"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "L"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "L"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "L"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "M"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "M"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "M"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "M"(1) : ); return i + j + (int)l; }
+=>
+$1
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "M"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "N"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "N"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "N"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "N"(1) : ); return i + j + (int)l; }
+=>
+$1
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "N"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "O"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "O"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "O"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "O"(1) : ); return i + j + (int)l; }
+=>
+$1
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "O"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "e"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "e"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "e"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "e"(1) : ); return i + j + (int)l; }
+=>
+$1
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "e"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Z"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Z"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Z"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Z"(1) : ); return i + j + (int)l; }
+=>
+$1
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Z"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "G"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "G"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "G"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "G"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "G"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "C"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "C"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "C"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "C"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "C"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "We"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "We"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "We"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "We"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "We"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Wz"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Wz"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Wz"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Wz"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Wz"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Wd"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Wd"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Wd"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Wd"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Wd"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Ws"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Ws"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Ws"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Ws"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Ws"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "m"(l) : ); return i + j + (int)l; }
+=>
+-8(%rsp)
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "m"(d) : ); return i + j + (int)l; }
+=>
+-8(%rsp)
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "m"(s) : ); return i + j + (int)l; }
+=>
+-2(%rsp)
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "m"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "m"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "o"(l) : ); return i + j + (int)l; }
+=>
+-8(%rsp)
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "o"(d) : ); return i + j + (int)l; }
+=>
+-8(%rsp)
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "o"(s) : ); return i + j + (int)l; }
+=>
+-2(%rsp)
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "o"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "o"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "V"(l) : ); return i + j + (int)l; }
+=>
+-8(%rsp)
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "V"(d) : ); return i + j + (int)l; }
+=>
+-8(%rsp)
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "V"(s) : ); return i + j + (int)l; }
+=>
+-2(%rsp)
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "V"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "V"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "<"(l) : ); return i + j + (int)l; }
+=>
+-8(%rsp)
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "<"(d) : ); return i + j + (int)l; }
+=>
+-8(%rsp)
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "<"(s) : ); return i + j + (int)l; }
+=>
+-2(%rsp)
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "<"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "<"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : ">"(l) : ); return i + j + (int)l; }
+=>
+-8(%rsp)
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : ">"(d) : ); return i + j + (int)l; }
+=>
+-8(%rsp)
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : ">"(s) : ); return i + j + (int)l; }
+=>
+-2(%rsp)
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : ">"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : ">"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "i"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "i"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "i"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "i"(1) : ); return i + j + (int)l; }
+=>
+$1
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "i"(&g) : ); return i + j + (int)l; }
+=>
+$g
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "n"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "n"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "n"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "n"(1) : ); return i + j + (int)l; }
+=>
+$1
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "n"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "s"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "s"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "s"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "s"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "s"(&g) : ); return i + j + (int)l; }
+=>
+$g
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "E"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "E"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "E"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "E"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "E"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "F"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "F"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "F"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "F"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "F"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "g"(l) : ); return i + j + (int)l; }
+=>
+-8(%rsp)
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "g"(d) : ); return i + j + (int)l; }
+=>
+-8(%rsp)
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "g"(s) : ); return i + j + (int)l; }
+=>
+-2(%rsp)
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "g"(1) : ); return i + j + (int)l; }
+=>
+$1
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "g"(&g) : ); return i + j + (int)l; }
+=>
+$g
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "p"(l) : ); return i + j + (int)l; }
+=>
+-8(%rsp)
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "p"(d) : ); return i + j + (int)l; }
+=>
+-8(%rsp)
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "p"(s) : ); return i + j + (int)l; }
+=>
+-2(%rsp)
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "p"(1) : ); return i + j + (int)l; }
+=>
+$1
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "p"(&g) : ); return i + j + (int)l; }
+=>
+$g
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "X"(l) : ); return i + j + (int)l; }
+=>
+%r8
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "X"(d) : ); return i + j + (int)l; }
+=>
+%xmm0
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "X"(s) : ); return i + j + (int)l; }
+=>
+%si
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "X"(1) : ); return i + j + (int)l; }
+=>
+$1
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "X"(&g) : ); return i + j + (int)l; }
+=>
+%rax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "rm"(l) : ); return i + j + (int)l; }
+=>
+-8(%rsp)
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "rm"(d) : ); return i + j + (int)l; }
+=>
+-8(%rsp)
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "rm"(s) : ); return i + j + (int)l; }
+=>
+-2(%rsp)
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "rm"(1) : ); return i + j + (int)l; }
+=>
+.LCPI0_0(%rip)
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "rm"(&g) : ); return i + j + (int)l; }
+=>
+-8(%rsp)
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "ri"(l) : ); return i + j + (int)l; }
+=>
+%r8
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "ri"(d) : ); return i + j + (int)l; }
+=>
+%rax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "ri"(s) : ); return i + j + (int)l; }
+=>
+%si
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "ri"(1) : ); return i + j + (int)l; }
+=>
+$1
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "ri"(&g) : ); return i + j + (int)l; }
+=>
+$g
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "rmi"(l) : ); return i + j + (int)l; }
+=>
+-8(%rsp)
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "rmi"(d) : ); return i + j + (int)l; }
+=>
+-8(%rsp)
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "rmi"(s) : ); return i + j + (int)l; }
+=>
+-2(%rsp)
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "rmi"(1) : ); return i + j + (int)l; }
+=>
+$1
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "rmi"(&g) : ); return i + j + (int)l; }
+=>
+$g
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Nd"(l) : ); return i + j + (int)l; }
+=>
+%rdx
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Nd"(d) : ); return i + j + (int)l; }
+=>
+%rdx
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Nd"(s) : ); return i + j + (int)l; }
+=>
+%dx
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Nd"(1) : ); return i + j + (int)l; }
+=>
+$1
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Nd"(&g) : ); return i + j + (int)l; }
+=>
+%rdx
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "rZ"(l) : ); return i + j + (int)l; }
+=>
+%r8
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "rZ"(d) : ); return i + j + (int)l; }
+=>
+%rax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "rZ"(s) : ); return i + j + (int)l; }
+=>
+%si
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "rZ"(1) : ); return i + j + (int)l; }
+=>
+$1
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "rZ"(&g) : ); return i + j + (int)l; }
+=>
+%rax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "r,m"(l) : ); return i + j + (int)l; }
+=>
+%r8
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "r,m"(d) : ); return i + j + (int)l; }
+=>
+-8(%rsp)
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "r,m"(s) : ); return i + j + (int)l; }
+=>
+%si
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "r,m"(1) : ); return i + j + (int)l; }
+=>
+%eax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "r,m"(&g) : ); return i + j + (int)l; }
+=>
+-8(%rsp)
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "%r"(l) : ); return i + j + (int)l; }
+=>
+%r8
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "%r"(d) : ); return i + j + (int)l; }
+=>
+%rax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "%r"(s) : ); return i + j + (int)l; }
+=>
+%si
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "%r"(1) : ); return i + j + (int)l; }
+=>
+%eax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "%r"(&g) : ); return i + j + (int)l; }
+=>
+%rax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "*r"(l) : ); return i + j + (int)l; }
+=>
+%r8
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "*r"(d) : ); return i + j + (int)l; }
+=>
+%rax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "*r"(s) : ); return i + j + (int)l; }
+=>
+%si
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "*r"(1) : ); return i + j + (int)l; }
+=>
+%eax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "*r"(&g) : ); return i + j + (int)l; }
+=>
+%rax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "r#m"(l) : ); return i + j + (int)l; }
+=>
+%r8
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "r#m"(d) : ); return i + j + (int)l; }
+=>
+%rax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "r#m"(s) : ); return i + j + (int)l; }
+=>
+%si
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "r#m"(1) : ); return i + j + (int)l; }
+=>
+%eax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "r#m"(&g) : ); return i + j + (int)l; }
+=>
+%rax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "!r"(l) : ); return i + j + (int)l; }
+=>
+%r8
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "!r"(d) : ); return i + j + (int)l; }
+=>
+%rax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "!r"(s) : ); return i + j + (int)l; }
+=>
+%si
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "!r"(1) : ); return i + j + (int)l; }
+=>
+%eax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "!r"(&g) : ); return i + j + (int)l; }
+=>
+%rax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "?r"(l) : ); return i + j + (int)l; }
+=>
+%r8
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "?r"(d) : ); return i + j + (int)l; }
+=>
+%rax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "?r"(s) : ); return i + j + (int)l; }
+=>
+%si
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "?r"(1) : ); return i + j + (int)l; }
+=>
+%eax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "?r"(&g) : ); return i + j + (int)l; }
+=>
+%rax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : ""(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : ""(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : ""(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : ""(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : ""(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : " r"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : " r"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : " r"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : " r"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : " r"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "r "(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "r "(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "r "(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "r "(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "r "(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "&r"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "&r"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "&r"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "&r"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "&r"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "=r"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "=r"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "=r"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "=r"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "=r"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "+r"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "+r"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "+r"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "+r"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "+r"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "0"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "0"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "0"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "0"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "0"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "1"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "1"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "1"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "1"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "1"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "[x]"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "[x]"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "[x]"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "[x]"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "[x]"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "@ccz"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "@ccz"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "@ccz"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "@ccz"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "@ccz"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "P"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "P"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "P"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "P"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "P"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "H"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "H"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "H"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "H"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "H"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "T"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "T"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "T"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "T"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "T"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "B"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "B"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "B"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "B"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "B"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "W"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "W"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "W"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "W"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "W"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Y"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Y"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Y"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Y"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "Y"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "j"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "j"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "j"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "j"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "j"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "h"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "h"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "h"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "h"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "h"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : ","(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : ","(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : ","(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : ","(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : ","(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "r,"(l) : ); return i + j + (int)l; }
+=>
+%r8
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "r,"(d) : ); return i + j + (int)l; }
+=>
+%rax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "r,"(s) : ); return i + j + (int)l; }
+=>
+%si
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "r,"(1) : ); return i + j + (int)l; }
+=>
+%eax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "r,"(&g) : ); return i + j + (int)l; }
+=>
+%rax
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "{"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "{"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "{"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "{"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "{"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "{zz}"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "{zz}"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "{zz}"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "{zz}"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "{zz}"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "{rax}"(l) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "{rax}"(d) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "{rax}"(s) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "{rax}"(1) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[%0]END" :  : "{rax}"(&g) : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" : "=r"(i) :  : ); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" : "+r"(i) :  : ); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" : "=&r"(i) :  : ); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" : "r"(i) :  : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" : "r="(i) :  : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" : "=g"(i) :  : ); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" : "=ri"(i) :  : ); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" : "=i"(i) :  : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" : "=X"(i) :  : ); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" : "=0"(i) :  : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" : "=r,m"(i) :  : ); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" : "=rm"(i) :  : ); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" : "=m"(i) :  : ); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" : "+m"(i) :  : ); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" : "+rm"(i) :  : ); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" : "=a"(i) :  : ); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" : "=a,d"(i) :  : ); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" : "==r"(i) :  : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" : "=+r"(i) :  : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" : "="(i) :  : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" : "=%r"(i) :  : ); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" : "=@ccz"(i) :  : ); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" : "=@ccnae"(i) :  : ); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" : "=@ccnbe"(i) :  : ); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" : "=@ccq"(i) :  : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" : "=@ccpe"(i) :  : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" : "=@cceq"(i) :  : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" : "=@cchs"(i) :  : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" : "=@ccal"(i) :  : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" : "=@ccZ"(i) :  : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" : "+@ccz"(i) :  : ); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" : "=@ccz,r"(i) :  : ); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" : "=@cc"(i) :  : ); return i + j + (int)l; }
+=>
+rejected

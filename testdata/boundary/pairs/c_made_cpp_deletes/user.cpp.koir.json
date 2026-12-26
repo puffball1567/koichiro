@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 0,
+  "file": "user.cpp",
+  "adopted": true,
+  "resources": [
+    {
+      "name": "node",
+      "free": [
+        "delete"
+      ],
+      "alloc": [
+        "make_node"
+      ],
+      "line": 7
+    }
+  ],
+  "functions": [
+    {
+      "name": "use_it",
+      "line": 9,
+      "facts": {
+        "symbol": "c:@F@use_it#"
+      },
+      "calls": [
+        {
+          "line": 10,
+          "kind": "contracted",
+          "callee": "make_node",
+          "symbol": "c:@F@make_node"
+        }
+      ],
+      "body": [
+        {
+          "op": "mayThrow",
+          "line": 10,
+          "callee": "make_node"
+        },
+        {
+          "op": "alloc",
+          "line": 10,
+          "var": {
+            "name": "p",
+            "id": "c:user.cpp@231@F@use_it#@p"
+          },
+          "resource": "node"
+        },
+        {
+          "op": "if",
+          "line": 11,
+          "then": [
+            {
+              "op": "return",
+              "line": 11
+            }
+          ],
+          "nullTest": {
+            "var": {
+              "name": "p",
+              "id": "c:user.cpp@231@F@use_it#@p"
+            },
+            "nonNullIn": "else"
+          },
+          "nonNull": {
+            "else": [
+              {
+                "name": "p",
+                "id": "c:user.cpp@231@F@use_it#@p"
+              }
+            ]
+          }
+        },
+        {
+          "op": "free",
+          "line": 12,
+          "var": {
+            "name": "p",
+            "id": "c:user.cpp@231@F@use_it#@p"
+          },
+          "by": "delete"
+        }
+      ]
+    }
+  ],
+  "facts": {
+    "localPtrVars": [
+      "c:user.cpp@231@F@use_it#@p"
+    ],
+    "contracts": [
+      {
+        "fn": "make_node",
+        "effect": "@owns",
+        "symbol": "c:@F@make_node",
+        "external": true,
+        "file": "user.cpp",
+        "line": 5
+      }
+    ]
+  }
+}

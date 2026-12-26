@@ -1,0 +1,127 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "alloc.test",
+      "sources": ["t298_allocation_contract.c.koir.json"],
+      "profiles": {"p": {"memoryAccess": true}},
+      "checks": [{"file": "t298_allocation_contract.c", "function": "free_automatic", "profile": "p"}]
+    },
+    "t298_allocation_contract.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t298_allocation_contract.c",
+            "sha1": "48e29f99b91de7337a4ba399372192dfe8c90021"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "t298_allocation_contract.c#c:t298_allocation_contract.c@F@release_it",
+            "name": "release_it",
+            "file": "t298_allocation_contract.c",
+            "first": 33,
+            "last": 33,
+            "order": {
+              "parameters": [
+                {
+                  "symbol": "c:t298_allocation_contract.c@2199@F@release_it@p",
+                  "kind": "pointer",
+                  "permission": "writable",
+                  "alignment": 8,
+                  "bytes": 8
+                }
+              ],
+              "body": {
+                "kind": "scope",
+                "line": 33,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 33,
+                    "children": [
+                      {
+                        "kind": "call",
+                        "line": 33,
+                        "symbol": "c:@F@free",
+                        "site": 2210,
+                        "void": true,
+                        "returnsInt": false,
+                        "returnsPointer": false,
+                        "arguments": [
+                          {
+                            "kind": "pointer",
+                            "symbol": "c:t298_allocation_contract.c@2199@F@release_it@p"
+                          }
+                        ],
+                        "argumentValues": [{"kind": "unknown"}]
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "symbol": "c:@F@free_automatic",
+            "name": "free_automatic",
+            "file": "t298_allocation_contract.c",
+            "first": 34,
+            "last": 34,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 34,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 34,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 34,
+                        "symbol": "c:t298_allocation_contract.c@2324@F@free_automatic@b",
+                        "pointer": false,
+                        "storagePermission": "writable",
+                        "storageAlignment": 1,
+                        "storageBytes": 8,
+                        "value": {"kind": "unknown"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "call",
+                    "line": 34,
+                    "symbol": "t298_allocation_contract.c#c:t298_allocation_contract.c@F@release_it",
+                    "site": 2335,
+                    "void": true,
+                    "returnsInt": false,
+                    "returnsPointer": false,
+                    "arguments": [
+                      {
+                        "kind": "address",
+                        "symbol": "c:t298_allocation_contract.c@2324@F@free_automatic@b"
+                      }
+                    ],
+                    "argumentValues": [{"kind": "unknown"}]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t298_allocation_contract.c": "t298_allocation_contract.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: violation (accepted: false)",
+    "t298_allocation_contract.c:33: c:@F@free of storage that no allocation contract produced [RELEASE_NOT_ALLOCATED]"
+  ]
+}

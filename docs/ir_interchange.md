@@ -28,7 +28,8 @@ honest:
 
 - **The front end says what it could not translate.** A construct it has no translation for is
   written as an [`unsupported`](#unsupported) operation, not left out. The engine reports it
-  (`UNSUPPORTED_CONSTRUCT`), so the function is not clean.
+  (`UNSUPPORTED_CONSTRUCT`), so the function is not clean. What it could not translate outside of
+  functions is in the `unsupported` of the [file's facts](#facts), and is reported as well.
 - **koichiro refuses what it does not understand.** An unknown `schemaVersion`, an unknown
   member or operation, a missing member, a value of the wrong type, or a `break` or `continue`
   with nothing to leave is an error (exit status 2), and nothing is analysed.
@@ -462,7 +463,7 @@ Naming a check is a promise: every access it looks at is in the description, or 
 ## Facts
 
 A `facts` member holds declarations and what conditions establish, as plain records. The names and
-meanings are those of the fields in [`src/ir.nim`](../src/ir.nim); a field that is left out is
+meanings are those of the fields in [`internal/ir/facts.go`](../internal/ir/facts.go); a field that is left out is
 false, 0 or empty, and an unknown one is refused.
 
 | on | fields |
@@ -470,7 +471,7 @@ false, 0 or empty, and an unknown one is refused.
 | `if` | `landingId`, `landingThen`, `tagFacts`, `condBounds`, `condLockKey`, `condLockDisp`, `condLockOnThen`, `condPtrL`, `condPtrR`, `condPtrOp` |
 | `switch` | `switchKey`, `switchDisp`, `switchPredKey`, `caseValues`, `switchLandingId`, `caseFirst`, `caseLanding`, `firstNoMatch`, `landingNoMatch` |
 | a function | `mustUse`, `nothrow`, `isStatic`, `paramContracts`, `invariants`, `lowInvariants`, `copyGaps`, `countRole`, `countSubject`, `countParams`, `countScoped`, `countEnded`, `countEnd`, `countTypes`, `selfAssignCls`, `acquiresLocks`, `releasesLocks`, `callsUnshared`, `unsharedKeys`, `requiresLocks` |
-| the file | `noreturnLabels`, `finallyLabels`, `localPtrVars`, `quarantined`, `counted`, `deepFrees`, `escapesLines`, `reallocLines`, `declaredMoves`, `advisories`, `contractPackages`, `contracts`, `coveredBlocks`, `lockOrder`, `lockSections` |
+| the file | `noreturnLabels`, `finallyLabels`, `localPtrVars`, `quarantined`, `counted`, `deepFrees`, `escapesLines`, `reallocLines`, `declaredMoves`, `advisories`, `unsupported`, `contractPackages`, `contracts`, `coveredBlocks`, `lockOrder`, `lockSections` |
 
 A bound that a condition establishes, `if (i < 8)`:
 
@@ -724,12 +725,9 @@ refuses a described unit, whose build koichiro cannot compare.
 
 ## Checking the format against the engine
 
-`tests/run_tests_ir_roundtrip.nim` lowers each C/C++ test with the built-in front end, writes
-the result out as an interchange description, reads it back and analyses both. Both have to
-draw the same findings, and the description written out again has to be the same one. Every
-C/C++ test and demo has to be expressible.
-
-`tests/run_tests_ir_effects.nim` does the same for the effect facts: every C/C++ test is
-parsed with them, they are written as `effects`, read back and compared. All of them come back
-as they went out. `tests/run_tests_safety_descriptions.py` runs `--safety` on a project with a
+`koichiro` reads C and C++ through descriptions as well: `koichiro-c` lowers a file and writes the
+description, and the engine analyses that. Each C/C++ test in `tests/` is therefore also a test
+of the format. `internal/koir` writes every description of `testdata/` again after reading it and
+requires the same meaning, and `testdata/format` holds every operation, member and word of the format.
+`tests/run_tests_safety_descriptions.py` runs `--safety` on a project with a
 C source and a described unit that calls into it.

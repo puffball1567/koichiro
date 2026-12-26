@@ -1,0 +1,276 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "borrow.test",
+      "sources": ["t241_function_boundaries.c.koir.json"],
+      "contracts": ["api.json"],
+      "protocols": ["device.json"],
+      "profiles": {"driver": {"protocols": ["transfer"]}},
+      "checks": [{"file": "t241_function_boundaries.c", "function": "branch_exit", "profile": "driver"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "synthetic.async.api",
+      "version": "1",
+      "functions": [
+        {
+          "symbol": "c:@F@transfer_init",
+          "effects": [],
+          "assumption": "transfer.model",
+          "accesses": []
+        },
+        {
+          "symbol": "c:@F@transfer_start",
+          "effects": [],
+          "assumption": "transfer.model",
+          "accesses": []
+        }
+      ]
+    },
+    "device.json": {
+      "schemaVersion": 1,
+      "kind": "protocols",
+      "id": "synthetic.async",
+      "version": "1",
+      "machines": [
+        {
+          "id": "transfer",
+          "states": ["new", "ready", "busy"],
+          "initial": "new",
+          "terminal": ["ready"],
+          "operations": [
+            {"symbol": "c:@F@transfer_init", "argument": 1, "from": ["new"], "to": "ready"},
+            {
+              "symbol": "c:@F@transfer_start",
+              "argument": 1,
+              "from": ["ready"],
+              "to": "busy",
+              "borrow": {"argument": 2, "mode": "read"}
+            }
+          ],
+          "boundaries": [
+            {
+              "symbol": "c:@F@conditional_completion",
+              "argument": 1,
+              "entry": {"state": "busy", "borrow": {"argument": 2, "mode": "read"}},
+              "exit": {"state": "ready", "borrow": null}
+            }
+          ]
+        }
+      ]
+    },
+    "t241_function_boundaries.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t241_function_boundaries.c",
+            "sha1": "26b050f9519d48b303df017f5c792c4b60b41bea"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@begin",
+            "name": "begin",
+            "file": "t241_function_boundaries.c",
+            "first": 7,
+            "last": 7,
+            "order": {
+              "parameters": [
+                {
+                  "symbol": "c:t241_function_boundaries.c@339@F@begin@t",
+                  "kind": "pointer",
+                  "permission": "writable",
+                  "alignment": 8,
+                  "bytes": 8
+                },
+                {
+                  "symbol": "c:t241_function_boundaries.c@359@F@begin@b",
+                  "kind": "pointer",
+                  "permission": "writable",
+                  "alignment": 8,
+                  "bytes": 8
+                }
+              ],
+              "body": {
+                "kind": "scope",
+                "line": 7,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 7,
+                    "children": [
+                      {
+                        "kind": "call",
+                        "line": 7,
+                        "symbol": "c:@F@transfer_start",
+                        "site": 369,
+                        "void": true,
+                        "returnsInt": false,
+                        "returnsPointer": false,
+                        "arguments": [
+                          {
+                            "kind": "pointer",
+                            "symbol": "c:t241_function_boundaries.c@339@F@begin@t"
+                          },
+                          {
+                            "kind": "pointer",
+                            "symbol": "c:t241_function_boundaries.c@359@F@begin@b"
+                          }
+                        ],
+                        "argumentValues": [{"kind": "unknown"}, {"kind": "unknown"}]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "calls": [{"line": 7, "symbol": "c:@F@transfer_start"}]
+          },
+          {
+            "symbol": "c:@F@conditional_completion",
+            "name": "conditional_completion",
+            "file": "t241_function_boundaries.c",
+            "first": 10,
+            "last": 12,
+            "order": {"parameters": [], "body": {"kind": "scope", "line": 10, "children": []}}
+          },
+          {
+            "symbol": "c:@F@branch_exit",
+            "name": "branch_exit",
+            "file": "t241_function_boundaries.c",
+            "first": 35,
+            "last": 38,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 35,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 36,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 36,
+                        "symbol": "c:t241_function_boundaries.c@1484@F@branch_exit@t",
+                        "pointer": false,
+                        "storagePermission": "writable",
+                        "storageAlignment": 4,
+                        "storageBytes": 4,
+                        "value": {"kind": "unknown"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 36,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 36,
+                        "symbol": "c:t241_function_boundaries.c@1503@F@branch_exit@b",
+                        "pointer": false,
+                        "storagePermission": "writable",
+                        "storageAlignment": 4,
+                        "storageBytes": 16,
+                        "value": {"kind": "unknown"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "call",
+                    "line": 36,
+                    "symbol": "c:@F@transfer_init",
+                    "site": 1513,
+                    "void": true,
+                    "returnsInt": false,
+                    "returnsPointer": false,
+                    "arguments": [
+                      {
+                        "kind": "address",
+                        "symbol": "c:t241_function_boundaries.c@1484@F@branch_exit@t"
+                      }
+                    ],
+                    "argumentValues": [{"kind": "unknown"}]
+                  },
+                  {
+                    "kind": "call",
+                    "line": 37,
+                    "symbol": "c:@F@begin",
+                    "site": 1534,
+                    "void": true,
+                    "returnsInt": false,
+                    "returnsPointer": false,
+                    "arguments": [
+                      {
+                        "kind": "address",
+                        "symbol": "c:t241_function_boundaries.c@1484@F@branch_exit@t"
+                      },
+                      {
+                        "kind": "address",
+                        "symbol": "c:t241_function_boundaries.c@1503@F@branch_exit@b"
+                      }
+                    ],
+                    "argumentValues": [{"kind": "unknown"}, {"kind": "unknown"}]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 37,
+                    "children": [
+                      {
+                        "kind": "call",
+                        "line": 37,
+                        "symbol": "c:@F@conditional_completion",
+                        "site": 1548,
+                        "void": true,
+                        "returnsInt": false,
+                        "returnsPointer": false,
+                        "arguments": [
+                          {
+                            "kind": "address",
+                            "symbol": "c:t241_function_boundaries.c@1484@F@branch_exit@t"
+                          },
+                          {
+                            "kind": "address",
+                            "symbol": "c:t241_function_boundaries.c@1503@F@branch_exit@b"
+                          },
+                          {"kind": "value"}
+                        ],
+                        "argumentValues": [
+                          {"kind": "unknown"},
+                          {"kind": "unknown"},
+                          {
+                            "kind": "variable",
+                            "symbol": "c:t241_function_boundaries.c@1470@F@branch_exit@stop"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "calls": [{"line": 36, "symbol": "c:@F@transfer_init"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t241_function_boundaries.c": "t241_function_boundaries.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: violation (accepted: false)",
+    "t241_function_boundaries.c:10: boundary requires state 'ready' [BOUNDARY_POSTCONDITION_MISMATCH]",
+    "t241_function_boundaries.c:35: resource lifetime ends before its borrow-completion operation [BORROW_NOT_ENDED]",
+    "t241_function_boundaries.c:35: resource leaves its lifetime in nonterminal state 'busy' of protocol 'transfer' [PROTOCOL_EXIT_STATE]",
+    "t241_function_boundaries.c:35: buffer lifetime ends while an asynchronous borrow is active [BORROW_OUTLIVES_BUFFER]",
+    "t241_function_boundaries.c:35: external assumption is not accepted by the project: transfer.model [UNACCEPTED_ASSUMPTION]"
+  ]
+}

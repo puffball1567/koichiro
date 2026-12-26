@@ -1,0 +1,136 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "capacity.test",
+      "sources": ["entry.c.koir.json"],
+      "contracts": ["api.json"],
+      "protocols": ["spec.json"],
+      "profiles": {"driver": {"protocols": ["transfer"]}},
+      "checks": [{"file": "entry.c", "function": "small", "profile": "driver"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "capacity.api",
+      "version": "1",
+      "functions": [{"symbol": "c:@F@start", "effects": [], "accesses": [], "assumption": "device.model"}]
+    },
+    "entry.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "entry.c", "sha1": "0d99dc0273bd23ca26da0dae836757307c9cde8e"}],
+        "functions": [
+          {
+            "symbol": "c:@F@small",
+            "name": "small",
+            "file": "entry.c",
+            "first": 1,
+            "last": 1,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 1,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 1,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 1,
+                        "symbol": "c:entry.c@264@F@small@t",
+                        "pointer": false,
+                        "storagePermission": "writable",
+                        "storageAlignment": 4,
+                        "storageBytes": 4,
+                        "value": {"kind": "unknown"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 1,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 1,
+                        "symbol": "c:entry.c@283@F@small@b",
+                        "pointer": false,
+                        "storagePermission": "writable",
+                        "storageAlignment": 1,
+                        "storageBytes": 3,
+                        "value": {"kind": "unknown"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 1,
+                    "children": [
+                      {
+                        "kind": "call",
+                        "line": 1,
+                        "symbol": "c:@F@start",
+                        "site": 298,
+                        "void": false,
+                        "returnsInt": true,
+                        "returnsPointer": false,
+                        "arguments": [
+                          {"kind": "address", "symbol": "c:entry.c@264@F@small@t"},
+                          {"kind": "address", "symbol": "c:entry.c@283@F@small@b"}
+                        ],
+                        "argumentValues": [{"kind": "unknown"}, {"kind": "unknown"}]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "calls": [{"line": 1, "symbol": "c:@F@start"}]
+          }
+        ]
+      }
+    },
+    "spec.json": {
+      "schemaVersion": 1,
+      "kind": "protocols",
+      "id": "capacity.spec",
+      "version": "1",
+      "machines": [
+        {
+          "id": "transfer",
+          "states": ["ready", "busy"],
+          "initial": "ready",
+          "terminal": ["ready"],
+          "operations": [
+            {
+              "symbol": "c:@F@start",
+              "argument": 1,
+              "from": ["ready"],
+              "outcomes": [
+                {
+                  "result": "zero",
+                  "to": "busy",
+                  "borrow": {"argument": 2, "mode": "read", "minBytes": 16}
+                },
+                {"result": "nonzero", "to": "ready"}
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "texts": {"entry.c": "entry.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: violation (accepted: false)",
+    "entry.c:1: buffer is smaller than the required borrow capacity [BORROW_CAPACITY_REQUIREMENT]",
+    "entry.c:1: external assumption is not accepted by the project: device.model [UNACCEPTED_ASSUMPTION]"
+  ]
+}

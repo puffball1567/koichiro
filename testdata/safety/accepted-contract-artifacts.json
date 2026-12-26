@@ -1,0 +1,49 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "artifact.test",
+      "sources": ["entry.c.koir.json"],
+      "contracts": ["api.json"],
+      "profiles": {"safe": {"forbid": ["heap_allocate"]}},
+      "checks": [{"file": "entry.c", "function": "entry", "profile": "safe"}],
+      "acceptedAssumptions": ["api.behavior"]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "artifact.api",
+      "version": "1",
+      "functions": [{"symbol": "c:@F@external_api", "effects": [], "assumption": "api.behavior"}],
+      "artifacts": [
+        {
+          "path": "library.bin",
+          "role": "external-artifact",
+          "sha1": "518bafdc2ca04096676134299955bcffdc080b3a"
+        }
+      ]
+    },
+    "entry.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "entry.c", "sha1": "0d99dc0273bd23ca26da0dae836757307c9cde8e"}],
+        "functions": [
+          {
+            "symbol": "c:@F@entry",
+            "name": "entry",
+            "file": "entry.c",
+            "first": 3,
+            "last": 3,
+            "calls": [{"line": 3, "symbol": "c:@F@external_api"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"library.bin": "library.bin\n", "entry.c": "entry.c\n"},
+  "status": 0,
+  "output": ["koichiro source effects: conditional (accepted: true)"]
+}

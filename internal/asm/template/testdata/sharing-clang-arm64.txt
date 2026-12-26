@@ -1,0 +1,81 @@
+Each statement, and what the compiler makes of its template.
+----
+ { __asm__ volatile("BEGIN[%0 ; %1]END" : "=r"(i) : "r"(c) : ); return i + j + (int)l; }
+=>
+x9 ; x0
+----
+ { __asm__ volatile("BEGIN[%0 ; %1]END" : "=&r"(i) : "r"(c) : ); return i + j + (int)l; }
+=>
+x9 ; x0
+----
+ { __asm__ volatile("BEGIN[%0 ; %1]END" : "+r"(i) : "r"(i) : ); return i + j + (int)l; }
+=>
+x2 ; x2
+----
+ { __asm__ volatile("BEGIN[%0 ; %1]END" : "+&r"(i) : "r"(i) : ); return i + j + (int)l; }
+=>
+x9 ; x2
+----
+ { __asm__ volatile("BEGIN[%0 ; %1]END" : "=r"(i) : "m"(*p) : ); return i + j + (int)l; }
+=>
+x8 ; [x5]
+----
+ { __asm__ volatile("BEGIN[%0 ; %1]END" : "=&r"(i) : "m"(*p) : ); return i + j + (int)l; }
+=>
+x8 ; [x5]
+----
+ { __asm__ volatile("BEGIN[%0 ; %1 ; %2]END" : "=r"(i) : "m"(*b), "r"(s) : ); return i + j + (int)l; }
+=>
+x8 ; [x7] ; x1
+----
+ { __asm__ volatile("BEGIN[%0 ; %1]END" : "=&r,r"(i) : "r,r"(c) : ); return i + j + (int)l; }
+=>
+x9 ; x0
+----
+ { __asm__ volatile("BEGIN[%0 ; %1]END" : "=r,&r"(i) : "r,r"(c) : ); return i + j + (int)l; }
+=>
+x9 ; x0
+----
+ { __asm__ volatile("BEGIN[%0 ; %1 ; %2]END" : "=r"(i) : "0"(j), "r"(j) : ); return i + j + (int)l; }
+=>
+x3 ; x3 ; x3
+----
+ { __asm__ volatile("BEGIN[%0 ; %1 ; %2]END" : "=&r"(i) : "0"(j), "r"(j) : ); return i + j + (int)l; }
+=>
+x9 ; x9 ; x3
+----
+ { __asm__ volatile("BEGIN[%0 ; %1 ; %2 ; %3]END" : "=r"(i) : "r"(c), "r"(s), "r"(l) : ); return i + j + (int)l; }
+=>
+x9 ; x0 ; x1 ; x4
+----
+ { __asm__ volatile("BEGIN[%0 ; %1]END" : "=r"(i), "+r"(c) :  : ); return i + j + (int)l; }
+=>
+x9 ; x0
+----
+ { __asm__ volatile("BEGIN[%0 ; %1]END" : "+r"(c), "=r"(i) :  : ); return i + j + (int)l; }
+=>
+x0 ; x9
+----
+ { __asm__ volatile("BEGIN[%0 ; %1]END" : "=&r"(i), "+r"(c) :  : ); return i + j + (int)l; }
+=>
+x9 ; x0
+----
+ { __asm__ volatile("BEGIN[%0 ; %1]END" : "=r"(i), "+&r"(c) :  : ); return i + j + (int)l; }
+=>
+x9 ; x0
+----
+ { __asm__ volatile("BEGIN[%0 ; %1]END" : "=r"(i), "+m"(*p) :  : ); return i + j + (int)l; }
+=>
+x8 ; [x5]
+----
+ { __asm__ volatile("BEGIN[%0 ; %1]END" : "=r"(i), "=m"(*b) :  : ); return i + j + (int)l; }
+=>
+x9 ; [x7]
+----
+ { __asm__ volatile("BEGIN[%0 ; %1 ; %2 ; %3]END" : "=r"(i), "=r"(c) : "1"(c), "r"(s) : ); return i + j + (int)l; }
+=>
+x9 ; x0 ; x0 ; x1
+----
+ { __asm__ volatile("BEGIN[%0 ; %1 ; %2 ; %3]END" : "=w"(d) : "w"(d), "w"(e), "r"(c) : ); return i + j + (int)l; }
+=>
+v0 ; v0 ; v1 ; x9

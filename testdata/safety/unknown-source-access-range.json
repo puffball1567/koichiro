@@ -1,0 +1,84 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "source.access",
+      "sources": ["t280_fixed_type_query.c.koir.json"],
+      "profiles": {"main": {"memoryAccess": true}},
+      "checks": [{"file": "t280_fixed_type_query.c", "function": "expression_index", "profile": "main"}]
+    },
+    "t280_fixed_type_query.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t280_fixed_type_query.c",
+            "sha1": "2f6b224cc48e5b11e8fb5af9d5f29fe0ced9b102"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@expression_index",
+            "name": "expression_index",
+            "file": "t280_fixed_type_query.c",
+            "first": 22,
+            "last": 22,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 22,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 22,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 22,
+                        "symbol": "c:t280_fixed_type_query.c@1278@F@expression_index@a",
+                        "pointer": false,
+                        "storagePermission": "writable",
+                        "storageAlignment": 1,
+                        "storageBytes": 16,
+                        "value": {"kind": "unknown"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 22,
+                    "children": [
+                      {
+                        "kind": "memory",
+                        "line": 22,
+                        "value": {
+                          "kind": "address",
+                          "symbol": "c:t280_fixed_type_query.c@1278@F@expression_index@a",
+                          "offsets": [null]
+                        },
+                        "mode": "read",
+                        "optional": false,
+                        "accessBytes": 1,
+                        "accessAlignment": 1
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t280_fixed_type_query.c": "t280_fixed_type_query.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    "t280_fixed_type_query.c:22: source memory access range or alignment is not established [UNKNOWN_SOURCE_ACCESS_RANGE]"
+  ]
+}

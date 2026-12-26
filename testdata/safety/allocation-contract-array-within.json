@@ -1,0 +1,93 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "alloc.test",
+      "sources": ["t298_allocation_contract.c.koir.json"],
+      "contracts": ["api.json"],
+      "profiles": {"p": {"memoryAccess": true}},
+      "checks": [{"file": "t298_allocation_contract.c", "function": "array_within", "profile": "p"}],
+      "acceptedAssumptions": ["alloc.model"]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "alloc.api",
+      "version": "1",
+      "functions": [
+        {
+          "symbol": "c:@F@get_array",
+          "effects": [],
+          "accesses": [],
+          "assumption": "alloc.model",
+          "allocates": {"sizeArgument": 2, "countArgument": 1, "alignment": 16, "releasedBy": ["c:@F@put"]}
+        },
+        {
+          "symbol": "c:@F@put",
+          "effects": [],
+          "accesses": [{"argument": 1, "mode": "release"}],
+          "assumption": "alloc.model"
+        }
+      ]
+    },
+    "t298_allocation_contract.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t298_allocation_contract.c",
+            "sha1": "48e29f99b91de7337a4ba399372192dfe8c90021"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@array_within",
+            "name": "array_within",
+            "file": "t298_allocation_contract.c",
+            "first": 16,
+            "last": 16,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 16,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 16,
+                    "children": [
+                      {
+                        "kind": "sequence",
+                        "line": 16,
+                        "children": [
+                          {
+                            "kind": "call",
+                            "line": 16,
+                            "symbol": "c:@F@get_array",
+                            "site": 777,
+                            "void": false,
+                            "returnsInt": false,
+                            "returnsPointer": true,
+                            "arguments": [{"kind": "value", "constant": 4}, {"kind": "value", "constant": 4}],
+                            "argumentValues": [{"kind": "unknown"}, {"kind": "unknown"}]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "calls": [{"line": 16, "symbol": "c:@F@get_array"}, {"line": 16, "symbol": "c:@F@put"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t298_allocation_contract.c": "t298_allocation_contract.c\n"},
+  "status": 0,
+  "output": ["koichiro source effects: conditional (accepted: true)"]
+}

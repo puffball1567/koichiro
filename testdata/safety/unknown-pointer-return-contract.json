@@ -1,0 +1,101 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "return.test",
+      "sources": ["t279_return_pointer_offset.c.koir.json"],
+      "contracts": ["api.json"],
+      "profiles": {"main": {"memoryAccess": true}},
+      "checks": [{"file": "t279_return_pointer_offset.c", "function": "unknown", "profile": "main"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "return.api",
+      "version": "1",
+      "functions": [
+        {
+          "symbol": "c:@F@view",
+          "effects": [],
+          "accesses": [],
+          "assumption": "api.behavior",
+          "returnPointer": {"argument": 1}
+        }
+      ]
+    },
+    "t279_return_pointer_offset.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t279_return_pointer_offset.c",
+            "sha1": "396e89f877929af5c8cbe2c941a62c3d8ad2f68e"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@unknown",
+            "name": "unknown",
+            "file": "t279_return_pointer_offset.c",
+            "first": 16,
+            "last": 16,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 16,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 16,
+                    "children": [
+                      {
+                        "kind": "sequence",
+                        "line": 16,
+                        "children": [
+                          {
+                            "kind": "sequence",
+                            "line": 16,
+                            "children": [
+                              {
+                                "kind": "call",
+                                "line": 16,
+                                "symbol": "c:@F@view",
+                                "site": 856,
+                                "void": false,
+                                "returnsInt": false,
+                                "returnsPointer": true,
+                                "arguments": [
+                                  {
+                                    "kind": "pointer",
+                                    "symbol": "c:t279_return_pointer_offset.c@839@F@unknown@p"
+                                  }
+                                ],
+                                "argumentValues": [{"kind": "unknown"}]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "calls": [{"line": 16, "symbol": "c:@F@view"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t279_return_pointer_offset.c": "t279_return_pointer_offset.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    "t279_return_pointer_offset.c:16: returnPointer argument origin and position are not established [UNKNOWN_POINTER_RETURN_CONTRACT]",
+    "t279_return_pointer_offset.c:16: external assumption is not accepted by the project: api.behavior [UNACCEPTED_ASSUMPTION]"
+  ]
+}

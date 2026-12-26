@@ -1,0 +1,162 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "return.test",
+      "sources": ["t288_conditional_pointer_calls.c.koir.json"],
+      "contracts": ["api.json"],
+      "acceptedAssumptions": ["api.behavior"],
+      "profiles": {"main": {"memoryAccess": true}},
+      "checks": [{"file": "t288_conditional_pointer_calls.c", "function": "nullable", "profile": "main"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "return.api",
+      "version": "1",
+      "functions": [
+        {
+          "symbol": "c:@F@view",
+          "effects": [],
+          "accesses": [],
+          "assumption": "api.behavior",
+          "returnPointer": {"argument": 1}
+        }
+      ]
+    },
+    "t288_conditional_pointer_calls.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t288_conditional_pointer_calls.c",
+            "sha1": "bff566f1028b38c9b6114181753aacbb2d78d694"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@nullable",
+            "name": "nullable",
+            "file": "t288_conditional_pointer_calls.c",
+            "first": 18,
+            "last": 18,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 18,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 18,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 18,
+                        "symbol": "c:t288_conditional_pointer_calls.c@1168@F@nullable@a",
+                        "pointer": false,
+                        "storagePermission": "writable",
+                        "storageAlignment": 1,
+                        "storageBytes": 8,
+                        "value": {"kind": "unknown"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 18,
+                    "children": [
+                      {
+                        "kind": "sequence",
+                        "line": 18,
+                        "children": [
+                          {
+                            "kind": "if",
+                            "line": 18,
+                            "condition": "unknown",
+                            "then": {
+                              "kind": "sequence",
+                              "line": 18,
+                              "children": [
+                                {
+                                  "kind": "call",
+                                  "line": 18,
+                                  "symbol": "c:@F@view",
+                                  "site": 1190,
+                                  "void": false,
+                                  "returnsInt": false,
+                                  "returnsPointer": true,
+                                  "arguments": [
+                                    {
+                                      "kind": "address",
+                                      "symbol": "c:t288_conditional_pointer_calls.c@1168@F@nullable@a"
+                                    }
+                                  ],
+                                  "argumentValues": [{"kind": "unknown"}]
+                                }
+                              ]
+                            },
+                            "else": {
+                              "kind": "sequence",
+                              "line": 18,
+                              "children": [
+                                {
+                                  "kind": "pointerResult",
+                                  "line": 18,
+                                  "value": {"kind": "lastPointer"}
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "kind": "declare",
+                            "line": 18,
+                            "symbol": "c:t288_conditional_pointer_calls.c@1178@F@nullable@p",
+                            "pointer": true,
+                            "storagePermission": "writable",
+                            "storageAlignment": 8,
+                            "storageBytes": 8,
+                            "value": {"kind": "lastPointer"}
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 18,
+                    "children": [
+                      {
+                        "kind": "return",
+                        "line": 18,
+                        "value": {
+                          "kind": "choice",
+                          "condition": {
+                            "kind": "pointerTruth",
+                            "value": {
+                              "kind": "pointer",
+                              "symbol": "c:t288_conditional_pointer_calls.c@1178@F@nullable@p"
+                            }
+                          },
+                          "then": {"kind": "unknown"},
+                          "else": {"kind": "constant", "value": "zero"}
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "calls": [{"line": 18, "symbol": "c:@F@view"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t288_conditional_pointer_calls.c": "t288_conditional_pointer_calls.c\n"},
+  "status": 0,
+  "output": ["koichiro source effects: conditional (accepted: true)"]
+}

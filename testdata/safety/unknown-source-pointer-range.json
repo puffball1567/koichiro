@@ -1,0 +1,69 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "source.access",
+      "sources": ["t269_pointer_formation.c.koir.json"],
+      "profiles": {"main": {"memoryAccess": true}},
+      "checks": [{"file": "t269_pointer_formation.c", "function": "origin", "profile": "main"}]
+    },
+    "t269_pointer_formation.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t269_pointer_formation.c",
+            "sha1": "6fbfd03312e187ad249012fed9b74a9bf2b846db"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@origin",
+            "name": "origin",
+            "file": "t269_pointer_formation.c",
+            "first": 13,
+            "last": 13,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 13,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 13,
+                    "children": [
+                      {
+                        "kind": "sequence",
+                        "line": 13,
+                        "children": [
+                          {
+                            "kind": "pointerFormation",
+                            "line": 13,
+                            "value": {
+                              "kind": "pointer",
+                              "symbol": "c:t269_pointer_formation.c@608@F@origin@p"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t269_pointer_formation.c": "t269_pointer_formation.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    "t269_pointer_formation.c:13: pointer formation must stay within storage or one past its end [UNKNOWN_SOURCE_POINTER_RANGE]"
+  ]
+}

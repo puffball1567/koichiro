@@ -1,0 +1,83 @@
+name: Assembly
+
+# Compares what koichiro says of machine instructions with what processors do: tests/asm/execute runs
+# each instruction on every supported target and looks for changes and accesses that are not claimed.
+# The summary of a run has the numbers of instructions that agree, fail and are not supported.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'internal/asm/**'
+      - 'tests/asm/**'
+      - 'tools/asmgen/**'
+      - 'third_party/**'
+      - 'go.mod'
+      - '.github/workflows/asm.yml'
+  pull_request:
+    paths:
+      - 'internal/asm/**'
+      - 'tests/asm/**'
+      - 'tools/asmgen/**'
+      - 'third_party/**'
+      - 'go.mod'
+      - '.github/workflows/asm.yml'
+  workflow_dispatch:
+  schedule:
+    # The processors behind the runners change, and with them the instructions that can be run.
+    - cron: '17 4 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: asm-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  execute:
+    strategy:
+      fail-fast: false
+      matrix:
+        # macOS runners are often not available for a long time: they are left out of pull requests
+        # and pushes, and used in the weekly run and on request.
+        target: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+          && '["linux-x86_64", "linux-arm64", "windows-x86_64", "windows-arm64", "macos-x86_64", "macos-arm64"]'
+          || '["linux-x86_64", "linux-arm64", "windows-x86_64", "windows-arm64"]') }}
+    runs-on: >-
+      ${{ fromJSON('{"linux-x86_64": "ubuntu-24.04", "linux-arm64": "ubuntu-24.04-arm",
+      "windows-x86_64": "windows-2025", "windows-arm64": "windows-11-arm",
+      "macos-x86_64": "macos-15-intel", "macos-arm64": "macos-15"}')[matrix.target] }}
+    timeout-minutes: 60
+    name: ${{ matrix.target }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Versions
+        # clang is part of every one of these runner images
+        run: go version && clang --version
+
+      - name: Test
+        run: go vet ./internal/asm/... ./tests/asm/... && go test ./internal/asm/... ./tests/asm/...
+
+      - name: Run the instructions
+        run: go run ./tests/asm/execute -list all -summary "$GITHUB_STEP_SUMMARY" -json "results-${{ matrix.target }}.json"
+
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results-${{ matrix.target }}
+          path: results-*.json
+          if-no-files-found: ignore

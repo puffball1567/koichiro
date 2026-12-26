@@ -1,0 +1,175 @@
+{
+  "schemaVersion": 0,
+  "file": "lib.c",
+  "adopted": true,
+  "resources": [
+    {
+      "name": "node",
+      "free": [
+        "free"
+      ],
+      "line": 4
+    }
+  ],
+  "functions": [
+    {
+      "name": "make_node",
+      "line": 7,
+      "facts": {
+        "symbol": "c:@F@make_node"
+      },
+      "ownsReturn": true,
+      "body": [
+        {
+          "op": "alloc",
+          "line": 8,
+          "var": {
+            "name": "p",
+            "id": "c:lib.c@125@F@make_node@p"
+          },
+          "resource": "node"
+        },
+        {
+          "op": "ownedReturn",
+          "line": 9,
+          "var": {
+            "name": "p",
+            "id": "c:lib.c@125@F@make_node@p"
+          },
+          "what": "variable"
+        },
+        {
+          "op": "return",
+          "line": 9,
+          "var": {
+            "name": "p",
+            "id": "c:lib.c@125@F@make_node@p"
+          }
+        }
+      ]
+    },
+    {
+      "name": "drop_node",
+      "line": 13,
+      "facts": {
+        "symbol": "c:@F@drop_node",
+        "paramContracts": [
+          {
+            "contract": "frees"
+          }
+        ]
+      },
+      "params": [
+        {
+          "contract": "frees",
+          "var": {
+            "name": "p",
+            "id": "c:lib.c@210@F@drop_node@p"
+          }
+        }
+      ],
+      "calls": [
+        {
+          "line": 14,
+          "kind": "known",
+          "callee": "free",
+          "symbol": "c:@F@free"
+        }
+      ],
+      "body": [
+        {
+          "op": "free",
+          "line": 14,
+          "var": {
+            "name": "p",
+            "id": "c:lib.c@210@F@drop_node@p"
+          },
+          "by": "free"
+        }
+      ]
+    },
+    {
+      "name": "retire_node",
+      "line": 18,
+      "facts": {
+        "symbol": "c:@F@retire_node",
+        "paramContracts": [
+          {
+            "contract": "frees"
+          }
+        ]
+      },
+      "params": [
+        {
+          "contract": "frees",
+          "var": {
+            "name": "p",
+            "id": "c:lib.c@269@F@retire_node@p"
+          }
+        }
+      ],
+      "calls": [
+        {
+          "line": 19,
+          "kind": "contracted",
+          "callee": "drop_node",
+          "symbol": "c:@F@drop_node"
+        }
+      ],
+      "body": [
+        {
+          "op": "free",
+          "line": 19,
+          "var": {
+            "name": "p",
+            "id": "c:lib.c@269@F@retire_node@p"
+          }
+        }
+      ]
+    }
+  ],
+  "facts": {
+    "localPtrVars": [
+      "c:lib.c@125@F@make_node@p"
+    ],
+    "contracts": [
+      {
+        "fn": "make_node",
+        "effect": "@owns",
+        "symbol": "c:@F@make_node",
+        "external": true,
+        "file": "lib.c",
+        "line": 7,
+        "hasBody": true
+      },
+      {
+        "fn": "drop_node",
+        "effect": "@frees",
+        "param": "p",
+        "positions": [
+          0
+        ],
+        "symbol": "c:@F@drop_node",
+        "at": "$1",
+        "external": true,
+        "file": "lib.c",
+        "line": 13,
+        "hasBody": true
+      },
+      {
+        "fn": "retire_node",
+        "effect": "@frees",
+        "param": "p",
+        "positions": [
+          0
+        ],
+        "symbol": "c:@F@retire_node",
+        "at": "$1",
+        "external": true,
+        "file": "lib.c",
+        "line": 18,
+        "hasBody": true
+      }
+    ]
+  }
+}

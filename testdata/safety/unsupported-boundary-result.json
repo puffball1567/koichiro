@@ -1,0 +1,131 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "borrow.test",
+      "sources": ["t242_boundary_results.c.koir.json"],
+      "contracts": ["api.json"],
+      "protocols": ["device.json"],
+      "profiles": {"driver": {"protocols": ["transfer"]}},
+      "checks": [{"file": "t242_boundary_results.c", "function": "void_call", "profile": "driver"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "synthetic.async.api",
+      "version": "1",
+      "functions": [{"symbol": "c:@F@try_start", "effects": [], "assumption": "transfer.model"}]
+    },
+    "device.json": {
+      "schemaVersion": 1,
+      "kind": "protocols",
+      "id": "synthetic.async",
+      "version": "1",
+      "machines": [
+        {
+          "id": "transfer",
+          "states": ["new", "ready", "busy"],
+          "initial": "new",
+          "terminal": ["ready"],
+          "operations": [
+            {
+              "symbol": "c:@F@try_start",
+              "argument": 1,
+              "from": ["ready"],
+              "outcomes": [{"result": "zero", "to": "busy"}, {"result": "nonzero", "to": "ready"}]
+            }
+          ],
+          "boundaries": [
+            {
+              "symbol": "c:@F@void_result",
+              "argument": 1,
+              "entry": {"state": "ready", "borrow": null},
+              "outcomes": [
+                {
+                  "result": "zero",
+                  "exit": {"state": "busy", "borrow": {"argument": 2, "mode": "read"}}
+                },
+                {"result": "nonzero", "exit": {"state": "ready", "borrow": null}}
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "t242_boundary_results.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t242_boundary_results.c",
+            "sha1": "40dfa3d665a56d61fc590a389fcf2fa20ec77e80"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@void_result",
+            "name": "void_result",
+            "file": "t242_boundary_results.c",
+            "first": 28,
+            "last": 28,
+            "order": {"parameters": [], "body": {"kind": "scope", "line": 28, "children": []}}
+          },
+          {
+            "symbol": "c:@F@cast_result",
+            "name": "cast_result",
+            "file": "t242_boundary_results.c",
+            "first": 29,
+            "last": 31,
+            "calls": [{"line": 30, "symbol": "c:@F@try_start"}]
+          },
+          {
+            "symbol": "c:@F@void_call",
+            "name": "void_call",
+            "file": "t242_boundary_results.c",
+            "first": 91,
+            "last": 93,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 91,
+                "children": [
+                  {
+                    "kind": "call",
+                    "line": 92,
+                    "symbol": "c:@F@void_result",
+                    "site": 3330,
+                    "void": true,
+                    "returnsInt": false,
+                    "returnsPointer": false,
+                    "arguments": [
+                      {
+                        "kind": "address",
+                        "symbol": "c:t242_boundary_results.c@3282@F@void_call@t"
+                      },
+                      {
+                        "kind": "address",
+                        "symbol": "c:t242_boundary_results.c@3301@F@void_call@b"
+                      }
+                    ],
+                    "argumentValues": [{"kind": "unknown"}, {"kind": "unknown"}]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t242_boundary_results.c": "t242_boundary_results.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    "t242_boundary_results.c:28: result-dependent boundary requires an int-returning implementation [UNSUPPORTED_BOUNDARY_RESULT]",
+    "t242_boundary_results.c:28: boundary requires tracked pointer origins [UNKNOWN_BOUNDARY_ARGUMENT]"
+  ]
+}

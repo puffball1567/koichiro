@@ -19,7 +19,7 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: OS, Nim version, and for the MCP server the Node version and MCP client.
+      description: OS, Go version if you built koichiro yourself, and for the MCP server the Node version and MCP client.
     validations:
       required: true
   - type: textarea

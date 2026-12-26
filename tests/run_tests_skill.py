@@ -52,16 +52,17 @@ with tempfile.TemporaryDirectory(prefix='skill-', dir=repo / 'tmp') as work:
             assert found == ([] if want == 'clean' else sorted(want.split())), (page.name, n, found)
             passed(f'example {n + 1} of {page.name}: {want}')
 
-sources = {name: read(repo / 'src' / name) for name in
-           ['analyze.nim', 'analyze_locks.nim', 'analyze_counts.nim', 'safety_check.nim',
-            'protocol_check.nim']}
+def sources(package):
+    return ''.join(read(path) for path in sorted((repo / 'internal' / package).glob('*.go'))
+                   if not path.name.endswith('_test.go'))
+
+
 # every quoted word that reads as a finding code; the second set is the engine's own tags
 issue = r'"([A-Z]+(?:_[A-Z]+)+|LEAK)"'
 internal = {'NO_DESTRUCTOR', 'NO_DESTRUCTOR_INIT', 'CTOR_ELSEWHERE'}
 findings, safety = read(skill / 'references/findings.md'), read(skill / 'references/safety-findings.md')
-for names, page, where in [(['analyze.nim', 'analyze_locks.nim', 'analyze_counts.nim'], 'findings.md', findings),
-                           (['safety_check.nim', 'protocol_check.nim'], 'safety-findings.md', safety)]:
-    codes = set().union(*(re.findall(issue, sources[n]) for n in names)) - internal
+for package, page, where in [('engine', 'findings.md', findings), ('safety', 'safety-findings.md', safety)]:
+    codes = set(re.findall(issue, sources(package))) - internal
     assert len(codes) > 60, (page, len(codes))
     covered = lambda c: ('`' + c + '`' in where or page == 'safety-findings.md' and
                          (re.match(r'(UNKNOWN|UNSUPPORTED|UNRESOLVED|UNMODELED)_', c) or
@@ -70,11 +71,9 @@ for names, page, where in [(['analyze.nim', 'analyze_locks.nim', 'analyze_counts
     assert not missing, (page, missing)
     passed(f'{len(codes)} finding codes in {page}')
 
-spelled = set(re.findall(r'of "(@[a-z_]+)"', read(repo / 'src/read_annotations.nim')))
-for plugin in (repo / 'src/annotations').glob('*.nim'):
-    spelled |= set(re.findall(r'register\w+\("(@[a-z_]+)"', read(plugin)))
+spelled = set(re.findall(r'(?:case |register\w+\(|, )"(@[a-z_]+)"', sources('cfront')))
 annotations = read(skill / 'references/annotations.md') + read(skill / 'references/safety.md')
-missing = sorted(a for a in spelled - {'@kenbi'} if not re.search(re.escape(a) + r'\b', annotations))
+missing = sorted(a for a in spelled - {'@kenbi', '@const', '@opaque'} if not re.search(re.escape(a) + r'\b', annotations))
 assert len(spelled) > 40 and not missing, missing
 passed(f'{len(spelled)} annotations')
 

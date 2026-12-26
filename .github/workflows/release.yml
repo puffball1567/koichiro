@@ -2,13 +2,13 @@ name: Release binaries
 
 # Builds koichiro for Linux, macOS and Windows from a release tag, runs every test suite on each,
 # and attaches the three archives and their checksums to the release of that tag. On a pull
-# request that changes this file or the Nim setup the archives are built and tested but not published.
+# request that changes this file the archives are built and tested but not published.
 
 on:
   push:
     tags: ['v*']
   pull_request:
-    paths: ['.github/workflows/release.yml', '.github/actions/**']
+    paths: ['.github/workflows/release.yml']
 
 permissions:
   contents: write
@@ -34,12 +34,14 @@ jobs:
     env:
       PYTHONUTF8: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - name: Install Nim
-        uses: ./.github/actions/setup-nim
+      - name: Install Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.12'
 
@@ -54,9 +56,10 @@ jobs:
 
       - name: Build
         run: |
-          nimble build -d:release -y
+          CGO_ENABLED=0 go build -trimpath -o . .
+          go build -trimpath -o . ./cmd/koichiro-c
           ./koichiro --version
-          version=$(grep '^version' koichiro.nimble | cut -d'"' -f2)
+          version=$(./koichiro --version | head -1 | cut -d' ' -f2)
           echo "VERSION=$version" >> "$GITHUB_ENV"
           # a tag must name the version the sources declare
           if [ "${GITHUB_REF_TYPE}" = tag ] && [ "${GITHUB_REF_NAME}" != "v$version" ]; then
@@ -64,20 +67,20 @@ jobs:
           fi
 
       - name: Test (engine, C/C++ and --safety suites)
-        run: nimble testall
+        run: go vet ./... && go test ./... && python3 tests/run_all.py
 
       - name: Package
         run: |
           name="koichiro-$VERSION-${{ matrix.target }}"
           mkdir -p "dist/$name/licenses" "dist/$name/contracts"
-          if [ "$RUNNER_OS" = Windows ]; then cp koichiro.exe "dist/$name/"; else cp koichiro "dist/$name/"; fi
+          if [ "$RUNNER_OS" = Windows ]; then cp koichiro.exe koichiro-c.exe "dist/$name/"; else cp koichiro koichiro-c "dist/$name/"; fi
           cp LICENSE.md README.md CHANGELOG.md THIRD_PARTY_NOTICES.md "dist/$name/"
-          cp licenses/Nim-copying.txt licenses/checksums-LICENSE.txt "dist/$name/licenses/"
+          cp licenses/Go-LICENSE.txt "dist/$name/licenses/"
           cp contracts/*.json "dist/$name/contracts/"
           mkdir "dist/$name/skill" && cp -r integrations/agent/koichiro "dist/$name/skill/"
           cd dist
           if [ "$RUNNER_OS" = Windows ]; then
-            objdump -p "$name/koichiro.exe" | grep "DLL Name" || true   # what the binary needs at run time
+            objdump -p "$name/koichiro-c.exe" | grep "DLL Name" || true   # what the binary needs at run time
             7z a -bso0 "$name.zip" "$name"
           else
             tar czf "$name.tar.gz" "$name"
@@ -92,7 +95,7 @@ jobs:
           ./koichiro-*/koichiro --version
           ./koichiro-*/koichiro ../tests/c/t329_refcount_clean.c
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ matrix.target }}
           path: dist/*
@@ -106,7 +109,7 @@ jobs:
     if: always() && github.ref_type == 'tag'
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: dist
           merge-multiple: true

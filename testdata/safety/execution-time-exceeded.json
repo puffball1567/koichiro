@@ -1,0 +1,56 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "timing.test",
+      "sources": ["t303_execution_time.c.koir.json"],
+      "timing": ["timing.json"],
+      "profiles": {"p": {"maxExecutionTime": {"value": 1000, "unit": "cycles"}}},
+      "checks": [{"file": "t303_execution_time.c", "function": "slow_handler", "profile": "p"}]
+    },
+    "t303_execution_time.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "t303_execution_time.c", "sha1": "2105eb0179d48dab73d9153510df20ca1c1cef2a"}],
+        "functions": [
+          {
+            "symbol": "c:@F@slow_handler",
+            "name": "slow_handler",
+            "file": "t303_execution_time.c",
+            "first": 4,
+            "last": 4
+          }
+        ]
+      }
+    },
+    "timing.json": {
+      "schemaVersion": 1,
+      "kind": "timing",
+      "id": "board.timing",
+      "version": "1",
+      "assumption": "wcet.analysis",
+      "artifact": {"path": "firmware.elf", "sha1": "550949824f1de7aeb30db2a21dfe677b3dcade3e"},
+      "sources": [{"path": "t303_execution_time.c", "sha1": "2105eb0179d48dab73d9153510df20ca1c1cef2a"}],
+      "functions": [
+        {
+          "source": "t303_execution_time.c",
+          "name": "slow_handler",
+          "value": 1200,
+          "unit": "cycles",
+          "method": "static-analysis",
+          "tool": "wcet-analyzer"
+        }
+      ]
+    }
+  },
+  "texts": {"firmware.elf": "firmware.elf\n", "t303_execution_time.c": "t303_execution_time.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: violation (accepted: false)",
+    "t303_execution_time.c:4: execution time bound 1200 cycles exceeds the profile's maxExecutionTime of 1000 cycles [EXECUTION_TIME_EXCEEDED]",
+    "t303_execution_time.c:4: external assumption is not accepted by the project: wcet.analysis [UNACCEPTED_ASSUMPTION]"
+  ]
+}

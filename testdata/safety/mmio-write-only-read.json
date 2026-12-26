@@ -1,0 +1,70 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "mmio.test",
+      "sources": ["t300_mmio_registers.c.koir.json"],
+      "protocols": ["device.json"],
+      "profiles": {"p": {"memoryAccess": true}},
+      "checks": [{"file": "t300_mmio_registers.c", "function": "data_read", "profile": "p"}]
+    },
+    "device.json": {
+      "schemaVersion": 1,
+      "kind": "protocols",
+      "id": "mmio.device",
+      "version": "1",
+      "mmio": {
+        "assumption": "dev.registers",
+        "registers": [{"id": "DATA", "address": "0x40001008", "width": 4, "access": "write-only"}]
+      }
+    },
+    "t300_mmio_registers.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "t300_mmio_registers.c", "sha1": "49ed2d2aa77a4267b5b9151320351b8d4a927e43"}],
+        "functions": [
+          {
+            "symbol": "c:@F@data_read",
+            "name": "data_read",
+            "file": "t300_mmio_registers.c",
+            "first": 45,
+            "last": 45,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 45,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 45,
+                    "children": [
+                      {
+                        "kind": "mmio",
+                        "line": 45,
+                        "mode": "read",
+                        "address": 1073745928,
+                        "width": 4,
+                        "operation": "",
+                        "value": null
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t300_mmio_registers.c": "t300_mmio_registers.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: violation (accepted: false)",
+    "t300_mmio_registers.c:45: read of write-only register 'DATA' [MMIO_WRITE_ONLY_READ]"
+  ]
+}

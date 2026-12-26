@@ -1,0 +1,103 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "marks.test",
+      "sources": ["t296_buffer_marks.c.koir.json"],
+      "contracts": ["api.json"],
+      "protocols": ["device.json"],
+      "profiles": {"driver": {"protocols": ["chan"]}},
+      "checks": [{"file": "t296_buffer_marks.c", "function": "send_length_unknown", "profile": "driver"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "marks.api",
+      "version": "1",
+      "functions": [
+        {"symbol": "c:@F@send", "effects": [], "assumption": "chan.model"},
+        {
+          "symbol": "c:@F@prepare",
+          "effects": [],
+          "assumption": "chan.model",
+          "marks": [{"argument": 1, "set": ["prepared"]}]
+        }
+      ],
+      "marks": [{"id": "prepared", "clearedBy": ["write"]}]
+    },
+    "device.json": {
+      "schemaVersion": 1,
+      "kind": "protocols",
+      "id": "marks.device",
+      "version": "1",
+      "machines": [
+        {
+          "id": "chan",
+          "states": ["closed", "ready", "busy"],
+          "initial": "closed",
+          "terminal": ["ready"],
+          "operations": [
+            {
+              "symbol": "c:@F@send",
+              "argument": 1,
+              "from": ["ready"],
+              "outcomes": [{"result": "zero", "to": "busy"}, {"result": "nonzero", "to": "ready"}]
+            }
+          ]
+        }
+      ]
+    },
+    "t296_buffer_marks.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "t296_buffer_marks.c", "sha1": "7e1e6243951e0ea4bd3eaae92eb7f8c642625b58"}],
+        "functions": [
+          {
+            "symbol": "c:@F@send_length_unknown",
+            "name": "send_length_unknown",
+            "file": "t296_buffer_marks.c",
+            "first": 128,
+            "last": 136,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 128,
+                "children": [
+                  {
+                    "kind": "call",
+                    "line": 133,
+                    "symbol": "c:@F@prepare",
+                    "site": 3786,
+                    "void": true,
+                    "returnsInt": false,
+                    "returnsPointer": false,
+                    "arguments": [
+                      {
+                        "kind": "address",
+                        "symbol": "c:t296_buffer_marks.c@3697@F@send_length_unknown@buf"
+                      },
+                      {"kind": "value"}
+                    ],
+                    "argumentValues": [{"kind": "unknown"}, {"kind": "unknown"}]
+                  }
+                ]
+              }
+            },
+            "calls": [{"line": 133, "symbol": "c:@F@prepare"}, {"line": 134, "symbol": "c:@F@send"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t296_buffer_marks.c": "t296_buffer_marks.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    "t296_buffer_marks.c:133: mark operation addresses storage that is not established [UNKNOWN_MARK_TARGET]",
+    "t296_buffer_marks.c:128: external assumption is not accepted by the project: chan.model [UNACCEPTED_ASSUMPTION]"
+  ]
+}

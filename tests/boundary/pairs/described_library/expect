@@ -1,0 +1,3 @@
+app.c: LEAK@8
+app.c: DOUBLE_FREE@9
+app.c: USE_AFTER_FREE@10

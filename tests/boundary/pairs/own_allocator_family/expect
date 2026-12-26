@@ -1,0 +1,2 @@
+app.c: LEAK@5
+app.c: DOUBLE_FREE@6

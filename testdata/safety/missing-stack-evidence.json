@@ -1,0 +1,35 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "stack.test",
+      "sources": ["t302_stack_usage.c.koir.json"],
+      "profiles": {"p": {"maxStackBytes": 64}},
+      "checks": [{"file": "t302_stack_usage.c", "function": "calls_unreported", "profile": "p"}]
+    },
+    "t302_stack_usage.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "t302_stack_usage.c", "sha1": "fff750444a1edb7c663d3e7b492bd22d6647123c"}],
+        "functions": [
+          {
+            "symbol": "c:@F@calls_unreported",
+            "name": "calls_unreported",
+            "file": "t302_stack_usage.c",
+            "first": 15,
+            "last": 15
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t302_stack_usage.c": "t302_stack_usage.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    "t302_stack_usage.c:15: no stack-usage report entry for calls_unreported at t302_stack_usage.c:0 [MISSING_STACK_EVIDENCE]"
+  ]
+}

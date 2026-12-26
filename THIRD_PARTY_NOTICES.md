@@ -1,6 +1,6 @@
 # Third-party material
 
-> **Read this first.** Apart from the two components under "Compiled into the prebuilt binaries",
+> **Read this first.** Apart from the component under "Compiled into the prebuilt binaries",
 > none of the projects listed below is a dependency of koichiro or part of what koichiro does: koichiro
 > does not link, load or bundle any of them. This file is kept as a precaution.
 > The repository contains a few test cases taken from a public-domain test suite, and short
@@ -14,21 +14,15 @@ material is added, it is recorded here in the same commit.
 
 ## Compiled into the prebuilt binaries
 
-The binaries attached to a release are built from koichiro's sources with the Nim compiler, and so
-contain code of the two components below. Their license texts are in each archive, under
-`licenses/`. (libclang is not in the archives: koichiro loads the one installed on the system.)
+The binaries attached to a release are built from koichiro's sources with the Go compiler, and so
+contain code of the component below. Its license text is in each archive, under `licenses/`.
+(libclang is not in the archives: koichiro loads the one installed on the system.)
 
-### Nim runtime and standard library
+### Go runtime and standard library
 
-- Source: <https://github.com/nim-lang/Nim>
-- License: MIT. Copyright (C) 2006-2024 Andreas Rumpf. Text:
-  [licenses/Nim-copying.txt](licenses/Nim-copying.txt).
-
-### checksums
-
-- Source: <https://github.com/nim-lang/checksums> (the SHA-1 of input files)
-- License: MIT. Copyright (c) 2023 Nim Contributors. Text:
-  [licenses/checksums-LICENSE.txt](licenses/checksums-LICENSE.txt).
+- Source: <https://go.dev/>
+- License: BSD 3-Clause. Copyright 2009 The Go Authors. Text:
+  [licenses/Go-LICENSE.txt](licenses/Go-LICENSE.txt).
 
 ## Test cases taken from a public test suite
 
@@ -79,7 +73,7 @@ entry.
   findings; short expressions and function names in the comments and annotation lines of
   `demo/imagemagick/*.h`, the function names `demo/imagemagick/audit.py` searches for, and the
   README in every language; and function names and short expressions naming the code shape a test
-  or rule was made for, in comments in `src/`, `mcp/src/annotations.ts` and `tests/c/t197`,
+  or rule was made for, in comments in `internal/`, `mcp/src/annotations.ts` and `tests/c/t197`,
   `t199`, `t202`, `t208`, `t211`–`t213`, `t215`, `t219`–`t223`, `t225` and `t230`. The test
   inputs are written for koichiro; they reproduce the shape of the code under their own names.
 
@@ -89,7 +83,7 @@ entry.
   [licenses/zlib-LICENSE.txt](licenses/zlib-LICENSE.txt), from the notice in `zlib.h` of zlib 1.2.11.
 - Where quoted: the expansion of zlib's `ZALLOC` macro and the names of its allocator fields, in
   the comments of `demo/zlib/README.md`, `demo/zlib/koichiro_zlib_mem.h`,
-  `tests/c/t204_injected_allocator.c` and `src/frontend_c.nim`. The annotation header names
+  `tests/c/t204_injected_allocator.c`, `internal/cfront/places.go` and `internal/cfront/init.go`. The annotation header names
   zlib's allocator fields; it is not an altered version of zlib.
 
 ### QuickJS (quickjs-ng)
@@ -109,7 +103,7 @@ entry.
   [licenses/jsmn-LICENSE.txt](licenses/jsmn-LICENSE.txt), from <https://github.com/zserge/jsmn>
   commit `25647e692c7906b96ffd2b05ca54c097948e879c`.
 - Where quoted: jsmn's field names and the relations between them (for example
-  `toksuper < toknext <= num_tokens`) in comments in `src/`, `tests/c/t122`–`t132` and
+  `toksuper < toknext <= num_tokens`) in comments in `internal/`, `tests/c/t122`–`t132` and
   `mcp/src/annotations.ts`, and in the README in every language.
 
 ### curl
@@ -129,7 +123,7 @@ entry.
   [licenses/Ring-Buffer-LICENSE.txt](licenses/Ring-Buffer-LICENSE.txt), from
   <https://github.com/AndersKaloer/Ring-Buffer> commit `8de8fff55a0baee4fef2a1c6a82d258a27c3c0ba`.
 - Where quoted: the project's name and its field names `buffer` and `buffer_mask`, naming the
-  power-of-two mask idiom a rule was made for, in comments in `src/` and
+  power-of-two mask idiom a rule was made for, in comments in `internal/` and
   `tests/c/t133_spatial_mask_ring_buffer.c`. The test input is written for koichiro.
 
 ### OpenSSL
@@ -143,7 +137,7 @@ entry.
   `demo/juliet*/CWE125_Out_of_Bounds_Read__heartbleed_cve_2014_0160_08.c`, reproduces the function
   name `tls1_process_heartbeat`, its variable names and the line `memcpy(bp, pl, payload);` of
   OpenSSL 1.0.1; the same identifiers appear in the text generated from it
-  (`demo/juliet/manifest.json`, `mcp/src/generated/*.ts`), in comments in `src/frontend_c.nim` and
+  (`demo/juliet/manifest.json`, `mcp/src/generated/*.ts`), in comments in `internal/cfront/` and
   `tests/c/t158_memcpy_source_read.c`, and as the CVE number in `mcp/test/e2e.test.mjs`.
 - Acknowledgment: the reproduced line and identifiers are software developed by the OpenSSL Project
   for use in the OpenSSL Toolkit (<http://www.openssl.org/>). koichiro includes no other OpenSSL

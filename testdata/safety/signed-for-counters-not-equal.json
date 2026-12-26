@@ -1,0 +1,74 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "counters.test",
+      "sources": ["t297_signed_for_counters.c.koir.json"],
+      "profiles": {"p": {"memoryAccess": true}},
+      "checks": [{"file": "t297_signed_for_counters.c", "function": "not_equal", "profile": "p"}]
+    },
+    "t297_signed_for_counters.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t297_signed_for_counters.c",
+            "sha1": "e57fcc9ed9e313a0c54804865af535c6d2529494"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@not_equal",
+            "name": "not_equal",
+            "file": "t297_signed_for_counters.c",
+            "first": 39,
+            "last": 39,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 39,
+                "children": [
+                  {
+                    "kind": "scope",
+                    "line": 39,
+                    "children": [
+                      {
+                        "kind": "while",
+                        "line": 39,
+                        "condition": "unknown",
+                        "conditionReads": [],
+                        "body": {"kind": "scope", "line": 39, "children": []},
+                        "conditionValue": {
+                          "kind": "!=",
+                          "left": {
+                            "kind": "variable",
+                            "symbol": "c:t297_signed_for_counters.c@2591@F@not_equal@i"
+                          },
+                          "right": {
+                            "kind": "variable",
+                            "symbol": "c:t297_signed_for_counters.c@2566@F@not_equal@n"
+                          }
+                        },
+                        "increment": {"kind": "unknown", "line": 39}
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t297_signed_for_counters.c": "t297_signed_for_counters.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    "t297_signed_for_counters.c:39: unmodeled protocol construct [UNSUPPORTED_PROTOCOL_MODEL]"
+  ]
+}

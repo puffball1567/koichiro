@@ -1,0 +1,123 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "mmio.test",
+      "sources": ["t300_mmio_registers.c.koir.json"],
+      "contracts": ["api.json"],
+      "protocols": ["device.json"],
+      "profiles": {"p": {"memoryAccess": true}},
+      "checks": [{"file": "t300_mmio_registers.c", "function": "start_without_barrier", "profile": "p"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "mmio.api",
+      "version": "1",
+      "functions": [
+        {
+          "symbol": "c:@F@full_barrier",
+          "effects": [],
+          "assumption": "mmio.model",
+          "barrier": ["full"]
+        }
+      ]
+    },
+    "device.json": {
+      "schemaVersion": 1,
+      "kind": "protocols",
+      "id": "mmio.device",
+      "version": "1",
+      "mmio": {
+        "assumption": "dev.registers",
+        "registers": [
+          {
+            "id": "START",
+            "address": "0x40001018",
+            "width": 4,
+            "access": "write-only",
+            "requiresBarrier": "full"
+          }
+        ]
+      }
+    },
+    "t300_mmio_registers.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "t300_mmio_registers.c", "sha1": "49ed2d2aa77a4267b5b9151320351b8d4a927e43"}],
+        "functions": [
+          {
+            "symbol": "c:@F@start_without_barrier",
+            "name": "start_without_barrier",
+            "file": "t300_mmio_registers.c",
+            "first": 80,
+            "last": 80,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 80,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 80,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 80,
+                        "symbol": "c:t300_mmio_registers.c@4886@F@start_without_barrier@d",
+                        "pointer": false,
+                        "storagePermission": "writable",
+                        "storageAlignment": 4,
+                        "storageBytes": 16,
+                        "value": {"kind": "unknown"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "memory",
+                    "line": 80,
+                    "value": {
+                      "kind": "address",
+                      "symbol": "c:t300_mmio_registers.c@4886@F@start_without_barrier@d"
+                    },
+                    "mode": "write",
+                    "optional": false,
+                    "accessBytes": 4,
+                    "accessAlignment": 4
+                  },
+                  {
+                    "kind": "mmio",
+                    "line": 80,
+                    "mode": "write",
+                    "address": 1073745944,
+                    "width": 4,
+                    "operation": "=",
+                    "value": 1
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "symbol": "c:@F@start_barrier_first",
+            "name": "start_barrier_first",
+            "file": "t300_mmio_registers.c",
+            "first": 85,
+            "last": 85,
+            "calls": [{"line": 85, "symbol": "c:@F@full_barrier"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t300_mmio_registers.c": "t300_mmio_registers.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: violation (accepted: false)",
+    "t300_mmio_registers.c:80: write to 'START' may overtake earlier memory writes: no 'full' barrier since the last write on this path [MMIO_BARRIER_REQUIRED]"
+  ]
+}

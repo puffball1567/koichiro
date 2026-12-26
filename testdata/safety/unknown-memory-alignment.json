@@ -1,0 +1,77 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "access.test",
+      "sources": ["t260_access_alignment.c.koir.json"],
+      "contracts": ["api.json"],
+      "profiles": {"main": {"forbid": ["heap_allocate"]}},
+      "checks": [{"file": "t260_access_alignment.c", "function": "weak", "profile": "main"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "access.api",
+      "version": "1",
+      "functions": [
+        {
+          "symbol": "c:@F@consume",
+          "effects": [],
+          "accesses": [{"argument": 1, "mode": "read", "alignment": 8}],
+          "assumption": "api.behavior"
+        }
+      ]
+    },
+    "t260_access_alignment.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t260_access_alignment.c",
+            "sha1": "3399d144d8a1924efed9a6ff4828cc8d632ca07d"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@weak",
+            "name": "weak",
+            "file": "t260_access_alignment.c",
+            "first": 8,
+            "last": 8,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 8,
+                "children": [
+                  {
+                    "kind": "call",
+                    "line": 8,
+                    "symbol": "c:@F@consume",
+                    "site": 396,
+                    "void": true,
+                    "returnsInt": false,
+                    "returnsPointer": false,
+                    "arguments": [{"kind": "address", "symbol": "c:t260_access_alignment.c@384@F@weak@b"}],
+                    "argumentValues": [{"kind": "unknown"}]
+                  }
+                ]
+              }
+            },
+            "calls": [{"line": 8, "symbol": "c:@F@consume"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t260_access_alignment.c": "t260_access_alignment.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    "t260_access_alignment.c:8: memory access alignment requirement is not satisfied or established [UNKNOWN_MEMORY_ALIGNMENT]",
+    "t260_access_alignment.c:8: external assumption is not accepted by the project: api.behavior [UNACCEPTED_ASSUMPTION]"
+  ]
+}

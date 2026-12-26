@@ -1,0 +1,78 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "access.test",
+      "sources": ["t261_pointer_bindings.c.koir.json"],
+      "contracts": ["api.json"],
+      "profiles": {"main": {"forbid": ["heap_allocate"]}},
+      "checks": [{"file": "t261_pointer_bindings.c", "function": "global", "profile": "main"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "access.api",
+      "version": "1",
+      "functions": [
+        {
+          "symbol": "c:@F@consume",
+          "effects": [],
+          "accesses": [{"argument": 1, "mode": "read", "minBytes": 8}],
+          "assumption": "api.behavior"
+        }
+      ]
+    },
+    "t261_pointer_bindings.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t261_pointer_bindings.c",
+            "sha1": "d3fb9ef1b4f7b55f516118dcd84701d04719026b"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@global",
+            "name": "global",
+            "file": "t261_pointer_bindings.c",
+            "first": 22,
+            "last": 22,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 22,
+                "children": [
+                  {
+                    "kind": "pointerStore",
+                    "line": 22,
+                    "symbol": "c:@global_pointer",
+                    "value": {"kind": "address", "symbol": "c:t261_pointer_bindings.c@1815@F@global@a"}
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "symbol": "c:@F@local_parameter",
+            "name": "local_parameter",
+            "file": "t261_pointer_bindings.c",
+            "first": 24,
+            "last": 24,
+            "calls": [{"line": 24, "symbol": "c:@F@consume"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t261_pointer_bindings.c": "t261_pointer_bindings.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    "t261_pointer_bindings.c:22: pointer assignment requires a tracked local or value parameter [UNKNOWN_POINTER_BINDING]"
+  ]
+}

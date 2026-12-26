@@ -1,0 +1,197 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "lifecycle.test",
+      "sources": ["t247_state_effects.c.koir.json"],
+      "contracts": ["api.json"],
+      "protocols": ["device.json"],
+      "profiles": {"driver": {"protocols": ["lifecycle"]}},
+      "checks": [{"file": "t247_state_effects.c", "function": "recursion_bad", "profile": "driver"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "synthetic.lifecycle.api",
+      "version": "1",
+      "functions": [
+        {"symbol": "c:@F@phase_begin", "effects": [], "assumption": "phase.model"},
+        {"symbol": "c:@F@phase_seal", "effects": [], "assumption": "phase.model"}
+      ]
+    },
+    "device.json": {
+      "schemaVersion": 1,
+      "kind": "protocols",
+      "id": "synthetic.lifecycle",
+      "version": "1",
+      "machines": [
+        {
+          "id": "lifecycle",
+          "states": ["new", "preparing", "running", "stopped"],
+          "initial": "new",
+          "terminal": ["stopped"],
+          "operations": [
+            {"symbol": "c:@F@phase_begin", "argument": 1, "from": ["new"], "to": "preparing"},
+            {"symbol": "c:@F@phase_seal", "argument": 1, "from": ["preparing"], "to": "running"}
+          ],
+          "forbidWhile": {"running": ["recurse"]}
+        }
+      ]
+    },
+    "t247_state_effects.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "t247_state_effects.c", "sha1": "049831245c9d1446c2d83872dd264fd277ce2880"}],
+        "functions": [
+          {
+            "symbol": "c:@F@recursive",
+            "name": "recursive",
+            "file": "t247_state_effects.c",
+            "first": 13,
+            "last": 13,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 13,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 13,
+                    "children": [
+                      {
+                        "kind": "if",
+                        "line": 13,
+                        "condition": "unknown",
+                        "then": {
+                          "kind": "sequence",
+                          "line": 13,
+                          "children": [
+                            {
+                              "kind": "call",
+                              "line": 13,
+                              "symbol": "c:@F@recursive",
+                              "site": 586,
+                              "void": true,
+                              "returnsInt": false,
+                              "returnsPointer": false,
+                              "arguments": [{"kind": "value"}],
+                              "argumentValues": [{"kind": "unknown"}]
+                            }
+                          ]
+                        },
+                        "else": {"kind": "sequence", "line": 13, "children": []}
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "symbol": "c:@F@recursion_bad",
+            "name": "recursion_bad",
+            "file": "t247_state_effects.c",
+            "first": 64,
+            "last": 66,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 64,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 65,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 65,
+                        "symbol": "c:t247_state_effects.c@2271@F@recursion_bad@p",
+                        "pointer": false,
+                        "storagePermission": "writable",
+                        "storageAlignment": 4,
+                        "storageBytes": 4,
+                        "value": {"kind": "unknown"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "call",
+                    "line": 65,
+                    "symbol": "c:@F@phase_begin",
+                    "site": 2287,
+                    "void": true,
+                    "returnsInt": false,
+                    "returnsPointer": false,
+                    "arguments": [
+                      {
+                        "kind": "address",
+                        "symbol": "c:t247_state_effects.c@2271@F@recursion_bad@p"
+                      }
+                    ],
+                    "argumentValues": [{"kind": "unknown"}]
+                  },
+                  {
+                    "kind": "call",
+                    "line": 65,
+                    "symbol": "c:@F@phase_seal",
+                    "site": 2304,
+                    "void": true,
+                    "returnsInt": false,
+                    "returnsPointer": false,
+                    "arguments": [
+                      {
+                        "kind": "address",
+                        "symbol": "c:t247_state_effects.c@2271@F@recursion_bad@p"
+                      }
+                    ],
+                    "argumentValues": [{"kind": "unknown"}]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 65,
+                    "children": [
+                      {
+                        "kind": "call",
+                        "line": 65,
+                        "symbol": "c:@F@recursive",
+                        "site": 2320,
+                        "void": true,
+                        "returnsInt": false,
+                        "returnsPointer": false,
+                        "arguments": [{"kind": "value"}],
+                        "argumentValues": [
+                          {
+                            "kind": "variable",
+                            "symbol": "c:t247_state_effects.c@2260@F@recursion_bad@n"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "calls": [
+              {"line": 65, "symbol": "c:@F@phase_begin"},
+              {"line": 65, "symbol": "c:@F@phase_seal"}
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t247_state_effects.c": "t247_state_effects.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: violation (accepted: false)",
+    "t247_state_effects.c:13: effect 'recurse' is forbidden while protocol 'lifecycle' is in state 'running' [STATE_FORBIDDEN_EFFECT]",
+    "t247_state_effects.c:13: recursive protocol call [UNSUPPORTED_PROTOCOL_RECURSION]",
+    "t247_state_effects.c:64: resource leaves its lifetime in nonterminal state 'running' of protocol 'lifecycle' [PROTOCOL_EXIT_STATE]",
+    "t247_state_effects.c:64: external assumption is not accepted by the project: phase.model [UNACCEPTED_ASSUMPTION]"
+  ]
+}

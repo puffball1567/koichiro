@@ -1,0 +1,129 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "alloc.test",
+      "sources": ["t298_allocation_contract.c.koir.json"],
+      "contracts": ["api.json"],
+      "profiles": {"p": {"memoryAccess": true}},
+      "checks": [{"file": "t298_allocation_contract.c", "function": "put_interior", "profile": "p"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "alloc.api",
+      "version": "1",
+      "functions": [
+        {
+          "symbol": "c:@F@get",
+          "effects": [],
+          "accesses": [],
+          "assumption": "alloc.model",
+          "allocates": {"sizeArgument": 1, "alignment": 16, "releasedBy": ["c:@F@put"]}
+        },
+        {
+          "symbol": "c:@F@put",
+          "effects": [],
+          "accesses": [{"argument": 1, "mode": "release"}],
+          "assumption": "alloc.model"
+        }
+      ]
+    },
+    "t298_allocation_contract.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t298_allocation_contract.c",
+            "sha1": "48e29f99b91de7337a4ba399372192dfe8c90021"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@put_interior",
+            "name": "put_interior",
+            "file": "t298_allocation_contract.c",
+            "first": 37,
+            "last": 37,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 37,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 37,
+                    "children": [
+                      {
+                        "kind": "sequence",
+                        "line": 37,
+                        "children": [
+                          {
+                            "kind": "call",
+                            "line": 37,
+                            "symbol": "c:@F@get",
+                            "site": 2720,
+                            "void": false,
+                            "returnsInt": false,
+                            "returnsPointer": true,
+                            "arguments": [{"kind": "value", "constant": 8}],
+                            "argumentValues": [{"kind": "unknown"}]
+                          },
+                          {
+                            "kind": "declare",
+                            "line": 37,
+                            "symbol": "c:t298_allocation_contract.c@2710@F@put_interior@p",
+                            "pointer": true,
+                            "storagePermission": "writable",
+                            "storageAlignment": 8,
+                            "storageBytes": 8,
+                            "value": {"kind": "lastPointer"}
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 37,
+                    "children": [
+                      {
+                        "kind": "call",
+                        "line": 37,
+                        "symbol": "c:@F@put",
+                        "site": 2746,
+                        "void": true,
+                        "returnsInt": false,
+                        "returnsPointer": false,
+                        "arguments": [
+                          {
+                            "kind": "pointer",
+                            "symbol": "c:t298_allocation_contract.c@2710@F@put_interior@p",
+                            "offsets": [1]
+                          }
+                        ],
+                        "argumentValues": [{"kind": "unknown"}]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "calls": [{"line": 37, "symbol": "c:@F@get"}, {"line": 37, "symbol": "c:@F@put"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t298_allocation_contract.c": "t298_allocation_contract.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: violation (accepted: false)",
+    "t298_allocation_contract.c:37: c:@F@put of a pointer that is not the start of its allocation [RELEASE_NOT_ALLOCATION_START]",
+    "t298_allocation_contract.c:37: external assumption is not accepted by the project: alloc.model [UNACCEPTED_ASSUMPTION]"
+  ]
+}

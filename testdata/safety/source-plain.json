@@ -1,0 +1,36 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "test.effects",
+      "sources": ["source.cpp.koir.json"],
+      "profiles": {"irq": {"forbid": ["wait"]}},
+      "checks": [{"file": "source.cpp", "function": "plain", "profile": "irq"}]
+    },
+    "source.cpp.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "source.cpp", "sha1": "3029d3b1ec4d298ab4950a49bd06bd178a1567bd"}],
+        "functions": [
+          {
+            "symbol": "c:@F@plain#",
+            "name": "plain",
+            "file": "source.cpp",
+            "first": 1,
+            "last": 1
+          }
+        ],
+        "unsupported": ["C++ implicit construction, destruction and dispatch effects are not yet modeled"]
+      }
+    }
+  },
+  "texts": {"source.cpp": "source.cpp\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    "source.cpp:1: C++ implicit construction, destruction and dispatch effects are not yet modeled [UNSUPPORTED_EFFECT_MODEL]"
+  ]
+}

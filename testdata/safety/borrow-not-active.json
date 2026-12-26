@@ -1,0 +1,165 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "borrow.test",
+      "sources": ["t238_async_borrows.c.koir.json"],
+      "contracts": ["api.json"],
+      "protocols": ["device.json"],
+      "profiles": {"driver": {"protocols": ["transfer"]}},
+      "checks": [
+        {
+          "file": "t238_async_borrows.c",
+          "function": "complete_without_start",
+          "profile": "driver"
+        }
+      ]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "synthetic.async.api",
+      "version": "1",
+      "functions": [
+        {
+          "symbol": "c:@F@transfer_init",
+          "effects": [],
+          "assumption": "transfer.model",
+          "accesses": []
+        },
+        {"symbol": "c:@F@transfer_start", "effects": [], "assumption": "transfer.model"},
+        {
+          "symbol": "c:@F@transfer_finish",
+          "effects": [],
+          "assumption": "transfer.model",
+          "accesses": []
+        }
+      ]
+    },
+    "device.json": {
+      "schemaVersion": 1,
+      "kind": "protocols",
+      "id": "synthetic.async",
+      "version": "1",
+      "machines": [
+        {
+          "id": "transfer",
+          "states": ["new", "ready", "busy"],
+          "initial": "new",
+          "terminal": ["ready"],
+          "operations": [
+            {"symbol": "c:@F@transfer_init", "argument": 1, "from": ["new"], "to": "ready"},
+            {
+              "symbol": "c:@F@transfer_start",
+              "argument": 1,
+              "from": ["ready"],
+              "to": "busy",
+              "borrow": {"argument": 2, "mode": "read"}
+            },
+            {
+              "symbol": "c:@F@transfer_finish",
+              "argument": 1,
+              "from": ["ready"],
+              "to": "ready",
+              "releaseBorrow": true
+            }
+          ]
+        }
+      ]
+    },
+    "t238_async_borrows.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "t238_async_borrows.c", "sha1": "abff399cfc176d283e6f400b754e4d4775f98c59"}],
+        "functions": [
+          {
+            "symbol": "c:@F@complete_without_start",
+            "name": "complete_without_start",
+            "file": "t238_async_borrows.c",
+            "first": 244,
+            "last": 248,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 244,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 245,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 245,
+                        "symbol": "c:t238_async_borrows.c@7556@F@complete_without_start@t",
+                        "pointer": false,
+                        "storagePermission": "writable",
+                        "storageAlignment": 4,
+                        "storageBytes": 4,
+                        "value": {"kind": "unknown"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "call",
+                    "line": 246,
+                    "symbol": "c:@F@transfer_init",
+                    "site": 7577,
+                    "void": true,
+                    "returnsInt": false,
+                    "returnsPointer": false,
+                    "arguments": [
+                      {
+                        "kind": "address",
+                        "symbol": "c:t238_async_borrows.c@7556@F@complete_without_start@t"
+                      }
+                    ],
+                    "argumentValues": [{"kind": "unknown"}]
+                  },
+                  {
+                    "kind": "call",
+                    "line": 247,
+                    "symbol": "c:@F@transfer_finish",
+                    "site": 7598,
+                    "void": true,
+                    "returnsInt": false,
+                    "returnsPointer": false,
+                    "arguments": [
+                      {
+                        "kind": "address",
+                        "symbol": "c:t238_async_borrows.c@7556@F@complete_without_start@t"
+                      }
+                    ],
+                    "argumentValues": [{"kind": "unknown"}]
+                  }
+                ]
+              }
+            },
+            "calls": [{"line": 247, "symbol": "c:@F@transfer_finish"}]
+          },
+          {
+            "symbol": "c:@F@local_resource",
+            "name": "local_resource",
+            "file": "t238_async_borrows.c",
+            "first": 249,
+            "last": 252,
+            "calls": [
+              {"line": 251, "symbol": "c:@F@transfer_init"},
+              {"line": 251, "symbol": "c:@F@transfer_start"}
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t238_async_borrows.c": "t238_async_borrows.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: violation (accepted: false)",
+    "t238_async_borrows.c:247: completion operation has no active borrow [BORROW_NOT_ACTIVE]",
+    "t238_async_borrows.c:244: external assumption is not accepted by the project: transfer.model [UNACCEPTED_ASSUMPTION]"
+  ]
+}

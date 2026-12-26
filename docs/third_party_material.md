@@ -25,17 +25,17 @@ is not legal advice.
 | Lines of real code shown to explain findings | `demo/imagemagick/README.md` | When koichiro is measured on a real project, the write-up shows the lines a finding is about, so that a reader can check it. |
 | Minimal reproductions of published vulnerabilities | the `*_cve_*` files in `demo/juliet*`, and what is generated from them | A few lines that reproduce the mechanism of OpenSSL CVE-2014-0160 and curl CVE-2016-8619 / CVE-2018-16840, so that the corpus shows koichiro on the shape of a real bug. They are written for koichiro, but keep the original function and variable names, and the Heartbleed one keeps the original copy line, so that the reproduction can be recognised. |
 | Annotation headers for projects koichiro is applied to | `demo/imagemagick/*.h`, `demo/zlib/` | They let koichiro analyse ImageMagick and zlib without editing them, by naming their functions and fields. They contain no code of those projects; their comments quote a few short expressions. |
-| Comments naming code shapes | `src/`, `tests/`, `demo/juliet*`, `mcp/src/annotations.ts`, the READMEs | Comments that explain a rule by the real-world code it was made for (for example jsmn's `toksuper < toknext <= num_tokens`, an ImageMagick destructor, Ring-Buffer's `buffer_mask`, or the QuickJS function a test reproduces the shape of). The test inputs around them are written for koichiro. Comments are not compiled into koichiro. |
+| Comments naming code shapes | `internal/`, `tests/`, `demo/juliet*`, `mcp/src/annotations.ts`, the READMEs | Comments that explain a rule by the real-world code it was made for (for example jsmn's `toksuper < toknext <= num_tokens`, an ImageMagick destructor, Ring-Buffer's `buffer_mask`, or the QuickJS function a test reproduces the shape of). The test inputs around them are written for koichiro. Comments are not compiled into koichiro. |
 
 ## What the attributions do and do not mean
 
-- **Not dependencies.** Building and running koichiro needs only Nim, libclang (loaded from the system
-  at run time) and, for the MCP server, the npm packages listed in `mcp/package.json`, which are
+- **Not dependencies.** Building and running koichiro needs only Go, a C compiler, libclang (loaded from
+  the system at run time) and, for the MCP server, the npm packages listed in `mcp/package.json`, which are
   installed separately. None of the quoted projects is among them.
-- **Nothing quoted reaches the koichiro executable.** The quotations sit in documentation, comments,
-  demonstration files and test inputs. The koichiro executable contains koichiro's own code and the Nim
-  runtime and standard library (MIT); if koichiro executables are distributed, the Nim notice belongs in
-  that distribution.
+- **Nothing quoted reaches the executables.** The quotations sit in documentation, comments,
+  demonstration files and test inputs. The executables contain koichiro's own code and the Go
+  runtime and standard library (BSD 3-Clause); if they are distributed, the Go notice belongs in that
+  distribution.
 - **No endorsement.** Naming a project, its authors or its marks only identifies the code being
   described. koichiro is not affiliated with or endorsed by any of them.
 - **Precautionary.** For each quoted project the notices give the copyright holders and an unmodified

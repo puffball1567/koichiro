@@ -1,0 +1,217 @@
+Each statement, and what the compiler makes of its template.
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "cc"); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "memory"); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "flags"); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "eflags"); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "rflags"); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "dirflag"); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "fpsr"); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "fpcr"); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "mxcsr"); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "redzone"); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "unwind"); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "rax"); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "%rax"); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "#rax"); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "$rax"); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "eax"); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "al"); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "ah"); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "0"); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "RAX"); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "st"); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "st(0)"); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "st(3)"); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "mm0"); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "xmm0"); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "ymm3"); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "zmm17"); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "xmm31"); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "k1"); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "r8"); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "r8d"); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "r8b"); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "x0"); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "w0"); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "%x0"); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "v3"); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "q3"); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "d3"); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "s3"); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "z3"); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "p3"); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "nzcv"); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "sp"); return i + j + (int)l; }
+=>
+
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "x30"); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "x31"); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "r0"); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "none"); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "%"); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "#"); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "%%rax"); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "%cc"); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "%memory"); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : ""); return i + j + (int)l; }
+=>
+rejected
+----
+ { __asm__ volatile("BEGIN[]END" :  :  : "cc", "memory", "cc"); return i + j + (int)l; }
+=>
+

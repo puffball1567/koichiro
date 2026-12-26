@@ -1,0 +1,139 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "return.test",
+      "sources": ["t279_return_pointer_offset.c.koir.json"],
+      "contracts": ["api.json"],
+      "profiles": {"main": {"memoryAccess": true}},
+      "checks": [{"file": "t279_return_pointer_offset.c", "function": "typed", "profile": "main"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "return.api",
+      "version": "1",
+      "functions": [
+        {
+          "symbol": "c:@F@typed_view",
+          "effects": [],
+          "accesses": [],
+          "assumption": "api.behavior",
+          "returnPointer": {"argument": 1, "byteOffset": 1}
+        }
+      ]
+    },
+    "t279_return_pointer_offset.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t279_return_pointer_offset.c",
+            "sha1": "396e89f877929af5c8cbe2c941a62c3d8ad2f68e"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@typed",
+            "name": "typed",
+            "file": "t279_return_pointer_offset.c",
+            "first": 10,
+            "last": 10,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 10,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 10,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 10,
+                        "symbol": "c:t279_return_pointer_offset.c@465@F@typed@a",
+                        "pointer": false,
+                        "storagePermission": "writable",
+                        "storageAlignment": 4,
+                        "storageBytes": 16,
+                        "value": {"kind": "unknown"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 10,
+                    "children": [
+                      {
+                        "kind": "sequence",
+                        "line": 10,
+                        "children": [
+                          {
+                            "kind": "call",
+                            "line": 10,
+                            "symbol": "c:@F@typed_view",
+                            "site": 480,
+                            "void": false,
+                            "returnsInt": false,
+                            "returnsPointer": true,
+                            "arguments": [
+                              {
+                                "kind": "address",
+                                "symbol": "c:t279_return_pointer_offset.c@465@F@typed@a"
+                              }
+                            ],
+                            "argumentValues": [{"kind": "unknown"}]
+                          },
+                          {
+                            "kind": "declare",
+                            "line": 10,
+                            "symbol": "c:t279_return_pointer_offset.c@474@F@typed@p",
+                            "pointer": true,
+                            "storagePermission": "writable",
+                            "storageAlignment": 8,
+                            "storageBytes": 8,
+                            "value": {"kind": "lastPointer"}
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 10,
+                    "children": [
+                      {
+                        "kind": "memory",
+                        "line": 10,
+                        "value": {
+                          "kind": "pointer",
+                          "symbol": "c:t279_return_pointer_offset.c@474@F@typed@p"
+                        },
+                        "mode": "read",
+                        "optional": false,
+                        "accessBytes": 4,
+                        "accessAlignment": 4
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "calls": [{"line": 10, "symbol": "c:@F@typed_view"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t279_return_pointer_offset.c": "t279_return_pointer_offset.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: violation (accepted: false)",
+    "t279_return_pointer_offset.c:10: source memory access range or alignment is not established [SOURCE_ACCESS_ALIGNMENT]",
+    "t279_return_pointer_offset.c:10: external assumption is not accepted by the project: api.behavior [UNACCEPTED_ASSUMPTION]"
+  ]
+}

@@ -12,7 +12,7 @@ The kernel is not included here; the script takes a checkout.
 
 ```sh
 git clone --depth 1 --branch V11.1.0 https://github.com/FreeRTOS/FreeRTOS-Kernel ../FreeRTOS-Kernel
-nimble build -d:release -y
+go build -o . . ./cmd/koichiro-c
 python3 demo/freertos/evaluate.py --kernel=../FreeRTOS-Kernel
 ```
 

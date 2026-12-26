@@ -1,0 +1,64 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "mmio.test",
+      "sources": ["t300_mmio_registers.c.koir.json"],
+      "protocols": ["device.json"],
+      "profiles": {"p": {"memoryAccess": true}},
+      "checks": [{"file": "t300_mmio_registers.c", "function": "narrow_access", "profile": "p"}]
+    },
+    "device.json": {
+      "schemaVersion": 1,
+      "kind": "protocols",
+      "id": "mmio.device",
+      "version": "1",
+      "mmio": {
+        "assumption": "dev.registers",
+        "registers": [{"id": "CTRL", "address": "0x40001000", "width": 4, "access": "read-write"}]
+      }
+    },
+    "t300_mmio_registers.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "t300_mmio_registers.c", "sha1": "49ed2d2aa77a4267b5b9151320351b8d4a927e43"}],
+        "functions": [
+          {
+            "symbol": "c:@F@narrow_access",
+            "name": "narrow_access",
+            "file": "t300_mmio_registers.c",
+            "first": 53,
+            "last": 53,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 53,
+                "children": [
+                  {
+                    "kind": "mmio",
+                    "line": 53,
+                    "mode": "write",
+                    "address": 1073745922,
+                    "width": 2,
+                    "operation": "=",
+                    "value": 1
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t300_mmio_registers.c": "t300_mmio_registers.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: violation (accepted: false)",
+    "t300_mmio_registers.c:53: access of 2 bytes at offset 2 of 4-byte register 'CTRL' [MMIO_ACCESS_WIDTH]"
+  ]
+}

@@ -1,0 +1,342 @@
+{
+ "schemaVersion": 0,
+ "file": "ownership.c",
+ "adopted": true,
+ "resources": [
+  {
+   "name": "Buffer",
+   "free": [
+    "free"
+   ],
+   "line": 5,
+   "owner": "data"
+  }
+ ],
+ "facts": {
+  "localPtrVars": [
+   "c:ownership.c@214@F@copy_text@p",
+   "c:ownership.c@560@F@leak_on_error@p"
+  ],
+  "contracts": [
+   {
+    "fn": "drop",
+    "effect": "@frees",
+    "param": "p",
+    "positions": [
+     0
+    ],
+    "symbol": "c:@F@drop",
+    "at": "$1",
+    "external": true,
+    "file": "ownership.c",
+    "line": 21,
+    "hasBody": true
+   },
+   {
+    "fn": "copy_text",
+    "effect": "@owns",
+    "symbol": "c:@F@copy_text",
+    "external": true,
+    "file": "ownership.c",
+    "line": 13,
+    "hasBody": true
+   }
+  ]
+ },
+ "functions": [
+  {
+   "name": "copy_text",
+   "line": 13,
+   "ownsReturn": true,
+   "params": [
+    {
+     "var": {
+      "name": "text",
+      "id": "c:ownership.c@177@F@copy_text@text"
+     },
+     "contract": "none"
+    }
+   ],
+   "calls": [
+    {
+     "callee": "strcpy",
+     "symbol": "c:@F@strcpy",
+     "line": 16,
+     "kind": "known"
+    }
+   ],
+   "facts": {
+    "symbol": "c:@F@copy_text"
+   },
+   "body": [
+    {
+     "op": "alloc",
+     "line": 14,
+     "var": {
+      "name": "p",
+      "id": "c:ownership.c@214@F@copy_text@p"
+     },
+     "resource": "Buffer"
+    },
+    {
+     "op": "if",
+     "line": 15,
+     "then": [
+      {
+       "op": "return",
+       "line": 15
+      }
+     ],
+     "nullTest": {
+      "var": {
+       "name": "p",
+       "id": "c:ownership.c@214@F@copy_text@p"
+      },
+      "nonNullIn": "else"
+     },
+     "nonNull": {
+      "else": [
+       {
+        "name": "p",
+        "id": "c:ownership.c@214@F@copy_text@p"
+       }
+      ]
+     }
+    },
+    {
+     "op": "use",
+     "line": 16,
+     "var": {
+      "name": "p",
+      "id": "c:ownership.c@214@F@copy_text@p"
+     }
+    },
+    {
+     "op": "ownedReturn",
+     "line": 17,
+     "var": {
+      "name": "p",
+      "id": "c:ownership.c@214@F@copy_text@p"
+     },
+     "what": "variable"
+    },
+    {
+     "op": "return",
+     "line": 17,
+     "var": {
+      "name": "p",
+      "id": "c:ownership.c@214@F@copy_text@p"
+     }
+    }
+   ]
+  },
+  {
+   "name": "drop",
+   "line": 21,
+   "params": [
+    {
+     "var": {
+      "name": "p",
+      "id": "c:ownership.c@330@F@drop@p"
+     },
+     "contract": "frees"
+    }
+   ],
+   "calls": [
+    {
+     "callee": "free",
+     "symbol": "c:@F@free",
+     "line": 21,
+     "kind": "known"
+    }
+   ],
+   "facts": {
+    "symbol": "c:@F@drop",
+    "paramContracts": [
+     {
+      "contract": "frees"
+     }
+    ]
+   },
+   "body": [
+    {
+     "op": "free",
+     "line": 21,
+     "var": {
+      "name": "p",
+      "id": "c:ownership.c@330@F@drop@p"
+     },
+     "by": "free"
+    }
+   ]
+  },
+  {
+   "name": "fill",
+   "line": 23,
+   "params": [
+    {
+     "var": {
+      "name": "b",
+      "id": "c:ownership.c@362@F@fill@b"
+     },
+     "contract": "none"
+    }
+   ],
+   "facts": {
+    "symbol": "c:@F@fill"
+   },
+   "body": [
+    {
+     "op": "fieldAlloc",
+     "line": 24,
+     "field": {
+      "name": "b->data",
+      "id": "c:ownership.c@362@F@fill@b::data"
+     },
+     "resource": "Buffer",
+     "owner": "c:ownership.c@362@F@fill@b"
+    },
+    {
+     "op": "deref",
+     "line": 24,
+     "var": {
+      "name": "b",
+      "id": "c:ownership.c@362@F@fill@b"
+     }
+    },
+    {
+     "op": "deref",
+     "line": 25,
+     "var": {
+      "name": "b",
+      "id": "c:ownership.c@362@F@fill@b"
+     }
+    },
+    {
+     "op": "if",
+     "line": 25,
+     "then": [
+      {
+       "op": "return",
+       "line": 25
+      }
+     ],
+     "nullTest": {
+      "var": {
+       "name": "b->data",
+       "id": "c:ownership.c@362@F@fill@b::data"
+      },
+      "nonNullIn": "else"
+     },
+     "nonNull": {
+      "else": [
+       {
+        "name": "b->data",
+        "id": "c:ownership.c@362@F@fill@b::data"
+       }
+      ]
+     }
+    },
+    {
+     "op": "loop",
+     "line": 26,
+     "body": [
+      {
+       "op": "deref",
+       "line": 26,
+       "var": {
+        "name": "b",
+        "id": "c:ownership.c@362@F@fill@b"
+       }
+      }
+     ]
+    },
+    {
+     "op": "deref",
+     "line": 27,
+     "var": {
+      "name": "b",
+      "id": "c:ownership.c@362@F@fill@b"
+     }
+    },
+    {
+     "op": "return",
+     "line": 28
+    }
+   ]
+  },
+  {
+   "name": "leak_on_error",
+   "line": 31,
+   "calls": [
+    {
+     "callee": "copy_text",
+     "symbol": "c:@F@copy_text",
+     "line": 32,
+     "kind": "contracted"
+    },
+    {
+     "callee": "drop",
+     "symbol": "c:@F@drop",
+     "line": 34,
+     "kind": "contracted"
+    }
+   ],
+   "facts": {
+    "symbol": "c:@F@leak_on_error"
+   },
+   "body": [
+    {
+     "op": "alloc",
+     "line": 32,
+     "var": {
+      "name": "p",
+      "id": "c:ownership.c@560@F@leak_on_error@p"
+     },
+     "resource": "Buffer"
+    },
+    {
+     "op": "if",
+     "line": 33,
+     "then": [
+      {
+       "op": "return",
+       "line": 33
+      }
+     ],
+     "nullTest": {
+      "var": {
+       "name": "fail",
+       "id": "c:ownership.c@546@F@leak_on_error@fail"
+      },
+      "nonNullIn": "then"
+     },
+     "nonNull": {
+      "then": [
+       {
+        "name": "fail",
+        "id": "c:ownership.c@546@F@leak_on_error@fail"
+       }
+      ]
+     },
+     "sameValue": {
+      "var": "c:ownership.c@546@F@leak_on_error@fail",
+      "nonZeroIn": "then"
+     }
+    },
+    {
+     "op": "free",
+     "line": 34,
+     "var": {
+      "name": "p",
+      "id": "c:ownership.c@560@F@leak_on_error@p"
+     }
+    },
+    {
+     "op": "return",
+     "line": 35
+    }
+   ]
+  }
+ ]
+}

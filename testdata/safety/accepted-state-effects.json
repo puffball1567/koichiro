@@ -1,0 +1,70 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "lifecycle.test",
+      "sources": ["t247_state_effects.c.koir.json"],
+      "contracts": ["api.json"],
+      "protocols": ["device.json"],
+      "profiles": {"driver": {"protocols": ["lifecycle"]}},
+      "checks": [{"file": "t247_state_effects.c", "function": "bad", "profile": "driver"}],
+      "acceptedAssumptions": ["phase.model", "api.model"]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "synthetic.lifecycle.api",
+      "version": "1",
+      "functions": [
+        {"symbol": "c:@F@phase_begin", "effects": [], "assumption": "phase.model"},
+        {"symbol": "c:@F@phase_seal", "effects": [], "assumption": "phase.model"},
+        {"symbol": "c:@F@phase_stop", "effects": [], "assumption": "phase.model"},
+        {"symbol": "c:@F@allocate_api", "effects": [], "assumption": "api.model"}
+      ]
+    },
+    "device.json": {
+      "schemaVersion": 1,
+      "kind": "protocols",
+      "id": "synthetic.lifecycle",
+      "version": "1",
+      "machines": [
+        {
+          "id": "lifecycle",
+          "states": ["new", "running", "stopped"],
+          "initial": "new",
+          "terminal": ["stopped"],
+          "operations": [{"symbol": "c:@F@phase_stop", "argument": 1, "from": ["running"], "to": "stopped"}],
+          "forbidWhile": {"running": []}
+        }
+      ]
+    },
+    "t247_state_effects.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "t247_state_effects.c", "sha1": "049831245c9d1446c2d83872dd264fd277ce2880"}],
+        "functions": [
+          {
+            "symbol": "c:@F@bad",
+            "name": "bad",
+            "file": "t247_state_effects.c",
+            "first": 17,
+            "last": 21,
+            "order": {"parameters": [], "body": {"kind": "scope", "line": 17, "children": []}},
+            "calls": [
+              {"line": 18, "symbol": "c:@F@phase_begin"},
+              {"line": 18, "symbol": "c:@F@phase_seal"},
+              {"line": 19, "symbol": "c:@F@allocate_api"},
+              {"line": 20, "symbol": "c:@F@phase_stop"}
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t247_state_effects.c": "t247_state_effects.c\n"},
+  "status": 0,
+  "output": ["koichiro source effects: conditional (accepted: true)"]
+}

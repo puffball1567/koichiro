@@ -6,7 +6,7 @@
 
 **Conçu pour écrire du C/C++ avec des agents IA.** Grâce à son [serveur MCP](#avec-des-agents-de-programmation-ia-mcp), un agent vérifie le C/C++ qu'il vient d'écrire, demande pourquoi un constat apparaît et à quoi ressemble la correction, et recommence jusqu'à ce que les vérifications ne signalent plus rien. La sûreté mémoire devient une partie de la boucle d'écriture de l'agent plutôt qu'une revue après coup, et les annotations qu'il écrit restent dans le code comme des règles que koichiro continue de vérifier.
 
-> Statut : **v0.5.6**, développement précoce. Les interfaces, le vocabulaire d'annotations et la
+> Statut : **v0.6.0**, développement précoce. Les interfaces, le vocabulaire d'annotations et la
 > sortie JSON peuvent encore changer.
 >
 > Anciennement nommé **kenbi** (jusqu'à la version 0.3.4).
@@ -178,7 +178,8 @@ tar xzf koichiro-<version>-linux-x86_64.tar.gz
 ./koichiro-<version>-linux-x86_64/koichiro path/to/file.c
 ```
 
-L'archive contient l'exécutable `koichiro`, le paquet de contrats pour la bibliothèque C et les
+L'archive contient les exécutables `koichiro` et `koichiro-c` (le front-end C/C++, que `koichiro`
+lance ; gardez-les ensemble), le paquet de contrats pour la bibliothèque C et les
 licences ; placez-la où vous voulez. libclang n'y est pas — koichiro utilise celle du système.
 
 Le binaire Linux demande glibc 2.35 ou plus récent (Ubuntu 22.04, Debian 12). Pour un système plus
@@ -190,11 +191,11 @@ partie des emplacements parcourus, mais pas de ces tests.
 Depuis les sources :
 
 ```sh
-# Nim 2.2 or later: https://nim-lang.org/install.html
+# Go 1.26 or later (https://go.dev/doc/install) and a C compiler
 sudo apt-get install libclang1-14 libclang-common-14-dev
 git clone https://github.com/puffball1567/koichiro
 cd koichiro
-nimble build -d:release
+go build -o . . ./cmd/koichiro-c
 ./koichiro demo/quickstart.c
 ```
 
@@ -205,8 +206,8 @@ nimble build -d:release
 - **les en-têtes intégrés de clang** (`stddef.h`, `stdarg.h`, …), dont libclang a besoin pour
   analyser tout fichier qui en inclut un. La plupart des paquets clang/LLVM les fournissent avec la
   bibliothèque ; sous Debian et Ubuntu, c'est le paquet séparé `libclang-common-N-dev`.
-- **Nim** >= 2.2 ([installation](https://nim-lang.org/install.html)), seulement pour compiler
-  depuis les sources.
+- **Go** >= 1.26 ([installation](https://go.dev/doc/install)) et un compilateur C, seulement pour
+  compiler depuis les sources.
 
 ### Quelle libclang est chargée
 
@@ -222,22 +223,21 @@ KOICHIRO_LIBCLANG=/usr/lib/llvm-18/lib/libclang.so.1 koichiro file.c
 `koichiro --version` affiche la libclang chargée ; si aucune ne peut l'être, koichiro indique ce qu'il a
 essayé et s'arrête. Les en-têtes intégrés sont pris dans le répertoire `lib/clang/<version>` à côté
 de la bibliothèque chargée, sauf si la ligne de compilation a son propre `-resource-dir`.
-(`-d:koichiroLibclang=...` à la compilation fixe toujours la valeur par défaut d'un build.)
+
+`koichiro` lit le C et le C++ au moyen du programme `koichiro-c`, qu'il cherche à côté de lui puis dans
+`PATH`. Sans lui, les fichiers C et C++ sont refusés (sortie 2) ; les descriptions (`*.koir.json`)
+restent vérifiées.
 
 ## Compilation et tests
 
 ```sh
-nimble build          # produces ./koichiro
-nimble test           # mini-format engine suite (no libclang needed)
-nimble testc          # libclang suite on real C / C++  (needs libclang)
-nimble testsafety     # --safety suites (needs libclang and python3)
-nimble testall        # everything
+go build -o . . ./cmd/koichiro-c        # produces ./koichiro and ./koichiro-c
+go test ./...                       # every Go suite; those on C / C++ need libclang
+python3 tests/run_all.py            # --safety suites and the demos (needs libclang and python3)
 
-# or directly:
-nim c -d:release -o:koichiro src/koichiro.nim
 ./koichiro path/to/file.c
 ./koichiro path/to/file.cpp
-./koichiro tests/t01_double_free.mc       # mini-format
+./koichiro path/to/file.koir.json
 ```
 
 ### Installer libclang selon l'OS
@@ -287,7 +287,7 @@ koichiro --version
 
 - `koichiro --version` affiche la version de koichiro et la libclang qu'il a chargée.
 - `*.c *.cc *.cpp *.cxx` → front-end libclang (C ou C++ choisi par l'extension).
-- `*.mc` → mini-format.
+- `*.koir.json` → une description ([format](docs/ir_interchange.md))
 - Pour le C/C++, les drapeaux d'analyse proviennent de `compile_commands.json` : passez-le avec
   `--compile-commands=PATH`, ou il est découvert automatiquement en remontant depuis le fichier
   source. Tout ce qui suit `--` est ajouté à la ligne de commande clang.
@@ -799,14 +799,6 @@ En dehors d'une portée `@threadsafe`, koichiro les analyse et les émet avec
 relecteur IA/humain. `// @llm <freeform>` → `LLM_REVIEW` est une instruction en texte libre
 indiquant au relecteur ce qu'il doit vérifier.
 
-### Mini-format (fixtures du moteur)
-
-```
-@mem <scoped::name> { size: <id>, free: <id>, owner: <id> }
-alloc <var> <resource> | copy <dst> <src> | interior <dst> <src> <off>
-use <var> | free <var> | move <var> | if / else / endif
-```
-
 ## Détecté aujourd'hui
 
 Déterministe (`error` / `warning`) : `DOUBLE_FREE`, `USE_AFTER_FREE`,
@@ -847,7 +839,8 @@ argument atteint, ou que le corps conserve),
 aucune prise en charge), `REALLOC_UNVERIFIED` / `REALLOC_SELF_REASSIGN` (un `realloc` dont
 l'issue n'est pas établie avant utilisation, ou dont l'unique handle est écrasé),
 `MISSING_COPY_CONTROL` / `SELF_ASSIGN_UNSAFE` / `DELETE_NONVIRTUAL_BASE` / `RAII_CONSTRUCTOR_ELSEWHERE` (C++), `UNSUPPORTED_CONSTRUCT` (une allocation ou
-une libération dans une construction que koichiro ne modélise pas, refusée plutôt qu'écartée), ainsi
+une libération dans une construction que koichiro ne modélise pas, ou de l'assembleur en ligne ;
+refusée plutôt qu'écartée), ainsi
 que les contrôles d'hygiène `UNKNOWN_RESOURCE` / `STALE_UNSAFE`. Sous les axes opt-in :
 `UNVALIDATED_INDEX`, `UNVALIDATED_SIZE`, `INAPPROPRIATE_BOUND`, `INDEX_MAYBE_NEGATIVE`,
 `UNGUARDED_INVARIANT_WRITE`, `INVARIANT_NOT_MAINTAINED` (`@spatial`), `USE_OF_UNINITIALIZED`
@@ -1114,30 +1107,29 @@ Le moteur d'analyse est découplé du front-end : il travaille sur une IR indép
 front-end, si bien que l'analyse syntaxique du C/C++ est une partie remplaçable.
 
 ```
-*.c / *.cpp  ──▶ libclang front-end  ┐
-                 (src/frontend_c.nim) ├─▶ Program IR ─▶ typestate engine ─▶ diagnostics
-*.mc         ──▶ mini-format parser  ┘   (src/ir.nim)   (src/analyze.nim)
-                 (src/parse.nim)
+*.c / *.cpp  ──▶ koichiro-c (libclang)  ┐
+                 (internal/cfront)      ├─▶ Program IR ─▶ typestate engine ─▶ diagnostics
+*.koir.json  ──▶ description reader     ┘  (internal/ir)  (internal/engine)
+                 (internal/koir)
 ```
 
 | fichier | rôle |
 |---|---|
-| `src/ir.nim` | IR indépendant du front-end (`Program` : ressources + arbre d'instructions) |
-| `src/analyze.nim` | moteur de typestate (origines, fusion may-set, point fixe des boucles, détection de fuites, couverture) |
-| `src/clang.nim` | FFI libclang minimal (structures par valeur conformes à l'ABI C) |
-| `src/frontend_c.nim`, `src/cfront_*.nim` | abaissent le C/C++ réel et les commentaires d'annotation vers `Program` |
-| `src/annotations/` | registre du vocabulaire d'annotations |
-| `src/compile_db.nim` | extrait les drapeaux d'analyse de `compile_commands.json` |
-| `src/safety_config.nim`, `src/safety_check.nim` | `--safety` : fichiers de projet et de contrats, vérifications configurées |
-| `src/effect_facts.nim`, `src/protocol_*.nim` | `--safety` : effets des fermetures d'appels, machines à états et emprunts |
-| `src/parse.nim` | parseur mini-format (fixtures du moteur) |
-| `src/koichiro.nim` | CLI : aiguillage par extension, affichage des diagnostics |
+| `internal/ir` | IR indépendant du front-end (`Program` : ressources + arbre d'instructions) |
+| `internal/koir` | lit et écrit les descriptions (`*.koir.json`) |
+| `internal/engine` | moteur de typestate (origines, fusion may-set, point fixe des boucles, détection de fuites, couverture) |
+| `internal/clang` | FFI libclang minimal (structures par valeur conformes à l'ABI C) |
+| `internal/cfront`, `cmd/koichiro-c` | abaissent le C/C++ réel et les commentaires d'annotation vers `Program` |
+| `internal/compiledb` | extrait les drapeaux d'analyse de `compile_commands.json` |
+| `internal/safety` | `--safety` : fichiers de projet et de contrats, vérifications configurées; effets des fermetures d'appels, machines à états et emprunts |
+| `internal/report` | rapports en texte, JSON et SARIF |
+| `main.go` | CLI : options, entrées, code de sortie |
 
 ## Autres langages : le format d'échange d'IR (expérimental)
 
 Le moteur ne lit pas le code source : un front-end abaisse chaque fonction vers la
 représentation intermédiaire (IR) de koichiro, et le moteur analyse celle-ci. Le front-end C/C++
-est intégré. Un front-end pour un autre langage peut vivre hors de koichiro et transmettre ses
+est fourni avec koichiro. Un front-end pour un autre langage peut vivre hors de koichiro et transmettre ses
 fonctions sous forme de fichier JSON, que koichiro analyse comme un fichier C :
 
 ```sh
@@ -1156,13 +1148,12 @@ comme une opération `unsupported`, qui est signalée. Voir
 
 ## Tests
 
-`tests/*.mc` pilotent directement le moteur (17 cas), et `tests/ir/*.koir.json` le font via le
-format d'échange d'IR (104 cas). `tests/c/*.c` et `tests/cpp/*.cpp` portent
-ces scénarios plus les contrôles spécifiques aux annotations en C et C++ réels (442 cas) ; le
+`testdata/cases/*.koir.json` pilotent le moteur via le format d'échange d'IR (104 cas). `tests/c/*.c` et `tests/cpp/*.cpp` portent
+ces scénarios plus les contrôles spécifiques aux annotations en C et C++ réels (451 cas) ; le
 lanceur abaisse chacun via libclang et vérifie les diagnostics produits — **y compris leur ligne
 source** — par rapport aux marqueurs `//EXPECT CODE` de chaque fichier (sur la ligne elle-même,
 ou `//EXPECT CODE@LINE`). Une mauvaise ligne ou un diagnostic manquant / superflu fait échouer la
-suite. `tests/run_tests_project.nim` vérifie le résultat de couverture à l'échelle du projet, les
+suite. `project_test.go` vérifie le résultat de couverture à l'échelle du projet, les
 suites `tests/run_tests_*.py` vérifient `--safety` de bout en bout, et
 `demo/verify_three_state.py` vérifie le [corpus à trois états](demo/README_three_state.md) et le
 matériel du serveur MCP généré à partir de celui-ci.

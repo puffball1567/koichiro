@@ -1,0 +1,58 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "context.test",
+      "sources": ["t240_execution_contexts.c.koir.json"],
+      "contracts": ["api.json"],
+      "contexts": {"irq": {"forbid": []}},
+      "profiles": {"driver": {"forbid": ["heap_allocate"]}},
+      "checks": [{"file": "t240_execution_contexts.c", "function": "shared", "profile": "driver"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "synthetic.context.api",
+      "version": "1",
+      "functions": [
+        {
+          "symbol": "c:@F@shared_api",
+          "effects": [],
+          "contexts": ["irq"],
+          "assumption": "api.model"
+        }
+      ]
+    },
+    "t240_execution_contexts.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t240_execution_contexts.c",
+            "sha1": "a097e81e59d4d340cb4a202c9aaa2ee5cd8a5cbf"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@shared",
+            "name": "shared",
+            "file": "t240_execution_contexts.c",
+            "first": 10,
+            "last": 10,
+            "calls": [{"line": 10, "symbol": "c:@F@shared_api"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t240_execution_contexts.c": "t240_execution_contexts.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    ":10: API requires an explicit execution context: c:@F@shared_api [MISSING_EXECUTION_CONTEXT]",
+    "t240_execution_contexts.c:10: external assumption is not accepted by the project: api.model [UNACCEPTED_ASSUMPTION]"
+  ]
+}

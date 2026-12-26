@@ -1,0 +1,44 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "compile.test",
+      "sources": ["entry.c.koir.json"],
+      "contracts": ["api.json"],
+      "profiles": {"safe": {"forbid": ["heap_allocate"]}},
+      "checks": [{"file": "entry.c", "function": "entry", "profile": "safe"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "compile.api",
+      "version": "1",
+      "functions": [{"symbol": "c:@F@external_api", "effects": [], "assumption": "api.behavior"}]
+    },
+    "entry.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "entry.c", "sha1": "0d99dc0273bd23ca26da0dae836757307c9cde8e"}],
+        "functions": [
+          {
+            "symbol": "c:@F@entry",
+            "name": "entry",
+            "file": "entry.c",
+            "first": 3,
+            "last": 3,
+            "calls": [{"line": 3, "symbol": "c:@F@external_api"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"entry.c": "entry.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: conditional (accepted: false)",
+    "entry.c:3: external assumption is not accepted by the project: api.behavior [UNACCEPTED_ASSUMPTION]"
+  ]
+}

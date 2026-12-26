@@ -1,0 +1,59 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "depth.test",
+      "sources": ["t248_call_depth.c.koir.json"],
+      "contracts": ["api.json"],
+      "profiles": {"bounded": {"maxCallDepth": 3}},
+      "checks": [{"file": "t248_call_depth.c", "function": "leaf", "profile": "bounded"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "synthetic.depth.api",
+      "version": "1",
+      "functions": [
+        {
+          "symbol": "c:@F@external_api",
+          "effects": [],
+          "assumption": "api.model",
+          "maxCallDepth": 1
+        },
+        {"symbol": "c:@F@external", "effects": [], "assumption": "body.spec", "maxCallDepth": 2}
+      ]
+    },
+    "t248_call_depth.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "t248_call_depth.c", "sha1": "338cafc15290f12bb11ac6ada7004efe17cbaf82"}],
+        "functions": [
+          {
+            "symbol": "c:@F@leaf",
+            "name": "leaf",
+            "file": "t248_call_depth.c",
+            "first": 4,
+            "last": 4
+          },
+          {
+            "symbol": "c:@F@external",
+            "name": "external",
+            "file": "t248_call_depth.c",
+            "first": 10,
+            "last": 10,
+            "calls": [{"line": 10, "symbol": "c:@F@external_api"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t248_call_depth.c": "t248_call_depth.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: conditional (accepted: false)",
+    ":0: depth contract proof depends on unaccepted external assumption: api.model [UNACCEPTED_ASSUMPTION]"
+  ]
+}

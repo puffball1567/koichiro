@@ -1,0 +1,100 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "access.test",
+      "sources": ["t259_access_capacity.c.koir.json"],
+      "contracts": ["api.json"],
+      "profiles": {"main": {"forbid": ["heap_allocate"]}},
+      "checks": [{"file": "t259_access_capacity.c", "function": "outside", "profile": "main"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "access.api",
+      "version": "1",
+      "functions": [
+        {
+          "symbol": "c:@F@consume",
+          "effects": [],
+          "accesses": [{"argument": 1, "mode": "read", "minBytes": 8}],
+          "assumption": "api.behavior"
+        }
+      ]
+    },
+    "t259_access_capacity.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "t259_access_capacity.c", "sha1": "bc2d699854ca5c9b2bc70008662462f84d70fae1"}],
+        "functions": [
+          {
+            "symbol": "c:@F@outside",
+            "name": "outside",
+            "file": "t259_access_capacity.c",
+            "first": 10,
+            "last": 10,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 10,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 10,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 10,
+                        "symbol": "c:t259_access_capacity.c@450@F@outside@b",
+                        "pointer": false,
+                        "storagePermission": "writable",
+                        "storageAlignment": 1,
+                        "storageBytes": 16,
+                        "value": {"kind": "unknown"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 10,
+                    "children": [
+                      {
+                        "kind": "call",
+                        "line": 10,
+                        "symbol": "c:@F@consume",
+                        "site": 462,
+                        "void": true,
+                        "returnsInt": false,
+                        "returnsPointer": false,
+                        "arguments": [
+                          {
+                            "kind": "address",
+                            "symbol": "c:t259_access_capacity.c@450@F@outside@b",
+                            "offsets": [17]
+                          }
+                        ],
+                        "argumentValues": [{"kind": "unknown"}]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "calls": [{"line": 10, "symbol": "c:@F@consume"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t259_access_capacity.c": "t259_access_capacity.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: violation (accepted: false)",
+    "t259_access_capacity.c:10: memory access capacity requirement is not satisfied or established [MEMORY_POINTER_RANGE]",
+    "t259_access_capacity.c:10: external assumption is not accepted by the project: api.behavior [UNACCEPTED_ASSUMPTION]"
+  ]
+}

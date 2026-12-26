@@ -1,0 +1,4 @@
+app.c: LEAK@9
+app.c: DOUBLE_FREE@10
+app.c: USE_AFTER_FREE@11
+app.c: FREE_AFTER_MOVE@13

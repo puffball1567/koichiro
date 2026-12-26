@@ -1,0 +1,52 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "marks.test",
+      "sources": ["t296_buffer_marks.c.koir.json"],
+      "contracts": ["api.json"],
+      "profiles": {"driver": {"memoryAccess": true}},
+      "checks": [{"file": "t296_buffer_marks.c", "function": "never_prepared", "profile": "driver"}],
+      "acceptedAssumptions": ["chan.model"]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "marks.api",
+      "version": "1",
+      "functions": [
+        {"symbol": "c:@F@open_chan", "effects": [], "assumption": "chan.model"},
+        {"symbol": "c:@F@send", "effects": [], "assumption": "chan.model"},
+        {"symbol": "c:@F@done", "effects": [], "assumption": "chan.model"}
+      ],
+      "marks": [{"id": "stale", "forbids": ["read"]}]
+    },
+    "t296_buffer_marks.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "t296_buffer_marks.c", "sha1": "7e1e6243951e0ea4bd3eaae92eb7f8c642625b58"}],
+        "functions": [
+          {
+            "symbol": "c:@F@never_prepared",
+            "name": "never_prepared",
+            "file": "t296_buffer_marks.c",
+            "first": 60,
+            "last": 66,
+            "order": {"parameters": [], "body": {"kind": "scope", "line": 60, "children": []}},
+            "calls": [
+              {"line": 63, "symbol": "c:@F@open_chan"},
+              {"line": 64, "symbol": "c:@F@send"},
+              {"line": 65, "symbol": "c:@F@done"}
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t296_buffer_marks.c": "t296_buffer_marks.c\n"},
+  "status": 0,
+  "output": ["koichiro source effects: conditional (accepted: true)"]
+}

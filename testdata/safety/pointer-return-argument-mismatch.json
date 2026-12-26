@@ -1,0 +1,95 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "return.test",
+      "sources": ["t278_return_pointer_contract.c.koir.json"],
+      "contracts": ["api.json"],
+      "profiles": {"main": {"memoryAccess": true}},
+      "checks": [{"file": "t278_return_pointer_contract.c", "function": "good", "profile": "main"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "return.api",
+      "version": "1",
+      "functions": [
+        {
+          "symbol": "c:@F@view",
+          "effects": [],
+          "accesses": [],
+          "assumption": "api.behavior",
+          "returnPointer": {"argument": 2}
+        }
+      ]
+    },
+    "t278_return_pointer_contract.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t278_return_pointer_contract.c",
+            "sha1": "cd871e5f9019f7ec60d1dac3d69087f50a13c20a"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@good",
+            "name": "good",
+            "file": "t278_return_pointer_contract.c",
+            "first": 5,
+            "last": 5,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 5,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 5,
+                    "children": [
+                      {
+                        "kind": "sequence",
+                        "line": 5,
+                        "children": [
+                          {
+                            "kind": "call",
+                            "line": 5,
+                            "symbol": "c:@F@view",
+                            "site": 197,
+                            "void": false,
+                            "returnsInt": false,
+                            "returnsPointer": true,
+                            "arguments": [
+                              {
+                                "kind": "address",
+                                "symbol": "c:t278_return_pointer_contract.c@180@F@good@a"
+                              }
+                            ],
+                            "argumentValues": [{"kind": "unknown"}]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "calls": [{"line": 5, "symbol": "c:@F@view"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t278_return_pointer_contract.c": "t278_return_pointer_contract.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    "t278_return_pointer_contract.c:5: returnPointer needs a pointer result and an available argument [POINTER_RETURN_ARGUMENT_MISMATCH]",
+    "t278_return_pointer_contract.c:5: external assumption is not accepted by the project: api.behavior [UNACCEPTED_ASSUMPTION]"
+  ]
+}

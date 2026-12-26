@@ -1,0 +1,164 @@
+{
+  "schemaVersion": 0,
+  "file": "lib.c",
+  "adopted": true,
+  "functions": [
+    {
+      "name": "done",
+      "line": 4,
+      "facts": {
+        "symbol": "c:@F@done",
+        "paramContracts": [
+          {
+            "contract": "frees"
+          }
+        ]
+      },
+      "params": [
+        {
+          "contract": "frees",
+          "var": {
+            "name": "p",
+            "id": "c:lib.c@61@F@done@p"
+          }
+        }
+      ],
+      "calls": [
+        {
+          "line": 4,
+          "kind": "known",
+          "callee": "free",
+          "symbol": "c:@F@free"
+        }
+      ],
+      "body": [
+        {
+          "op": "free",
+          "line": 4,
+          "var": {
+            "name": "p",
+            "id": "c:lib.c@61@F@done@p"
+          },
+          "by": "free"
+        }
+      ]
+    },
+    {
+      "name": "look",
+      "line": 6,
+      "facts": {
+        "symbol": "c:@F@look",
+        "paramContracts": [
+          {
+            "contract": "borrows"
+          }
+        ]
+      },
+      "params": [
+        {
+          "contract": "borrows",
+          "var": {
+            "name": "p",
+            "id": "c:lib.c@108@F@look@p"
+          }
+        }
+      ],
+      "body": [
+        {
+          "op": "deref",
+          "line": 6,
+          "var": {
+            "name": "p",
+            "id": "c:lib.c@108@F@look@p"
+          }
+        }
+      ]
+    },
+    {
+      "name": "same",
+      "line": 8,
+      "facts": {
+        "symbol": "c:@F@same",
+        "paramContracts": [
+          {
+            "contract": "frees"
+          }
+        ]
+      },
+      "params": [
+        {
+          "contract": "frees",
+          "var": {
+            "name": "p",
+            "id": "c:lib.c@152@F@same@p"
+          }
+        }
+      ],
+      "calls": [
+        {
+          "line": 8,
+          "kind": "known",
+          "callee": "free",
+          "symbol": "c:@F@free"
+        }
+      ],
+      "body": [
+        {
+          "op": "free",
+          "line": 8,
+          "var": {
+            "name": "p",
+            "id": "c:lib.c@152@F@same@p"
+          },
+          "by": "free"
+        }
+      ]
+    }
+  ],
+  "facts": {
+    "contracts": [
+      {
+        "fn": "look",
+        "effect": "@borrows",
+        "param": "p",
+        "positions": [
+          0
+        ],
+        "symbol": "c:@F@look",
+        "at": "$1",
+        "external": true,
+        "file": "lib.c",
+        "line": 6,
+        "hasBody": true
+      },
+      {
+        "fn": "done",
+        "effect": "@frees",
+        "param": "p",
+        "positions": [
+          0
+        ],
+        "symbol": "c:@F@done",
+        "at": "$1",
+        "external": true,
+        "file": "lib.c",
+        "line": 4,
+        "hasBody": true
+      },
+      {
+        "fn": "same",
+        "effect": "@frees",
+        "param": "p",
+        "positions": [
+          0
+        ],
+        "symbol": "c:@F@same",
+        "at": "$1",
+        "external": true,
+        "file": "lib.c",
+        "line": 8,
+        "hasBody": true
+      }
+    ]
+  }
+}

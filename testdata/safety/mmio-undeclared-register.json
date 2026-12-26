@@ -1,0 +1,65 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "mmio.test",
+      "sources": ["t300_mmio_registers.c.koir.json"],
+      "protocols": ["device.json"],
+      "profiles": {"p": {"memoryAccess": true}},
+      "checks": [{"file": "t300_mmio_registers.c", "function": "gap_write", "profile": "p"}]
+    },
+    "device.json": {
+      "schemaVersion": 1,
+      "kind": "protocols",
+      "id": "mmio.device",
+      "version": "1",
+      "mmio": {
+        "assumption": "dev.registers",
+        "blocks": [{"id": "dev", "base": "0x40001000", "size": "0x100"}],
+        "registers": [{"id": "START", "address": "0x40001018", "width": 4, "access": "write-only"}]
+      }
+    },
+    "t300_mmio_registers.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "t300_mmio_registers.c", "sha1": "49ed2d2aa77a4267b5b9151320351b8d4a927e43"}],
+        "functions": [
+          {
+            "symbol": "c:@F@gap_write",
+            "name": "gap_write",
+            "file": "t300_mmio_registers.c",
+            "first": 54,
+            "last": 54,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 54,
+                "children": [
+                  {
+                    "kind": "mmio",
+                    "line": 54,
+                    "mode": "write",
+                    "address": 1073745984,
+                    "width": 4,
+                    "operation": "=",
+                    "value": 1
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t300_mmio_registers.c": "t300_mmio_registers.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: violation (accepted: false)",
+    "t300_mmio_registers.c:54: access inside register block 'dev' where no register is declared [MMIO_UNDECLARED_REGISTER]"
+  ]
+}
