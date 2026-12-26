@@ -38,6 +38,8 @@ func find() (string, error) {
 	name := program
 	if runtime.GOOS == "windows" {
 		name += ".exe"
+		// Else a file of that name in the working directory would hide the one on PATH.
+		os.Setenv("NoDefaultCurrentDirectoryInExePath", "1")
 	}
 	if self, err := os.Executable(); err == nil {
 		beside := filepath.Join(filepath.Dir(self), name)

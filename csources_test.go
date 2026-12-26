@@ -48,6 +48,9 @@ func TestMain(m *testing.M) {
 func needFrontEnd(t *testing.T) {
 	t.Helper()
 	if err := buildFrontEnd(); err != nil {
+		if os.Getenv("CI") != "" { // there a test that is left out would look like one that passed
+			t.Fatal(err)
+		}
 		t.Skipf("nothing was tested: %v", err)
 	}
 }
@@ -76,7 +79,7 @@ func TestSources(t *testing.T) {
 			for _, f := range result.Findings {
 				got = append(got, fmt.Sprintf("%s: %s@%d", filepath.Base(f.File), f.Code, f.Line))
 			}
-			wanted := strings.Split(strings.TrimSpace(string(want)), "\n")
+			wanted := strings.Split(strings.TrimSpace(strings.ReplaceAll(string(want), "\r", "")), "\n")
 			slices.Sort(got)
 			slices.Sort(wanted)
 			if !slices.Equal(got, wanted) || status != findings {

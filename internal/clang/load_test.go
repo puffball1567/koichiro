@@ -16,6 +16,9 @@ func TestLoad(t *testing.T) {
 	}
 	t.Setenv(LibclangEnv, named)
 	if err := Load(); err != nil {
+		if os.Getenv("CI") != "" { // there a test that is left out would look like one that passed
+			t.Fatal(err)
+		}
 		t.Skip(err)
 	}
 	if v := Clang_getClangVersion(); !strings.Contains(v, "clang version") {

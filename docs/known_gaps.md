@@ -1,7 +1,7 @@
 # Known gaps
 
 In these cases koichiro reports a file as clean although it contains a defect of a class that it
-checks. They are known in 0.6.0 and will be fixed. Until then, review such code by other means, for
+checks. They are known in 0.6.1 and will be fixed. Until then, review such code by other means, for
 instance with AddressSanitizer in the tests, or write it in the form given here, which is checked.
 
 | Not reported | Example | Checked form |
