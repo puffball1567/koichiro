@@ -20,7 +20,7 @@ void undeclared_memory(void) {
 
 void given_a_number(int n) {
   int *p = malloc(4); // @owns(m)
-  __asm__ volatile("call free" : : "D"(n)); //EXPECT UNSUPPORTED_CONSTRUCT
+  __asm__ volatile("call free" : : "r"(n)); //EXPECT UNSUPPORTED_CONSTRUCT
   free(p);
 }
 
@@ -55,7 +55,7 @@ out:
 
 void declared_memory(int n) {
   int *p = malloc(4); // @owns(m)
-  __asm__ volatile("syscall" : : "a"(n) : "memory"); //EXPECT UNSUPPORTED_CONSTRUCT
+  __asm__ volatile("syscall" : : "r"(n) : "memory"); //EXPECT UNSUPPORTED_CONSTRUCT
 }
 
 void writes_a_flag(int done) {

@@ -1,0 +1,2 @@
+# The descriptions beside these files hold offsets in them, which other line ends would move.
+internal/cfront/testdata/* -text

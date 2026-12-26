@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -24,6 +25,9 @@ func TestDescribe(t *testing.T) {
 	}
 	for _, name := range expected {
 		t.Run(name, func(t *testing.T) {
+			if name == "checks.c.koir.json" && runtime.GOOS == "windows" {
+				t.Skip("it needs pthread.h")
+			}
 			want, err := os.ReadFile(name)
 			if err != nil {
 				t.Fatal(err)
