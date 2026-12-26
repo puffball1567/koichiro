@@ -114,8 +114,12 @@ jobs:
       - name: Build
         run: go build -o . . ./cmd/koichiro-c && ./koichiro --version
 
-      - name: Test (engine, C/C++ and --safety suites)
-        run: go vet ./... && go test ./... && python3 tests/run_all.py
+      - name: Test (Go)
+        run: go vet ./... && go test ./...
+
+      - name: Test (C/C++ and --safety suites)
+        if: success() || failure()   # one run shows all that differs on this system
+        run: python3 tests/run_all.py
 
       - name: Install Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -151,8 +155,12 @@ jobs:
       - name: Build
         run: go build -o . . ./cmd/koichiro-c && ./koichiro --version
 
-      - name: Test (engine, C/C++ and --safety suites)
-        run: go vet ./... && go test ./... && python3 tests/run_all.py
+      - name: Test (Go)
+        run: go vet ./... && go test ./...
+
+      - name: Test (C/C++ and --safety suites)
+        if: success() || failure()   # one run shows all that differs on this system
+        run: python3 tests/run_all.py
 
       - name: Install Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0

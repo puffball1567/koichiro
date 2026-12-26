@@ -307,7 +307,11 @@ func parentDir(path string) string {
 }
 
 func extractFilename(path string) string {
-	return path[strings.LastIndexByte(path, '/')+1:]
+	end := len(path)
+	for end > 0 && !os.IsPathSeparator(path[end-1]) {
+		end--
+	}
+	return path[end:]
 }
 
 func fileExists(path string) bool {

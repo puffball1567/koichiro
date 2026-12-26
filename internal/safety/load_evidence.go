@@ -135,7 +135,7 @@ func (l *loader) stackReport(text, source, format string, frame stackFrame) {
 			}
 		}
 		file := strings.Join(location[:rest], ":")
-		if file[strings.LastIndexByte(file, '/')+1:] != filepath.Base(source) {
+		if filepath.Base(file) != filepath.Base(source) {
 			fail(where, ": entry for '", file, "' in the report of ", source)
 		}
 		frame.bytes, err = strconv.ParseInt(strings.Trim(fields[1], space), 10, 64)

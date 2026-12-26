@@ -2,7 +2,7 @@ package engine
 
 import (
 	"cmp"
-	"path"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -91,7 +91,7 @@ func (r *Run) sayOnce() {
 	}
 	said := map[place]bool{}
 	outside := func(f *File, d Finding) (place, bool) {
-		return place{path.Clean(f.FileOf(d)), d.Line}, f.unit != nil && slices.ContainsFunc(f.unit.unsupported, func(x ir.UnsupportedAt) bool {
+		return place{filepath.Clean(f.FileOf(d)), d.Line}, f.unit != nil && slices.ContainsFunc(f.unit.unsupported, func(x ir.UnsupportedAt) bool {
 			return d.Code == "UNSUPPORTED_CONSTRUCT" && x.Line == d.Line && x.File == d.File
 		})
 	}
@@ -266,7 +266,7 @@ func (a *analyzer) verdicts(funcs []*function) []reachedFunc {
 			if vouched[d.Line] {
 				r.status.vouched = true
 			} else if r.finding == "" {
-				r.finding = d.Code + " at " + path.Base(fn.file) + ":" + strconv.Itoa(d.Line)
+				r.finding = d.Code + " at " + filepath.Base(fn.file) + ":" + strconv.Itoa(d.Line)
 			}
 		}
 		r.status.adopted = p.adopts(fn)
@@ -329,7 +329,7 @@ func analyzeProgram(p *program) ([]Finding, *unit) {
 	}
 	for _, x := range p.Unsupported {
 		if x.File == "" && vouched[x.Line] || x.File != "" && x.Vouched {
-			at := path.Base(pick(x.File != "", x.File, p.file))
+			at := filepath.Base(pick(x.File != "", x.File, p.file))
 			c.Vouches = append(c.Vouches, Vouch{at + outsideFunctions, x.Line, "UNSUPPORTED_CONSTRUCT"})
 			if x.File != "" {
 				continue

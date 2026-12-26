@@ -1,6 +1,7 @@
 package safety
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -53,8 +54,7 @@ func loadConfig(name string) *config {
 		if !filepath.IsAbs(name) {
 			full = filepath.Join(workingDirectory(), name)
 		}
-		dir := full[:max(1, strings.LastIndexByte(full, '/'))]
-		l.arguments = []string{"-working-directory=" + dir}
+		l.arguments = []string{"-working-directory=" + directoryOf(full)}
 	}
 	for _, path := range l.contractPaths {
 		l.contractDocument(path)
@@ -79,6 +79,18 @@ func resolved(dir, name string) string {
 		return filepath.Clean(name)
 	}
 	return filepath.Join(dir, name)
+}
+
+// directoryOf gives the directory of an absolute path as it is written there.
+func directoryOf(path string) string {
+	end := len(path) - 1
+	for end > 0 && !os.IsPathSeparator(path[end]) {
+		end--
+	}
+	if end <= len(filepath.VolumeName(path)) { // the separator is all there is of a root
+		end++
+	}
+	return path[:end]
 }
 
 func beside(file, name string) string { return resolved(filepath.Dir(file), name) }

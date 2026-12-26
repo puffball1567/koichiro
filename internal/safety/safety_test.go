@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -66,7 +67,7 @@ func TestCases(t *testing.T) {
 		if status != c.Status {
 			t.Errorf("status %d, want %d", status, c.Status)
 		}
-		text := strings.ReplaceAll(stdout.String()+stderr.String(), filepath.Dir(project)+"/", "")
+		text := strings.ReplaceAll(stdout.String()+stderr.String(), filepath.Dir(project)+string(filepath.Separator), "")
 		if want := strings.Join(c.Output, "\n") + "\n"; text != want {
 			t.Errorf("got\n%swant\n%s", text, want)
 		}
@@ -251,7 +252,7 @@ var cProjects = []struct {
 }{
 	{"accepted", func(*testing.T, *cProject, string) {}, accepted, "conditional (accepted: true)"},
 	{"forbidden", func(_ *testing.T, p *cProject, _ string) {
-		p.entry = "void *malloc(unsigned long);\nvoid *entry(void) { return malloc(8); }\n" +
+		p.entry = "void *malloc(__SIZE_TYPE__);\nvoid *entry(void) { return malloc(8); }\n" +
 			"void external_api(void);\nvoid other(void) { external_api(); }\n"
 	}, rejected, "entry.c:2: "},
 	{"error", func(_ *testing.T, p *cProject, _ string) { p.entry = "void entry(void) { undeclared; }\n" },
@@ -297,10 +298,22 @@ func TestCSources(t *testing.T) {
 			project := p.write(t)
 			var stdout, stderr bytes.Buffer
 			status := Run(project, "text", &stdout, &stderr)
-			text := strings.ReplaceAll(stdout.String()+stderr.String(), filepath.Dir(project)+"/", "")
-			if status != c.status || !strings.Contains(text, c.output) {
+			text := strings.ReplaceAll(stdout.String()+stderr.String(), filepath.Dir(project)+string(filepath.Separator), "")
+			if status != c.status || !strings.Contains(filepath.ToSlash(text), c.output) {
 				t.Errorf("status %d, want %d with %q, got\n%s", status, c.status, c.output, text)
 			}
 		})
+	}
+}
+
+func TestDirectoryOf(t *testing.T) {
+	paths := map[string]string{"/a/b.json": "/a", "/b.json": "/", "/a//b.json": "/a/"}
+	if runtime.GOOS == "windows" {
+		paths = map[string]string{`C:\a\b.json`: `C:\a`, `C:\b.json`: `C:\`, `C:/a/b.json`: `C:/a`, `\\s\d\b.json`: `\\s\d\`}
+	}
+	for path, want := range paths {
+		if got := directoryOf(path); got != want {
+			t.Errorf("%s: %s, want %s", path, got, want)
+		}
 	}
 }
