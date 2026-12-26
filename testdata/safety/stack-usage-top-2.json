@@ -1,0 +1,48 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "stack.test",
+      "sources": ["t302_stack_usage.c.koir.json"],
+      "profiles": {"p": {"maxStackBytes": 1000}},
+      "checks": [{"file": "t302_stack_usage.c", "function": "top", "profile": "p"}],
+      "interrupts": {
+        "nesting": "by-priority",
+        "entryBytes": 32,
+        "handlers": [{"symbol": "c:@F@isr_unreported", "priority": 2}]
+      }
+    },
+    "t302_stack_usage.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "t302_stack_usage.c", "sha1": "fff750444a1edb7c663d3e7b492bd22d6647123c"}],
+        "functions": [
+          {
+            "symbol": "c:@F@top",
+            "name": "top",
+            "file": "t302_stack_usage.c",
+            "first": 7,
+            "last": 7
+          },
+          {
+            "symbol": "c:@F@isr_unreported",
+            "name": "isr_unreported",
+            "file": "t302_stack_usage.c",
+            "first": 22,
+            "last": 22
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t302_stack_usage.c": "t302_stack_usage.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    "t302_stack_usage.c:7: no stack-usage report entry for top at t302_stack_usage.c:0 [MISSING_STACK_EVIDENCE]",
+    "t302_stack_usage.c:22: no stack-usage report entry for isr_unreported at t302_stack_usage.c:0 [MISSING_STACK_EVIDENCE]"
+  ]
+}

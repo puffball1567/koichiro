@@ -1,0 +1,163 @@
+{
+ "schemaVersion": 0,
+ "file": "classes.cpp",
+ "adopted": true,
+ "facts": {
+  "localPtrVars": [
+   "c:classes.cpp@149@F@use#b#@q"
+  ]
+ },
+ "functions": [
+  {
+   "name": "Owner",
+   "line": 6,
+   "facts": {
+    "symbol": "c:@S@Owner@F@Owner#"
+   },
+   "body": [
+    {
+     "op": "fieldAlloc",
+     "line": 6,
+     "field": {
+      "name": "this->p",
+      "id": "this::p"
+     },
+     "owner": "this"
+    }
+   ]
+  },
+  {
+   "name": "~Owner",
+   "line": 7,
+   "facts": {
+    "symbol": "c:@S@Owner@F@~Owner#"
+   },
+   "body": [
+    {
+     "op": "alloc",
+     "line": 7,
+     "var": {
+      "name": "this->p",
+      "id": "this::p"
+     },
+     "undeclared": true
+    },
+    {
+     "op": "free",
+     "line": 7,
+     "var": {
+      "name": "this->p",
+      "id": "this::p"
+     },
+     "by": "delete"
+    }
+   ]
+  },
+  {
+   "name": "use",
+   "line": 11,
+   "facts": {
+    "symbol": "c:@F@use#b#"
+   },
+   "body": [
+    {
+     "op": "mayThrow",
+     "line": 12,
+     "callee": "Owner"
+    },
+    {
+     "op": "construct",
+     "line": 12,
+     "var": {
+      "name": "o",
+      "id": "c:classes.cpp@138@F@use#b#@o"
+     },
+     "class": "Owner"
+    },
+    {
+     "op": "mayThrow",
+     "line": 13,
+     "callee": "new"
+    },
+    {
+     "op": "alloc",
+     "line": 13,
+     "var": {
+      "name": "q",
+      "id": "c:classes.cpp@149@F@use#b#@q"
+     },
+     "undeclared": true
+    },
+    {
+     "op": "try",
+     "line": 14,
+     "body": [
+      {
+       "op": "if",
+       "line": 15,
+       "then": [
+        {
+         "op": "throw",
+         "line": 15,
+         "type": "int"
+        }
+       ],
+       "nullTest": {
+        "var": {
+         "name": "b",
+         "id": "c:classes.cpp@126@F@use#b#@b"
+        },
+        "nonNullIn": "then"
+       },
+       "nonNull": {
+        "then": [
+         {
+          "name": "b",
+          "id": "c:classes.cpp@126@F@use#b#@b"
+         }
+        ]
+       },
+       "sameValue": {
+        "var": "c:classes.cpp@126@F@use#b#@b",
+        "nonZeroIn": "then"
+       }
+      }
+     ],
+     "handlers": [
+      {
+       "catches": "int",
+       "body": [
+        {
+         "op": "free",
+         "line": 17,
+         "var": {
+          "name": "q",
+          "id": "c:classes.cpp@149@F@use#b#@q"
+         },
+         "by": "delete"
+        },
+        {
+         "op": "return",
+         "line": 18
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "op": "free",
+     "line": 20,
+     "var": {
+      "name": "q",
+      "id": "c:classes.cpp@149@F@use#b#@q"
+     },
+     "by": "delete"
+    },
+    {
+     "op": "return",
+     "line": 21
+    }
+   ]
+  }
+ ]
+}

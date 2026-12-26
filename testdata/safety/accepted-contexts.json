@@ -1,0 +1,50 @@
+{
+  "project": "context-thread.project.json",
+  "files": {
+    "context-thread.project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "synthetic.context.thread",
+      "sources": ["context-driver.c.koir.json"],
+      "contracts": ["context.contracts.json"],
+      "contexts": {"thread": {"forbid": []}},
+      "profiles": {"driver": {"context": "thread"}},
+      "checks": [{"file": "context-driver.c", "function": "blocking_entry", "profile": "driver"}],
+      "acceptedAssumptions": ["synthetic.context.model"]
+    },
+    "context-driver.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "context-driver.c", "sha1": "7bf9cc804409f3e58ba38e680daa887d3274c4fe"}],
+        "functions": [
+          {
+            "symbol": "c:@F@blocking_entry",
+            "name": "blocking_entry",
+            "file": "context-driver.c",
+            "first": 9,
+            "last": 9,
+            "calls": [{"line": 9, "symbol": "c:@F@wait_for_event"}]
+          }
+        ]
+      }
+    },
+    "context.contracts.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "synthetic.context.api",
+      "version": "1",
+      "functions": [
+        {
+          "symbol": "c:@F@wait_for_event",
+          "effects": [],
+          "contexts": ["thread"],
+          "assumption": "synthetic.context.model"
+        }
+      ]
+    }
+  },
+  "texts": {"context-driver.c": "context-driver.c\n"},
+  "status": 0,
+  "output": ["koichiro source effects: conditional (accepted: true)"]
+}

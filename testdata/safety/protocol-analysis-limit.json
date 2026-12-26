@@ -1,0 +1,207 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "protocol.test",
+      "sources": ["t237_configured_protocols.c.koir.json", "block.c.koir.json"],
+      "contracts": ["api.json"],
+      "protocols": ["device.json"],
+      "profiles": {"driver": {"protocols": ["device"]}},
+      "checks": [{"file": "block.c", "function": "marked", "profile": "driver"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "synthetic.api",
+      "version": "1",
+      "functions": [{"symbol": "c:@F@device_try", "effects": [], "assumption": "device.model"}]
+    },
+    "block.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "block.c", "sha1": "8fabd9bbbd1f0efe28e6af0383f208ced592a53f"}],
+        "functions": [
+          {
+            "symbol": "c:@F@marked",
+            "name": "marked",
+            "file": "block.c",
+            "first": 1,
+            "last": 12,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 1,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 3,
+                    "children": [
+                      {
+                        "kind": "if",
+                        "line": 3,
+                        "condition": "unknown",
+                        "then": {"kind": "scope", "line": 3, "children": []},
+                        "else": {"kind": "sequence", "line": 3, "children": []}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 4,
+                    "children": [
+                      {
+                        "kind": "if",
+                        "line": 4,
+                        "condition": "unknown",
+                        "then": {"kind": "scope", "line": 4, "children": []},
+                        "else": {"kind": "sequence", "line": 4, "children": []}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 5,
+                    "children": [
+                      {
+                        "kind": "if",
+                        "line": 5,
+                        "condition": "unknown",
+                        "then": {"kind": "scope", "line": 5, "children": []},
+                        "else": {"kind": "sequence", "line": 5, "children": []}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 6,
+                    "children": [
+                      {
+                        "kind": "if",
+                        "line": 6,
+                        "condition": "unknown",
+                        "then": {"kind": "scope", "line": 6, "children": []},
+                        "else": {"kind": "sequence", "line": 6, "children": []}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 7,
+                    "children": [
+                      {
+                        "kind": "if",
+                        "line": 7,
+                        "condition": "unknown",
+                        "then": {"kind": "scope", "line": 7, "children": []},
+                        "else": {"kind": "sequence", "line": 7, "children": []}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 8,
+                    "children": [
+                      {
+                        "kind": "if",
+                        "line": 8,
+                        "condition": "unknown",
+                        "then": {"kind": "scope", "line": 8, "children": []},
+                        "else": {"kind": "sequence", "line": 8, "children": []}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 9,
+                    "children": [
+                      {
+                        "kind": "if",
+                        "line": 9,
+                        "condition": "unknown",
+                        "then": {"kind": "scope", "line": 9, "children": []},
+                        "else": {"kind": "sequence", "line": 9, "children": []}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 10,
+                    "children": [
+                      {
+                        "kind": "if",
+                        "line": 10,
+                        "condition": "unknown",
+                        "then": {"kind": "scope", "line": 10, "children": []},
+                        "else": {"kind": "sequence", "line": 10, "children": []}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 11,
+                    "children": [
+                      {
+                        "kind": "if",
+                        "line": 11,
+                        "condition": "unknown",
+                        "then": {"kind": "scope", "line": 11, "children": []},
+                        "else": {"kind": "sequence", "line": 11, "children": []}
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    "device.json": {
+      "schemaVersion": 1,
+      "kind": "protocols",
+      "id": "synthetic.device",
+      "version": "1",
+      "machines": [
+        {
+          "id": "device",
+          "states": ["new", "ready", "busy"],
+          "initial": "new",
+          "terminal": ["ready"],
+          "operations": [{"symbol": "c:@F@device_try", "argument": 1, "from": ["ready"], "to": "busy"}]
+        }
+      ]
+    },
+    "t237_configured_protocols.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t237_configured_protocols.c",
+            "sha1": "f7622fdcbdce6ba438adccbd57e84de9387d6dce"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@failure_result",
+            "name": "failure_result",
+            "file": "t237_configured_protocols.c",
+            "first": 107,
+            "last": 110,
+            "calls": [{"line": 109, "symbol": "c:@F@device_try"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"block.c": "block.c\n", "t237_configured_protocols.c": "t237_configured_protocols.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    "block.c:11: protocol path budget exceeded [PROTOCOL_ANALYSIS_LIMIT]"
+  ]
+}

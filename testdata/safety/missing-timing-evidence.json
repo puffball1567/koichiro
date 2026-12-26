@@ -1,0 +1,35 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "timing.test",
+      "sources": ["t303_execution_time.c.koir.json"],
+      "profiles": {"p": {"maxExecutionTime": {"value": 1000, "unit": "cycles"}}},
+      "checks": [{"file": "t303_execution_time.c", "function": "no_evidence", "profile": "p"}]
+    },
+    "t303_execution_time.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "t303_execution_time.c", "sha1": "2105eb0179d48dab73d9153510df20ca1c1cef2a"}],
+        "functions": [
+          {
+            "symbol": "c:@F@no_evidence",
+            "name": "no_evidence",
+            "file": "t303_execution_time.c",
+            "first": 7,
+            "last": 7
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t303_execution_time.c": "t303_execution_time.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    "t303_execution_time.c:7: no timing evidence for no_evidence in t303_execution_time.c [MISSING_TIMING_EVIDENCE]"
+  ]
+}

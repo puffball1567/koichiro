@@ -1,0 +1,44 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "test.external",
+      "sources": ["t356_external_effects.c.koir.json"],
+      "profiles": {"closed": {"forbid": ["network"]}},
+      "checks": [{"file": "t356_external_effects.c", "function": "reports", "profile": "closed"}]
+    },
+    "t356_external_effects.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t356_external_effects.c",
+            "sha1": "5a2cd1cf0716271ecdace936168be14369475e25"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@reports",
+            "name": "reports",
+            "file": "t356_external_effects.c",
+            "first": 30,
+            "last": 30,
+            "calls": [
+              {
+                "line": 30,
+                "symbol": "c:@F@fprintf",
+                "constantArguments": [{"position": 0, "variable": "stderr"}]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t356_external_effects.c": "t356_external_effects.c\n"},
+  "status": 0,
+  "output": ["koichiro source effects: verified (accepted: true)"]
+}

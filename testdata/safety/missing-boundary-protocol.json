@@ -1,0 +1,121 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "borrow.test",
+      "sources": ["t243_boundary_composition.c.koir.json"],
+      "contracts": ["api.json"],
+      "protocols": ["device.json"],
+      "profiles": {"driver": {"protocols": ["transfer"]}},
+      "checks": [{"file": "t243_boundary_composition.c", "function": "mixed_good", "profile": "driver"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "synthetic.async.api",
+      "version": "1",
+      "functions": [
+        {"symbol": "c:@F@transfer_start", "effects": [], "assumption": "transfer.model"},
+        {"symbol": "c:@F@other_start", "effects": [], "assumption": "transfer.model"}
+      ]
+    },
+    "device.json": {
+      "schemaVersion": 1,
+      "kind": "protocols",
+      "id": "synthetic.async",
+      "version": "1",
+      "machines": [
+        {
+          "id": "transfer",
+          "states": ["new", "ready", "busy"],
+          "initial": "new",
+          "terminal": ["ready"],
+          "operations": [{"symbol": "c:@F@transfer_start", "argument": 1, "from": ["ready"], "to": "busy"}]
+        },
+        {
+          "id": "other",
+          "states": ["new", "ready", "busy"],
+          "initial": "new",
+          "terminal": ["ready"],
+          "operations": [{"symbol": "c:@F@other_start", "argument": 1, "from": ["ready"], "to": "busy"}],
+          "boundaries": [
+            {
+              "symbol": "c:@F@mixed_begin",
+              "argument": 3,
+              "entry": {"state": "ready", "borrow": null},
+              "exit": {"state": "busy", "borrow": {"argument": 4, "mode": "read"}}
+            }
+          ]
+        }
+      ]
+    },
+    "t243_boundary_composition.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t243_boundary_composition.c",
+            "sha1": "c4bf121b2ca903669de1a1f05a6ff6a531724296"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@mixed_begin",
+            "name": "mixed_begin",
+            "file": "t243_boundary_composition.c",
+            "first": 30,
+            "last": 32,
+            "calls": [
+              {"line": 31, "symbol": "c:@F@transfer_start"},
+              {"line": 31, "symbol": "c:@F@other_start"}
+            ]
+          },
+          {
+            "symbol": "c:@F@mixed_good",
+            "name": "mixed_good",
+            "file": "t243_boundary_composition.c",
+            "first": 70,
+            "last": 73,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 70,
+                "children": [
+                  {
+                    "kind": "call",
+                    "line": 72,
+                    "symbol": "c:@F@other_finish",
+                    "site": 2778,
+                    "void": true,
+                    "returnsInt": false,
+                    "returnsPointer": false,
+                    "arguments": [
+                      {
+                        "kind": "address",
+                        "symbol": "c:t243_boundary_composition.c@2660@F@mixed_good@b"
+                      }
+                    ],
+                    "argumentValues": [{"kind": "unknown"}]
+                  }
+                ]
+              }
+            },
+            "calls": [{"line": 72, "symbol": "c:@F@mixed_begin"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t243_boundary_composition.c": "t243_boundary_composition.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    ":72: called function boundary requires selected protocol 'other' [MISSING_BOUNDARY_PROTOCOL]",
+    "t243_boundary_composition.c:72: external call does not establish preservation or transitions of selected protocols [MISSING_PROTOCOL_CONTRACT]",
+    "t243_boundary_composition.c:70: external assumption is not accepted by the project: transfer.model [UNACCEPTED_ASSUMPTION]"
+  ]
+}

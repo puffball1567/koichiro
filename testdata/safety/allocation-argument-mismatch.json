@@ -1,0 +1,119 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "regions.test",
+      "sources": ["t299_memory_regions.c.koir.json"],
+      "contracts": ["api.json"],
+      "protocols": ["device.json"],
+      "profiles": {"p": {"protocols": ["transfer"]}},
+      "checks": [{"file": "t299_memory_regions.c", "function": "fast_allocation", "profile": "p"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "regions.api",
+      "version": "1",
+      "functions": [
+        {"symbol": "c:@F@start", "effects": [], "assumption": "regions.model"},
+        {
+          "symbol": "c:@F@get_fast",
+          "effects": [],
+          "accesses": [],
+          "assumption": "regions.model",
+          "allocates": {"sizeArgument": 1, "alignment": 16, "releasedBy": ["c:@F@put"]}
+        },
+        {
+          "symbol": "c:@F@put",
+          "effects": [],
+          "accesses": [{"argument": 1, "mode": "release"}],
+          "assumption": "regions.model"
+        }
+      ]
+    },
+    "device.json": {
+      "schemaVersion": 1,
+      "kind": "protocols",
+      "id": "regions.device",
+      "version": "1",
+      "machines": [
+        {
+          "id": "transfer",
+          "states": ["ready", "busy"],
+          "initial": "ready",
+          "terminal": ["ready"],
+          "operations": [{"symbol": "c:@F@start", "argument": 1, "from": ["ready"], "to": "busy"}]
+        }
+      ]
+    },
+    "t299_memory_regions.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "t299_memory_regions.c", "sha1": "dfa680f578b18b693a6cd1db4028b3684ab3a9a0"}],
+        "functions": [
+          {
+            "symbol": "c:@F@fast_allocation",
+            "name": "fast_allocation",
+            "file": "t299_memory_regions.c",
+            "first": 16,
+            "last": 16,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 16,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 16,
+                    "children": [
+                      {
+                        "kind": "call",
+                        "line": 16,
+                        "symbol": "c:@F@get_fast",
+                        "site": 874,
+                        "void": true,
+                        "returnsInt": false,
+                        "returnsPointer": false,
+                        "arguments": [
+                          {
+                            "kind": "address",
+                            "symbol": "c:t299_memory_regions.c@825@F@fast_allocation@t"
+                          },
+                          {
+                            "kind": "pointer",
+                            "symbol": "c:t299_memory_regions.c@832@F@fast_allocation@p"
+                          }
+                        ],
+                        "argumentValues": [{"kind": "unknown"}, {"kind": "unknown"}]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "calls": [{"line": 16, "symbol": "c:@F@get_fast"}]
+          },
+          {
+            "symbol": "c:@F@allocation_offset",
+            "name": "allocation_offset",
+            "file": "t299_memory_regions.c",
+            "first": 18,
+            "last": 18,
+            "calls": [{"line": 18, "symbol": "c:@F@start"}, {"line": 18, "symbol": "c:@F@put"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t299_memory_regions.c": "t299_memory_regions.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    "t299_memory_regions.c:16: allocates needs a pointer result and its size arguments [ALLOCATION_ARGUMENT_MISMATCH]",
+    "t299_memory_regions.c:16: external assumption is not accepted by the project: regions.model [UNACCEPTED_ASSUMPTION]"
+  ]
+}

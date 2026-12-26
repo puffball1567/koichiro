@@ -1,0 +1,59 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "source.access",
+      "sources": ["t262_source_access.c.koir.json"],
+      "profiles": {"main": {"memoryAccess": true}},
+      "checks": [{"file": "t262_source_access.c", "function": "global", "profile": "main"}]
+    },
+    "t262_source_access.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "t262_source_access.c", "sha1": "54d1cd50d17a49245efbdaad2a05a08a2c1e6371"}],
+        "functions": [
+          {
+            "symbol": "c:@F@global",
+            "name": "global",
+            "file": "t262_source_access.c",
+            "first": 21,
+            "last": 21,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 21,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 21,
+                    "children": [
+                      {
+                        "kind": "memory",
+                        "line": 21,
+                        "value": {"kind": "address", "symbol": "c:@global_value"},
+                        "mode": "read",
+                        "optional": true,
+                        "accessBytes": 4,
+                        "accessAlignment": 4
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t262_source_access.c": "t262_source_access.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    "t262_source_access.c:21: memory access origin is not established [UNKNOWN_BORROW_ORIGIN]"
+  ]
+}

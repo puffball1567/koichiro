@@ -1,0 +1,58 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "source.access",
+      "sources": ["t275_pointer_returns.c.koir.json"],
+      "profiles": {"main": {"memoryAccess": true}},
+      "checks": [{"file": "t275_pointer_returns.c", "function": "unknown", "profile": "main"}]
+    },
+    "t275_pointer_returns.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "t275_pointer_returns.c", "sha1": "7f460eb59cd324242499a3b09a54b61bb01bb726"}],
+        "functions": [
+          {
+            "symbol": "c:@F@unknown",
+            "name": "unknown",
+            "file": "t275_pointer_returns.c",
+            "first": 10,
+            "last": 10,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 10,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 10,
+                    "children": [
+                      {
+                        "kind": "return",
+                        "line": 10,
+                        "pointerReturn": {
+                          "kind": "pointer",
+                          "symbol": "c:t275_pointer_returns.c@584@F@unknown@p"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t275_pointer_returns.c": "t275_pointer_returns.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    "t275_pointer_returns.c:10: returned pointer's origin and lifetime are not established [UNKNOWN_POINTER_RETURN]"
+  ]
+}

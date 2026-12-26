@@ -1,0 +1,74 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "p",
+      "sources": ["unit.koir.json"],
+      "checks": [{"file": "unit.src", "function": "f", "profile": "q"}],
+      "contracts": ["api.json"],
+      "profiles": {"q": {"memoryAccess": true}}
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "api",
+      "version": "1",
+      "functions": [
+        {
+          "symbol": "init",
+          "effects": [],
+          "assumption": "a",
+          "accesses": [],
+          "marks": [{"argument": 2, "set": ["dirty"]}]
+        }
+      ],
+      "marks": [{"id": "dirty", "forbids": ["read"]}]
+    },
+    "unit.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "unit.src", "sha1": "5c83d50e17c6d3491e11dda44ab73b459c3f2a10"}],
+        "functions": [
+          {
+            "symbol": "f",
+            "name": "f",
+            "file": "unit.src",
+            "first": 1,
+            "last": 3,
+            "calls": [{"symbol": "init", "line": 2}],
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 1,
+                "children": [
+                  {
+                    "kind": "call",
+                    "line": 2,
+                    "symbol": "init",
+                    "site": 1,
+                    "void": true,
+                    "returnsInt": false,
+                    "returnsPointer": false,
+                    "arguments": [{"kind": "address", "symbol": "d"}],
+                    "argumentValues": [{"kind": "unknown"}]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"unit.src": "unit.src\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    "unit.src:2: mark contract argument is absent [MARK_ARGUMENT_MISMATCH]",
+    "unit.src:1: external assumption is not accepted by the project: a [UNACCEPTED_ASSUMPTION]"
+  ]
+}

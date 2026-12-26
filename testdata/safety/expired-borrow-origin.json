@@ -1,0 +1,105 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "access.test",
+      "sources": ["entry.c.koir.json"],
+      "contracts": ["api.json"],
+      "profiles": {"main": {"forbid": ["heap_allocate"]}},
+      "checks": [{"file": "entry.c", "function": "good", "profile": "main"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "access.api",
+      "version": "1",
+      "functions": [
+        {
+          "symbol": "c:@F@consume",
+          "effects": [],
+          "accesses": [{"argument": 1, "mode": "read", "minBytes": 8}],
+          "assumption": "api.behavior"
+        },
+        {
+          "symbol": "c:@F@retire",
+          "effects": [],
+          "accesses": [{"argument": 1, "mode": "release"}],
+          "assumption": "api.behavior"
+        }
+      ]
+    },
+    "entry.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "entry.c", "sha1": "0d99dc0273bd23ca26da0dae836757307c9cde8e"}],
+        "functions": [
+          {
+            "symbol": "c:@F@good",
+            "name": "good",
+            "file": "entry.c",
+            "first": 1,
+            "last": 1,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 1,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 1,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 1,
+                        "symbol": "c:entry.c@77@F@good@b",
+                        "pointer": false,
+                        "storagePermission": "writable",
+                        "storageAlignment": 1,
+                        "storageBytes": 16,
+                        "value": {"kind": "unknown"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "call",
+                    "line": 1,
+                    "symbol": "c:@F@retire",
+                    "site": 88,
+                    "void": true,
+                    "returnsInt": false,
+                    "returnsPointer": false,
+                    "arguments": [{"kind": "address", "symbol": "c:entry.c@77@F@good@b"}],
+                    "argumentValues": [{"kind": "unknown"}]
+                  },
+                  {
+                    "kind": "call",
+                    "line": 1,
+                    "symbol": "c:@F@consume",
+                    "site": 98,
+                    "void": true,
+                    "returnsInt": false,
+                    "returnsPointer": false,
+                    "arguments": [{"kind": "address", "symbol": "c:entry.c@77@F@good@b"}],
+                    "argumentValues": [{"kind": "unknown"}]
+                  }
+                ]
+              }
+            },
+            "calls": [{"line": 1, "symbol": "c:@F@retire"}, {"line": 1, "symbol": "c:@F@consume"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"entry.c": "entry.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: violation (accepted: false)",
+    "entry.c:1: access uses an expired, released or relocated storage origin [EXPIRED_BORROW_ORIGIN]",
+    "entry.c:1: external assumption is not accepted by the project: api.behavior [UNACCEPTED_ASSUMPTION]"
+  ]
+}

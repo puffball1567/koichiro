@@ -1,0 +1,38 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "stack.test",
+      "sources": ["t302_stack_usage.c.koir.json"],
+      "profiles": {"p": {"maxStackBytes": 64}},
+      "checks": [{"file": "t302_stack_usage.c", "function": "through_pointer", "profile": "p"}]
+    },
+    "t302_stack_usage.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "t302_stack_usage.c", "sha1": "fff750444a1edb7c663d3e7b492bd22d6647123c"}],
+        "functions": [
+          {
+            "symbol": "c:@F@through_pointer",
+            "name": "through_pointer",
+            "file": "t302_stack_usage.c",
+            "first": 12,
+            "last": 12,
+            "calls": [{"line": 12, "indirect": true}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t302_stack_usage.c": "t302_stack_usage.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    ":12: cannot establish effects of an indirect/unresolved call [UNRESOLVED_EFFECT_CALL]",
+    "t302_stack_usage.c:12: no stack-usage report entry for through_pointer at t302_stack_usage.c:0 [MISSING_STACK_EVIDENCE]",
+    ":12: unresolved callee has no established stack bound [UNRESOLVED_STACK_USAGE]"
+  ]
+}

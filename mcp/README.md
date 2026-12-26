@@ -13,7 +13,7 @@ hallucinations) a comment alone would hide.
 
 This server is a thin wrapper that **spawns the built `koichiro` binary** and
 parses its stable `--format=json` output. It imports no koichiro source. The core
-checker (CLI, `nimble build`, the GitHub Action under `integrations/ci/`) has
+checker (CLI, `go build`, the GitHub Action under `integrations/ci/`) has
 zero dependency on this directory — people who only want the CI/CD checker can
 ignore `mcp/` entirely; no Node or `npm install` required.
 
@@ -84,7 +84,7 @@ Requires Node ≥ 22 and a built `koichiro` binary.
 
 ```bash
 # from the repo root: build the checker
-nimble build            # or: nim c -d:release -o:koichiro src/koichiro.nim
+go build -o . . ./cmd/koichiro-c    # ./koichiro and ./koichiro-c, which it needs beside it
 
 # build the server
 cd mcp

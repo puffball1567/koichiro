@@ -1,0 +1,50 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "test.external",
+      "sources": ["t356_external_effects.c.koir.json"],
+      "profiles": {"closed": {"forbid": ["network"]}},
+      "checks": [{"file": "t356_external_effects.c", "function": "pokes", "profile": "closed"}],
+      "contracts": ["api.json"]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "test.board",
+      "version": "1",
+      "functions": [{"symbol": "c:@F@device_poke", "effects": [], "assumption": "board"}]
+    },
+    "t356_external_effects.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t356_external_effects.c",
+            "sha1": "5a2cd1cf0716271ecdace936168be14369475e25"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@pokes",
+            "name": "pokes",
+            "file": "t356_external_effects.c",
+            "first": 76,
+            "last": 76,
+            "calls": [{"line": 76, "symbol": "c:@F@device_poke"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t356_external_effects.c": "t356_external_effects.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    ":76: the contract for c:@F@device_poke does not say whether it has the effect 'network': its document was written without \"effectVocabulary\": 2 [UNSTATED_EFFECT]",
+    "t356_external_effects.c:76: external assumption is not accepted by the project: board [UNACCEPTED_ASSUMPTION]"
+  ]
+}

@@ -1,0 +1,120 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "limits.test",
+      "sources": ["t301_allocation_limits.c.koir.json"],
+      "contracts": ["api.json"],
+      "profiles": {"p": {"maxLiveHeapBytes": 128}},
+      "checks": [{"file": "t301_allocation_limits.c", "function": "loop_leaks", "profile": "p"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "limits.api",
+      "version": "1",
+      "functions": [
+        {
+          "symbol": "c:@F@get",
+          "effects": [],
+          "accesses": [],
+          "assumption": "limits.model",
+          "allocates": {"sizeArgument": 1, "alignment": 16, "releasedBy": ["c:@F@put"]}
+        },
+        {
+          "symbol": "c:@F@put",
+          "effects": [],
+          "accesses": [{"argument": 1, "mode": "release"}],
+          "assumption": "limits.model"
+        }
+      ]
+    },
+    "t301_allocation_limits.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t301_allocation_limits.c",
+            "sha1": "5139f2a62f99300c8a5ebd9539debe1dd2758506"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@loop_leaks",
+            "name": "loop_leaks",
+            "file": "t301_allocation_limits.c",
+            "first": 33,
+            "last": 36,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 33,
+                "children": [
+                  {
+                    "kind": "scope",
+                    "line": 34,
+                    "children": [
+                      {
+                        "kind": "while",
+                        "line": 34,
+                        "condition": "unknown",
+                        "conditionReads": [],
+                        "body": {
+                          "kind": "scope",
+                          "line": 34,
+                          "children": [
+                            {
+                              "kind": "sequence",
+                              "line": 34,
+                              "children": [
+                                {
+                                  "kind": "sequence",
+                                  "line": 34,
+                                  "children": [
+                                    {
+                                      "kind": "call",
+                                      "line": 34,
+                                      "symbol": "c:@F@get",
+                                      "site": 1393,
+                                      "void": false,
+                                      "returnsInt": false,
+                                      "returnsPointer": true,
+                                      "arguments": [{"kind": "value"}],
+                                      "argumentValues": [{"kind": "unknown"}]
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "symbol": "c:@F@leaked_still_counts",
+            "name": "leaked_still_counts",
+            "file": "t301_allocation_limits.c",
+            "first": 37,
+            "last": 42,
+            "calls": [{"line": 40, "symbol": "c:@F@get"}, {"line": 41, "symbol": "c:@F@put"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t301_allocation_limits.c": "t301_allocation_limits.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    "t301_allocation_limits.c:34: live allocated bytes are not established: an allocation size is not a constant [UNKNOWN_HEAP_USAGE]"
+  ]
+}

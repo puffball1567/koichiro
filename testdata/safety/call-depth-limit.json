@@ -1,0 +1,51 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "depth.test",
+      "sources": ["t248_call_depth.c.koir.json"],
+      "profiles": {"bounded": {"maxCallDepth": 2}},
+      "checks": [{"file": "t248_call_depth.c", "function": "deep", "profile": "bounded"}]
+    },
+    "t248_call_depth.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "t248_call_depth.c", "sha1": "338cafc15290f12bb11ac6ada7004efe17cbaf82"}],
+        "functions": [
+          {
+            "symbol": "c:@F@leaf",
+            "name": "leaf",
+            "file": "t248_call_depth.c",
+            "first": 4,
+            "last": 4
+          },
+          {
+            "symbol": "c:@F@middle",
+            "name": "middle",
+            "file": "t248_call_depth.c",
+            "first": 5,
+            "last": 5,
+            "calls": [{"line": 5, "symbol": "c:@F@leaf"}]
+          },
+          {
+            "symbol": "c:@F@deep",
+            "name": "deep",
+            "file": "t248_call_depth.c",
+            "first": 6,
+            "last": 6,
+            "calls": [{"line": 6, "symbol": "c:@F@middle"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t248_call_depth.c": "t248_call_depth.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: violation (accepted: false)",
+    ":5: source call depth 3 exceeds required 2 [CALL_DEPTH_LIMIT]"
+  ]
+}

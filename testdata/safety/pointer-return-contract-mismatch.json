@@ -1,0 +1,169 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "return.test",
+      "sources": ["entry.c.koir.json", "helper.c.koir.json"],
+      "contracts": ["api.json"],
+      "profiles": {"main": {"memoryAccess": true}},
+      "checks": [{"file": "entry.c", "function": "good", "profile": "main"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "return.api",
+      "version": "1",
+      "functions": [
+        {
+          "symbol": "c:@F@view",
+          "effects": [],
+          "assumption": "api.behavior",
+          "returnPointer": {"argument": 1}
+        }
+      ]
+    },
+    "entry.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "entry.c", "sha1": "0d99dc0273bd23ca26da0dae836757307c9cde8e"}],
+        "functions": [
+          {
+            "symbol": "c:@F@good",
+            "name": "good",
+            "file": "entry.c",
+            "first": 1,
+            "last": 1,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 1,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 1,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 1,
+                        "symbol": "c:entry.c@39@F@good@a",
+                        "pointer": false,
+                        "storagePermission": "writable",
+                        "storageAlignment": 1,
+                        "storageBytes": 8,
+                        "value": {"kind": "unknown"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 1,
+                    "children": [
+                      {
+                        "kind": "sequence",
+                        "line": 1,
+                        "children": [
+                          {
+                            "kind": "call",
+                            "line": 1,
+                            "symbol": "c:@F@view",
+                            "site": 56,
+                            "void": false,
+                            "returnsInt": false,
+                            "returnsPointer": true,
+                            "arguments": [{"kind": "address", "symbol": "c:entry.c@39@F@good@a"}],
+                            "argumentValues": [{"kind": "unknown"}]
+                          },
+                          {
+                            "kind": "declare",
+                            "line": 1,
+                            "symbol": "c:entry.c@49@F@good@p",
+                            "pointer": true,
+                            "storagePermission": "writable",
+                            "storageAlignment": 8,
+                            "storageBytes": 8,
+                            "value": {"kind": "lastPointer"}
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 1,
+                    "children": [
+                      {
+                        "kind": "memory",
+                        "line": 1,
+                        "value": {"kind": "pointer", "symbol": "c:entry.c@49@F@good@p", "offsets": [7]},
+                        "mode": "read",
+                        "optional": false,
+                        "accessBytes": 1,
+                        "accessAlignment": 1
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    "helper.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "helper.c", "sha1": "a96a8345c991ff9b74897deebe1dd8399ed0cb58"}],
+        "functions": [
+          {
+            "symbol": "c:@F@view",
+            "name": "view",
+            "file": "helper.c",
+            "first": 1,
+            "last": 1,
+            "order": {
+              "parameters": [
+                {
+                  "symbol": "c:helper.c@10@F@view@p",
+                  "kind": "pointer",
+                  "permission": "writable",
+                  "alignment": 8,
+                  "bytes": 8
+                }
+              ],
+              "body": {
+                "kind": "scope",
+                "line": 1,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 1,
+                    "children": [
+                      {
+                        "kind": "return",
+                        "line": 1,
+                        "pointerReturn": {"kind": "pointer", "symbol": "c:helper.c@10@F@view@p", "offsets": [1]}
+                      }
+                    ]
+                  }
+                ]
+              },
+              "returnsPointer": true
+            }
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"helper.c": "helper.c\n", "entry.c": "entry.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: violation (accepted: false)",
+    "helper.c:1: implementation does not return the declared argument at the required live position [POINTER_RETURN_CONTRACT_MISMATCH]",
+    "entry.c:1: source memory access range or alignment is not established [SOURCE_ACCESS_RANGE]"
+  ]
+}

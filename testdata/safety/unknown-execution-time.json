@@ -1,0 +1,55 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "timing.test",
+      "sources": ["t303_execution_time.c.koir.json"],
+      "timing": ["timing.json"],
+      "profiles": {"p": {"maxExecutionTime": {"value": 1000, "unit": "cycles"}}},
+      "checks": [{"file": "t303_execution_time.c", "function": "handler", "profile": "p"}]
+    },
+    "t303_execution_time.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "t303_execution_time.c", "sha1": "2105eb0179d48dab73d9153510df20ca1c1cef2a"}],
+        "functions": [
+          {
+            "symbol": "c:@F@handler",
+            "name": "handler",
+            "file": "t303_execution_time.c",
+            "first": 3,
+            "last": 3
+          }
+        ]
+      }
+    },
+    "timing.json": {
+      "schemaVersion": 1,
+      "kind": "timing",
+      "id": "board.timing",
+      "version": "1",
+      "assumption": "wcet.analysis",
+      "artifact": {"path": "gone.elf", "sha1": "559d9c7211e4a9caa765efb487cc8aa7b6c5e942"},
+      "sources": [{"path": "t303_execution_time.c"}],
+      "functions": [
+        {
+          "source": "t303_execution_time.c",
+          "name": "handler",
+          "value": 900,
+          "unit": "cycles",
+          "method": "static-analysis",
+          "tool": "wcet-analyzer"
+        }
+      ]
+    }
+  },
+  "texts": {"t303_execution_time.c": "t303_execution_time.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    "t303_execution_time.c:3: no usable upper bound: the analyzed binary gone.elf is not available [UNKNOWN_EXECUTION_TIME]"
+  ]
+}

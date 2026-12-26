@@ -1,0 +1,100 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "p",
+      "sources": ["unit.koir.json"],
+      "checks": [{"file": "unit.src", "function": "f", "profile": "q"}],
+      "contracts": ["api.json"],
+      "protocols": ["m.json"],
+      "profiles": {"q": {"protocols": ["dev"]}}
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "api",
+      "version": "1",
+      "functions": [{"symbol": "init", "effects": [], "assumption": "a"}]
+    },
+    "m.json": {
+      "schemaVersion": 1,
+      "kind": "protocols",
+      "id": "m",
+      "version": "1",
+      "machines": [
+        {
+          "id": "dev",
+          "states": ["off", "on"],
+          "initial": "off",
+          "terminal": ["on"],
+          "operations": [{"symbol": "init", "argument": 1, "from": ["off"], "to": "on"}]
+        }
+      ]
+    },
+    "unit.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "unit.src", "sha1": "5c83d50e17c6d3491e11dda44ab73b459c3f2a10"}],
+        "functions": [
+          {
+            "symbol": "f",
+            "name": "f",
+            "file": "unit.src",
+            "first": 1,
+            "last": 3,
+            "calls": [{"symbol": "init", "line": 2}],
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 1,
+                "children": [
+                  {
+                    "kind": "declare",
+                    "line": 2,
+                    "symbol": "d",
+                    "pointer": false,
+                    "storagePermission": "writable",
+                    "storageAlignment": 4,
+                    "storageBytes": 4,
+                    "value": {"kind": "null"}
+                  },
+                  {
+                    "kind": "call",
+                    "line": 2,
+                    "symbol": "init",
+                    "site": 1,
+                    "void": true,
+                    "returnsInt": false,
+                    "returnsPointer": false,
+                    "arguments": [{"kind": "address", "symbol": "d"}],
+                    "argumentValues": [{"kind": "unknown"}]
+                  },
+                  {
+                    "kind": "memory",
+                    "line": 3,
+                    "value": {"kind": "address", "symbol": "d"},
+                    "mode": "write",
+                    "optional": false,
+                    "accessBytes": 4,
+                    "accessAlignment": 4
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"unit.src": "unit.src\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    "unit.src:3: raw memory access may change a protocol resource [UNMODELED_PROTOCOL_MUTATION]",
+    "unit.src:1: external assumption is not accepted by the project: a [UNACCEPTED_ASSUMPTION]"
+  ]
+}

@@ -1,0 +1,196 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "callbacks",
+      "sources": ["cb.c.koir.json"],
+      "profiles": {"no_heap": {"forbid": ["heap_allocate"]}},
+      "checks": [
+        {"file": "cb.c", "function": "forwards_pure", "profile": "no_heap"},
+        {"file": "cb.c", "function": "passes_null", "profile": "no_heap"},
+        {"file": "cb.c", "function": "replaced", "profile": "no_heap"},
+        {"file": "cb.c", "function": "reloaded", "profile": "no_heap"},
+        {"file": "cb.c", "function": "public_callback", "profile": "no_heap"},
+        {"file": "cb.c", "function": "through_other_field", "profile": "no_heap"},
+        {"file": "cb.c", "function": "uses_library", "profile": "no_heap"}
+      ],
+      "contracts": ["board.json", "c-library.contracts.json"]
+    },
+    "board.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "board",
+      "version": "1",
+      "functions": [
+        {"symbol": "c:@S@device@FI@write", "effects": [], "assumption": "board.write.allocates"},
+        {
+          "symbol": "c:@F@public_callback@param:cb",
+          "effects": [],
+          "assumption": "callers.callback.no-heap"
+        }
+      ]
+    },
+    "c-library.contracts.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "koichiro.c-library",
+      "version": "1",
+      "effectVocabulary": 2,
+      "functions": [{"symbol": "c:@F@strlen", "effects": [], "assumption": "c-library.string.no-effects"}]
+    },
+    "cb.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "cb.c", "sha1": "bab8079745a2b1535d5767f11e3a091e4e83c1b1"}],
+        "functions": [
+          {
+            "symbol": "cb.c#c:cb.c@F@each",
+            "name": "each",
+            "file": "cb.c",
+            "first": 11,
+            "last": 11,
+            "params": [{"symbol": "cb.c#c:cb.c@F@each@param:cb", "function": true}],
+            "calls": [{"line": 11, "pointer": "cb.c#c:cb.c@F@each@param:cb", "indirect": true}]
+          },
+          {
+            "symbol": "cb.c#c:cb.c@F@each_forwarded",
+            "name": "each_forwarded",
+            "file": "cb.c",
+            "first": 13,
+            "last": 13,
+            "params": [{"symbol": "cb.c#c:cb.c@F@each_forwarded@param:cb", "function": true}],
+            "calls": [
+              {
+                "line": 13,
+                "symbol": "cb.c#c:cb.c@F@each",
+                "functionArguments": [
+                  {
+                    "position": 0,
+                    "kind": "parameter",
+                    "symbol": "cb.c#c:cb.c@F@each_forwarded@param:cb"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "symbol": "cb.c#c:cb.c@F@each_replaced",
+            "name": "each_replaced",
+            "file": "cb.c",
+            "first": 15,
+            "last": 15,
+            "params": [{"symbol": "cb.c#c:cb.c@F@each_replaced@param:cb", "function": true}],
+            "pointerStores": [{"target": "cb.c#c:cb.c@F@each_replaced@param:cb", "kind": "function"}],
+            "calls": [{"line": 15, "pointer": "cb.c#c:cb.c@F@each_replaced@param:cb", "indirect": true}]
+          },
+          {
+            "symbol": "cb.c#c:cb.c@F@each_reloaded",
+            "name": "each_reloaded",
+            "file": "cb.c",
+            "first": 17,
+            "last": 21,
+            "params": [{"symbol": "cb.c#c:cb.c@F@each_reloaded@param:cb", "function": true}],
+            "pointerStores": [{"target": "cb.c#c:cb.c@F@each_reloaded@param:cb", "kind": "other"}],
+            "calls": [{"line": 20, "pointer": "cb.c#c:cb.c@F@each_reloaded@param:cb", "indirect": true}]
+          },
+          {
+            "symbol": "c:@F@forwards_pure",
+            "name": "forwards_pure",
+            "file": "cb.c",
+            "first": 26,
+            "last": 26,
+            "calls": [
+              {
+                "line": 26,
+                "symbol": "cb.c#c:cb.c@F@each_forwarded",
+                "functionArguments": [{"position": 0, "kind": "function"}]
+              }
+            ]
+          },
+          {
+            "symbol": "c:@F@passes_null",
+            "name": "passes_null",
+            "file": "cb.c",
+            "first": 27,
+            "last": 27,
+            "calls": [
+              {
+                "line": 27,
+                "symbol": "cb.c#c:cb.c@F@each",
+                "functionArguments": [{"position": 0, "kind": "null"}]
+              }
+            ]
+          },
+          {
+            "symbol": "c:@F@replaced",
+            "name": "replaced",
+            "file": "cb.c",
+            "first": 28,
+            "last": 28,
+            "calls": [{"line": 28, "symbol": "cb.c#c:cb.c@F@each_replaced"}]
+          },
+          {
+            "symbol": "c:@F@reloaded",
+            "name": "reloaded",
+            "file": "cb.c",
+            "first": 29,
+            "last": 29,
+            "calls": [{"line": 29, "symbol": "cb.c#c:cb.c@F@each_reloaded"}]
+          },
+          {
+            "symbol": "c:@F@public_callback",
+            "name": "public_callback",
+            "file": "cb.c",
+            "first": 30,
+            "last": 30,
+            "params": [{"symbol": "c:@F@public_callback@param:cb", "function": true}],
+            "calls": [
+              {
+                "line": 30,
+                "symbol": "cb.c#c:cb.c@F@each",
+                "functionArguments": [
+                  {
+                    "position": 0,
+                    "kind": "parameter",
+                    "symbol": "c:@F@public_callback@param:cb"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "symbol": "c:@F@through_other_field",
+            "name": "through_other_field",
+            "file": "cb.c",
+            "first": 32,
+            "last": 32,
+            "calls": [{"line": 32, "pointer": "c:@S@device@FI@write", "indirect": true}]
+          },
+          {
+            "symbol": "c:@F@uses_library",
+            "name": "uses_library",
+            "file": "cb.c",
+            "first": 33,
+            "last": 33,
+            "calls": [{"line": 33, "symbol": "c:@F@strlen"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"cb.c": "cb.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    ":11: no analyzed body or external effect contract for  [MISSING_EFFECT_CONTRACT]",
+    ":15: no analyzed body or external effect contract for  [MISSING_EFFECT_CONTRACT]",
+    ":15: cannot establish effects of a call through the function pointer cb.c#c:cb.c@F@each_replaced@param:cb: what is passed for cb.c#c:cb.c@F@each_replaced@param:cb is not known here; an effect contract for that symbol covers every function it may hold [UNRESOLVED_EFFECT_CALL]",
+    ":20: cannot establish effects of a call through the function pointer cb.c#c:cb.c@F@each_reloaded@param:cb: what is passed for cb.c#c:cb.c@F@each_reloaded@param:cb is not known here; an effect contract for that symbol covers every function it may hold [UNRESOLVED_EFFECT_CALL]",
+    "cb.c:30: external assumption is not accepted by the project: callers.callback.no-heap [UNACCEPTED_ASSUMPTION]",
+    "cb.c:32: external assumption is not accepted by the project: board.write.allocates [UNACCEPTED_ASSUMPTION]",
+    "cb.c:33: external assumption is not accepted by the project: c-library.string.no-effects [UNACCEPTED_ASSUMPTION]"
+  ]
+}

@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 0,
+  "file": "own.cpp",
+  "adopted": true,
+  "resources": [
+    {
+      "name": "buf",
+      "free": [
+        "delete"
+      ],
+      "alloc": [
+        "malloc"
+      ],
+      "line": 4
+    }
+  ],
+  "functions": [
+    {
+      "name": "use_it",
+      "line": 6,
+      "facts": {
+        "symbol": "c:@F@use_it#"
+      },
+      "body": [
+        {
+          "op": "alloc",
+          "line": 7,
+          "var": {
+            "name": "p",
+            "id": "c:own.cpp@179@F@use_it#@p"
+          },
+          "resource": "buf"
+        },
+        {
+          "op": "if",
+          "line": 8,
+          "then": [
+            {
+              "op": "return",
+              "line": 8
+            }
+          ],
+          "nullTest": {
+            "var": {
+              "name": "p",
+              "id": "c:own.cpp@179@F@use_it#@p"
+            },
+            "nonNullIn": "else"
+          },
+          "nonNull": {
+            "else": [
+              {
+                "name": "p",
+                "id": "c:own.cpp@179@F@use_it#@p"
+              }
+            ]
+          }
+        },
+        {
+          "op": "free",
+          "line": 9,
+          "var": {
+            "name": "p",
+            "id": "c:own.cpp@179@F@use_it#@p"
+          },
+          "by": "delete"
+        }
+      ]
+    }
+  ],
+  "facts": {
+    "localPtrVars": [
+      "c:own.cpp@179@F@use_it#@p"
+    ]
+  }
+}

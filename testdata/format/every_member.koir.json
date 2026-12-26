@@ -1,0 +1,2790 @@
+{
+ "schemaVersion": 0,
+ "language": "example",
+ "file": "src/all.ex",
+ "adopted": true,
+ "checks": {
+  "bounds": true,
+  "locks": [
+   "every",
+   "other"
+  ],
+  "initialisation": true,
+  "unions": true,
+  "references": true
+ },
+ "resources": [
+  {
+   "name": "t::r",
+   "free": [
+    "s496",
+    "s497"
+   ],
+   "alloc": [
+    "s498",
+    "s499"
+   ],
+   "line": 500,
+   "owner": "s501",
+   "size": "s502",
+   "link": "s503",
+   "realloc": [
+    "s504",
+    "s505"
+   ],
+   "nullingFree": [
+    "s506",
+    "s507"
+   ]
+  }
+ ],
+ "imports": [
+  {
+   "name": "lib_release",
+   "line": 508,
+   "params": [
+    {
+     "index": 1,
+     "contract": "frees"
+    },
+    {
+     "index": 0,
+     "contract": "borrows"
+    }
+   ],
+   "ownsReturn": true
+  }
+ ],
+ "facts": {
+  "noreturnLabels": [
+   "s395",
+   "s396"
+  ],
+  "finallyLabels": [
+   "s397",
+   "s398"
+  ],
+  "localPtrVars": [
+   "s399",
+   "s400"
+  ],
+  "quarantined": [
+   401,
+   402
+  ],
+  "counted": {
+   "k409": {
+    "typeName": "s403",
+    "count": "s404",
+    "retain": "s405",
+    "release": "s406",
+    "destroy": "s407",
+    "line": 408
+   },
+   "k416": {
+    "typeName": "s410",
+    "count": "s411",
+    "retain": "s412",
+    "release": "s413",
+    "destroy": "s414",
+    "line": 415
+   }
+  },
+  "deepFrees": [
+   "s417",
+   "s418"
+  ],
+  "escapesLines": [
+   419,
+   420
+  ],
+  "reallocLines": [
+   421,
+   422
+  ],
+  "declaredMoves": [
+   423,
+   424
+  ],
+  "unsupported": [
+   {
+    "line": 424,
+    "file": "s424",
+    "what": "s425",
+    "vouched": true
+   }
+  ],
+  "advisories": [
+   {
+    "line": 425,
+    "code": "s426",
+    "msg": "s427"
+   },
+   {
+    "line": 428,
+    "code": "s429",
+    "msg": "s430"
+   }
+  ],
+  "contractPackages": [
+   {
+    "name": "s431",
+    "version": "s432",
+    "file": "s433",
+    "line": 434,
+    "requires": [
+     {
+      "name": "s435",
+      "value": "s436"
+     },
+     {
+      "name": "s437",
+      "value": "s438"
+     }
+    ],
+    "mismatched": [
+     "s439",
+     "s440"
+    ],
+    "unverified": [
+     "s441",
+     "s442"
+    ]
+   },
+   {
+    "name": "s443",
+    "version": "s444",
+    "file": "s445",
+    "line": 446,
+    "requires": [
+     {
+      "name": "s447",
+      "value": "s448"
+     },
+     {
+      "name": "s449",
+      "value": "s450"
+     }
+    ],
+    "mismatched": [
+     "s451",
+     "s452"
+    ],
+    "unverified": [
+     "s453",
+     "s454"
+    ]
+   }
+  ],
+  "contracts": [
+   {
+    "fn": "s455",
+    "effect": "s456",
+    "param": "s457",
+    "positions": [
+     458,
+     459
+    ],
+    "symbol": "s460",
+    "at": "s461",
+    "external": true,
+    "file": "s462",
+    "line": 463,
+    "hasBody": true,
+    "viaOverlay": true
+   },
+   {
+    "fn": "s464",
+    "effect": "s465",
+    "param": "s466",
+    "positions": [
+     467,
+     468
+    ],
+    "symbol": "s469",
+    "at": "s470",
+    "external": true,
+    "file": "s471",
+    "line": 472,
+    "hasBody": true,
+    "viaOverlay": true
+   }
+  ],
+  "coveredBlocks": [
+   {
+    "file": "s473",
+    "first": 474,
+    "last": 475
+   },
+   {
+    "file": "s476",
+    "first": 477,
+    "last": 478
+   }
+  ],
+  "lockOrder": [
+   {
+    "before": "s479",
+    "after": "s480"
+   },
+   {
+    "before": "s481",
+    "after": "s482"
+   }
+  ],
+  "lockSections": [
+   {
+    "name": "s483",
+    "lock": "s484",
+    "data": "s485",
+    "disp": "s486",
+    "file": "s487",
+    "line": 488
+   },
+   {
+    "name": "s489",
+    "lock": "s490",
+    "data": "s491",
+    "disp": "s492",
+    "file": "s493",
+    "line": 494
+   }
+  ]
+ },
+ "functions": [
+  {
+   "name": "every",
+   "line": 510,
+   "file": "s511",
+   "adopted": true,
+   "ownsReturn": true,
+   "params": [
+    {
+     "var": {
+      "name": "v512",
+      "id": "id512"
+     },
+     "index": 513,
+     "contract": "none"
+    },
+    {
+     "var": "v514",
+     "index": 515,
+     "contract": "none"
+    },
+    {
+     "var": "b",
+     "contract": "borrows"
+    },
+    {
+     "var": "c",
+     "contract": "frees"
+    }
+   ],
+   "calls": [
+    {
+     "callee": "s518",
+     "symbol": "s519",
+     "unsettled": true,
+     "line": 520,
+     "kind": "known"
+    },
+    {
+     "callee": "s521",
+     "symbol": "s522",
+     "unsettled": true,
+     "line": 523,
+     "kind": "contracted"
+    }
+   ],
+   "facts": {
+    "symbol": "s524",
+    "mustUse": true,
+    "nothrow": true,
+    "isStatic": true,
+    "paramContracts": [
+     {
+      "index": 525,
+      "contract": "s526"
+     },
+     {
+      "index": 527,
+      "contract": "s528"
+     }
+    ],
+    "invariants": [
+     {
+      "fieldKey": "s529",
+      "sizeKey": "s530",
+      "sizeDisp": "s531",
+      "symOff": 532
+     },
+     {
+      "fieldKey": "s533",
+      "sizeKey": "s534",
+      "sizeDisp": "s535",
+      "symOff": 536
+     }
+    ],
+    "lowInvariants": [
+     {
+      "fieldKey": "s537",
+      "lowConst": 538
+     },
+     {
+      "fieldKey": "s539",
+      "lowConst": 540
+     }
+    ],
+    "copyGaps": [
+     {
+      "cls": "s541",
+      "what": "s542",
+      "line": 543
+     },
+     {
+      "cls": "s544",
+      "what": "s545",
+      "line": 546
+     }
+    ],
+    "countRole": 547,
+    "countSubject": {
+     "key": "s548",
+     "disp": "s549"
+    },
+    "countParams": [
+     {
+      "key": "s550",
+      "disp": "s551",
+      "takes": true
+     },
+     {
+      "key": "s552",
+      "disp": "s553",
+      "takes": true
+     }
+    ],
+    "countScoped": [
+     "s554",
+     "s555"
+    ],
+    "countEnded": [
+     [
+      "s556",
+      "s557"
+     ],
+     [
+      "s558",
+      "s559"
+     ]
+    ],
+    "countEnd": 560,
+    "countTypes": {
+     "k562": "s561",
+     "k564": "s563"
+    },
+    "selfAssignCls": "s565",
+    "acquiresLocks": [
+     {
+      "key": "s566",
+      "disp": "s567"
+     },
+     {
+      "key": "s568",
+      "disp": "s569"
+     }
+    ],
+    "releasesLocks": [
+     {
+      "key": "s570",
+      "disp": "s571"
+     },
+     {
+      "key": "s572",
+      "disp": "s573"
+     }
+    ],
+    "callsUnshared": true,
+    "unsharedKeys": [
+     {
+      "key": "s574",
+      "disp": "s575"
+     },
+     {
+      "key": "s576",
+      "disp": "s577"
+     }
+    ],
+    "requiresLocks": [
+     {
+      "key": "s578",
+      "disp": "s579"
+     },
+     {
+      "key": "s580",
+      "disp": "s581"
+     }
+    ]
+   },
+   "countBody": [
+    {
+     "op": "count",
+     "line": 211,
+     "event": "bind",
+     "var": {
+      "name": "v204",
+      "id": [
+       "v204",
+       "->",
+       "next"
+      ]
+     },
+     "other": "v205",
+     "value": 206,
+     "places": [
+      [
+       "s207",
+       "s208"
+      ],
+      [
+       "s209",
+       "s210"
+      ]
+     ]
+    },
+    {
+     "op": "count",
+     "line": 212,
+     "event": "acquire",
+     "var": {
+      "name": "v204",
+      "id": [
+       "v204",
+       "->",
+       "next"
+      ]
+     },
+     "other": "v205",
+     "value": 206,
+     "places": [
+      [
+       "s207",
+       "s208"
+      ],
+      [
+       "s209",
+       "s210"
+      ]
+     ]
+    },
+    {
+     "op": "count",
+     "line": 213,
+     "event": "release",
+     "var": {
+      "name": "v204",
+      "id": [
+       "v204",
+       "->",
+       "next"
+      ]
+     },
+     "other": "v205",
+     "value": 206,
+     "places": [
+      [
+       "s207",
+       "s208"
+      ],
+      [
+       "s209",
+       "s210"
+      ]
+     ]
+    },
+    {
+     "op": "count",
+     "line": 214,
+     "event": "use",
+     "var": {
+      "name": "v204",
+      "id": [
+       "v204",
+       "->",
+       "next"
+      ]
+     },
+     "other": "v205",
+     "value": 206,
+     "places": [
+      [
+       "s207",
+       "s208"
+      ],
+      [
+       "s209",
+       "s210"
+      ]
+     ]
+    },
+    {
+     "op": "count",
+     "line": 215,
+     "event": "store",
+     "var": {
+      "name": "v204",
+      "id": [
+       "v204",
+       "->",
+       "next"
+      ]
+     },
+     "other": "v205",
+     "value": 206,
+     "places": [
+      [
+       "s207",
+       "s208"
+      ],
+      [
+       "s209",
+       "s210"
+      ]
+     ]
+    },
+    {
+     "op": "count",
+     "line": 216,
+     "event": "call",
+     "var": {
+      "name": "v204",
+      "id": [
+       "v204",
+       "->",
+       "next"
+      ]
+     },
+     "other": "v205",
+     "value": 206,
+     "places": [
+      [
+       "s207",
+       "s208"
+      ],
+      [
+       "s209",
+       "s210"
+      ]
+     ]
+    },
+    {
+     "op": "count",
+     "line": 217,
+     "event": "step",
+     "var": {
+      "name": "v204",
+      "id": [
+       "v204",
+       "->",
+       "next"
+      ]
+     },
+     "other": "v205",
+     "value": 206,
+     "places": [
+      [
+       "s207",
+       "s208"
+      ],
+      [
+       "s209",
+       "s210"
+      ]
+     ]
+    },
+    {
+     "op": "count",
+     "line": 218,
+     "event": "set",
+     "var": {
+      "name": "v204",
+      "id": [
+       "v204",
+       "->",
+       "next"
+      ]
+     },
+     "other": "v205",
+     "value": 206,
+     "places": [
+      [
+       "s207",
+       "s208"
+      ],
+      [
+       "s209",
+       "s210"
+      ]
+     ]
+    },
+    {
+     "op": "count",
+     "line": 219,
+     "event": "deallocate",
+     "var": {
+      "name": "v204",
+      "id": [
+       "v204",
+       "->",
+       "next"
+      ]
+     },
+     "other": "v205",
+     "value": 206,
+     "places": [
+      [
+       "s207",
+       "s208"
+      ],
+      [
+       "s209",
+       "s210"
+      ]
+     ]
+    },
+    {
+     "op": "count",
+     "line": 220,
+     "event": "unmodeled",
+     "var": {
+      "name": "v204",
+      "id": [
+       "v204",
+       "->",
+       "next"
+      ]
+     },
+     "other": "v205",
+     "value": 206,
+     "places": [
+      [
+       "s207",
+       "s208"
+      ],
+      [
+       "s209",
+       "s210"
+      ]
+     ]
+    },
+    {
+     "op": "count",
+     "line": 221,
+     "event": "assigned",
+     "var": {
+      "name": "v204",
+      "id": [
+       "v204",
+       "->",
+       "next"
+      ]
+     },
+     "other": "v205",
+     "value": 206,
+     "places": [
+      [
+       "s207",
+       "s208"
+      ],
+      [
+       "s209",
+       "s210"
+      ]
+     ]
+    },
+    {
+     "op": "count",
+     "line": 222,
+     "event": "unproven",
+     "var": {
+      "name": "v204",
+      "id": [
+       "v204",
+       "->",
+       "next"
+      ]
+     },
+     "other": "v205",
+     "value": 206,
+     "places": [
+      [
+       "s207",
+       "s208"
+      ],
+      [
+       "s209",
+       "s210"
+      ]
+     ]
+    },
+    {
+     "op": "count",
+     "line": 223,
+     "event": "freshStorage",
+     "var": {
+      "name": "v204",
+      "id": [
+       "v204",
+       "->",
+       "next"
+      ]
+     },
+     "other": "v205",
+     "value": 206,
+     "places": [
+      [
+       "s207",
+       "s208"
+      ],
+      [
+       "s209",
+       "s210"
+      ]
+     ]
+    },
+    {
+     "op": "count",
+     "line": 224,
+     "event": "movedOut",
+     "var": {
+      "name": "v204",
+      "id": [
+       "v204",
+       "->",
+       "next"
+      ]
+     },
+     "other": "v205",
+     "value": 206,
+     "places": [
+      [
+       "s207",
+       "s208"
+      ],
+      [
+       "s209",
+       "s210"
+      ]
+     ]
+    },
+    {
+     "op": "count",
+     "line": 225,
+     "event": "holderFreed",
+     "var": {
+      "name": "v204",
+      "id": [
+       "v204",
+       "->",
+       "next"
+      ]
+     },
+     "other": "v205",
+     "value": 206,
+     "places": [
+      [
+       "s207",
+       "s208"
+      ],
+      [
+       "s209",
+       "s210"
+      ]
+     ]
+    }
+   ],
+   "body": [
+    {
+     "op": "alloc",
+     "line": 4,
+     "var": "v1",
+     "resource": "t::r",
+     "link": "s3"
+    },
+    {
+     "op": "alloc",
+     "line": 5,
+     "var": "v1",
+     "undeclared": true
+    },
+    {
+     "op": "copy",
+     "line": 8,
+     "dst": {
+      "name": "v6",
+      "id": [
+       "v6",
+       "->",
+       "next"
+      ]
+     },
+     "src": "v7"
+    },
+    {
+     "op": "use",
+     "line": 10,
+     "var": {
+      "name": "v9",
+      "id": [
+       "v9",
+       "->",
+       "next"
+      ]
+     }
+    },
+    {
+     "op": "deref",
+     "line": 12,
+     "var": {
+      "name": "v11",
+      "id": "id11"
+     }
+    },
+    {
+     "op": "free",
+     "line": 15,
+     "var": "v13",
+     "by": "s14"
+    },
+    {
+     "op": "move",
+     "line": 17,
+     "var": "v16"
+    },
+    {
+     "op": "return",
+     "line": 19,
+     "var": {
+      "name": "v18",
+      "id": [
+       "v18",
+       "->",
+       "next"
+      ]
+     }
+    },
+    {
+     "op": "pass",
+     "line": 24,
+     "var": {
+      "name": "v20",
+      "id": "id20"
+     },
+     "argument": 21,
+     "callee": "s22",
+     "parameter": "s23",
+     "visiblyReleases": true
+    },
+    {
+     "op": "store",
+     "line": 26,
+     "var": "v25",
+     "declared": true
+    },
+    {
+     "op": "adopt",
+     "line": 28,
+     "var": {
+      "name": "v27",
+      "id": [
+       "v27",
+       "->",
+       "next"
+      ]
+     }
+    },
+    {
+     "op": "interior",
+     "line": 32,
+     "dst": {
+      "name": "v29",
+      "id": "id29"
+     },
+     "src": {
+      "name": "v30",
+      "id": [
+       "v30",
+       "->",
+       "next"
+      ]
+     },
+     "offset": 31
+    },
+    {
+     "op": "stackAddress",
+     "line": 34,
+     "var": {
+      "name": "v33",
+      "id": [
+       "v33",
+       "->",
+       "next"
+      ]
+     }
+    },
+    {
+     "op": "setNull",
+     "line": 36,
+     "var": {
+      "name": "v35",
+      "id": "id35"
+     }
+    },
+    {
+     "op": "rebind",
+     "line": 38,
+     "var": "v37"
+    },
+    {
+     "op": "releaseUnaccounted",
+     "line": 40,
+     "var": {
+      "name": "v39",
+      "id": [
+       "v39",
+       "->",
+       "next"
+      ]
+     }
+    },
+    {
+     "op": "nullable",
+     "line": 42,
+     "var": {
+      "name": "v41",
+      "id": "id41"
+     }
+    },
+    {
+     "op": "nonNull",
+     "line": 44,
+     "var": "v43"
+    },
+    {
+     "op": "mayThrow",
+     "line": 46,
+     "callee": "s45"
+    },
+    {
+     "op": "discarded",
+     "line": 48,
+     "callee": "s47"
+    },
+    {
+     "op": "if",
+     "line": 85,
+     "then": [
+      {
+       "op": "use",
+       "line": 83,
+       "var": "u"
+      }
+     ],
+     "else": [
+      {
+       "op": "use",
+       "line": 84,
+       "var": "u"
+      }
+     ],
+     "nullTest": {
+      "var": {
+       "name": "v53",
+       "id": "id53"
+      },
+      "nonNullIn": "else"
+     },
+     "nonNull": {
+      "then": [
+       {
+        "name": "v54",
+        "id": [
+         "v54",
+         "->",
+         "next"
+        ]
+       },
+       "v55"
+      ],
+      "else": [
+       {
+        "name": "v56",
+        "id": "id56"
+       },
+       {
+        "name": "v57",
+        "id": [
+         "v57",
+         "->",
+         "next"
+        ]
+       }
+      ]
+     },
+     "sameValue": {
+      "var": "v58",
+      "nonZeroIn": "else"
+     },
+     "facts": {
+      "landingId": 59,
+      "landingThen": true,
+      "tagFacts": [
+       {
+        "key": "s60",
+        "value": 61,
+        "onThen": true
+       },
+       {
+        "key": "s62",
+        "value": 63,
+        "onThen": true
+       }
+      ],
+      "condBounds": [
+       {
+        "key": "s64",
+        "onThen": true,
+        "isLower": true,
+        "isNeq": true,
+        "isConst": true,
+        "constLimit": 65,
+        "symKey": "s66",
+        "symDisp": "s67",
+        "symOff": 68,
+        "wrapVar": true,
+        "wrapGuardOff": 69,
+        "wrapVarStrict": true,
+        "wrapLimNeed": 70,
+        "needsLtCompanion": true
+       },
+       {
+        "key": "s71",
+        "onThen": true,
+        "isLower": true,
+        "isNeq": true,
+        "isConst": true,
+        "constLimit": 72,
+        "symKey": "s73",
+        "symDisp": "s74",
+        "symOff": 75,
+        "wrapVar": true,
+        "wrapGuardOff": 76,
+        "wrapVarStrict": true,
+        "wrapLimNeed": 77,
+        "needsLtCompanion": true
+       }
+      ],
+      "condLockKey": "s78",
+      "condLockDisp": "s79",
+      "condLockOnThen": true,
+      "condPtrL": "s80",
+      "condPtrR": "s81",
+      "condPtrOp": "s82"
+     }
+    },
+    {
+     "op": "loop",
+     "line": 95,
+     "body": [
+      {
+       "op": "use",
+       "line": 89,
+       "var": "u"
+      },
+      {
+       "op": "if",
+       "line": 90,
+       "then": [
+        {
+         "op": "continue",
+         "line": 91
+        }
+       ]
+      },
+      {
+       "op": "break",
+       "line": 92
+      }
+     ],
+     "step": [
+      {
+       "op": "use",
+       "line": 93,
+       "var": "u"
+      },
+      {
+       "op": "use",
+       "line": 94,
+       "var": "u"
+      }
+     ],
+     "atLeastOnce": true,
+     "continueExits": true,
+     "once": true,
+     "whileNull": [
+      {
+       "name": "v86",
+       "id": "id86"
+      },
+      {
+       "name": "v87",
+       "id": [
+        "v87",
+        "->",
+        "next"
+       ]
+      }
+     ],
+     "afterContinue": 1
+    },
+    {
+     "op": "try",
+     "line": 101,
+     "body": [
+      {
+       "op": "use",
+       "line": 98,
+       "var": "u"
+      }
+     ],
+     "handlers": [
+      {
+       "catches": "s96",
+       "body": [
+        {
+         "op": "use",
+         "line": 99,
+         "var": "u"
+        }
+       ]
+      },
+      {
+       "body": [
+        {
+         "op": "use",
+         "line": 100,
+         "var": "u"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "op": "switch",
+     "line": 111,
+     "cases": [
+      [
+       {
+        "op": "use",
+        "line": 108,
+        "var": "u"
+       },
+       {
+        "op": "break",
+        "line": 109
+       }
+      ],
+      [
+       {
+        "op": "use",
+        "line": 110,
+        "var": "u"
+       }
+      ]
+     ],
+     "hasDefault": true,
+     "facts": {
+      "switchKey": "s102",
+      "switchDisp": "s103",
+      "switchPredKey": "s104",
+      "caseValues": [
+       105,
+       -9223372036854775808
+      ],
+      "switchLandingId": 107,
+      "caseFirst": [
+       true,
+       true
+      ],
+      "caseLanding": [
+       true,
+       true
+      ],
+      "firstNoMatch": true,
+      "landingNoMatch": true
+     }
+    },
+    {
+     "op": "goto",
+     "line": 113,
+     "label": "end"
+    },
+    {
+     "op": "label",
+     "line": 115,
+     "name": "end"
+    },
+    {
+     "op": "unsupportedGoto",
+     "line": 116
+    },
+    {
+     "op": "unsupported",
+     "line": 118,
+     "what": "s117"
+    },
+    {
+     "op": "obligation",
+     "line": 120,
+     "var": {
+      "name": "v119",
+      "id": "id119"
+     },
+     "contract": "adopts"
+    },
+    {
+     "op": "borrow",
+     "line": 123,
+     "var": "v121",
+     "from": "s122"
+    },
+    {
+     "op": "incoming",
+     "line": 125,
+     "var": "v124"
+    },
+    {
+     "op": "realloc",
+     "line": 128,
+     "var": {
+      "name": "v126",
+      "id": [
+       "v126",
+       "->",
+       "next"
+      ]
+     },
+     "src": "v127"
+    },
+    {
+     "op": "fieldAlloc",
+     "line": 132,
+     "field": {
+      "name": "v129",
+      "id": [
+       "v129",
+       "->",
+       "next"
+      ]
+     },
+     "resource": "s130",
+     "owner": "s131",
+     "ownerIsLocal": true
+    },
+    {
+     "op": "fieldStore",
+     "line": 136,
+     "src": "v133",
+     "field": {
+      "name": "v134",
+      "id": "id134"
+     },
+     "owner": "s135",
+     "ownerIsLocal": true
+    },
+    {
+     "op": "ownerLeaves",
+     "line": 138,
+     "var": {
+      "name": "v137",
+      "id": "id137"
+     }
+    },
+    {
+     "op": "ownedReturn",
+     "line": 142,
+     "var": "v139",
+     "what": "checkedElsewhere",
+     "why": "s140",
+     "through": "s141"
+    },
+    {
+     "op": "construct",
+     "line": 145,
+     "var": {
+      "name": "v143",
+      "id": "id143"
+     },
+     "class": "s144"
+    },
+    {
+     "op": "moveInto",
+     "line": 148,
+     "src": {
+      "name": "v146",
+      "id": "id146"
+     },
+     "dst": {
+      "name": "v147",
+      "id": [
+       "v147",
+       "->",
+       "next"
+      ]
+     }
+    },
+    {
+     "op": "arenaAlloc",
+     "line": 151,
+     "var": {
+      "name": "v149",
+      "id": "id149"
+     },
+     "arena": {
+      "name": "v150",
+      "id": [
+       "v150",
+       "->",
+       "next"
+      ]
+     }
+    },
+    {
+     "op": "maybeFreedResult",
+     "line": 154,
+     "var": {
+      "name": "v152",
+      "id": "id152"
+     },
+     "callee": "s153"
+    },
+    {
+     "op": "nextElement",
+     "line": 158,
+     "dst": {
+      "name": "v155",
+      "id": "id155"
+     },
+     "src": {
+      "name": "v156",
+      "id": [
+       "v156",
+       "->",
+       "next"
+      ]
+     },
+     "link": "s157"
+    },
+    {
+     "op": "drained",
+     "line": 160,
+     "var": {
+      "name": "v159",
+      "id": [
+       "v159",
+       "->",
+       "next"
+      ]
+     }
+    },
+    {
+     "op": "elementAgain",
+     "line": 162,
+     "var": {
+      "name": "v161",
+      "id": "id161"
+     }
+    },
+    {
+     "op": "deleteThroughBase",
+     "line": 165,
+     "var": "v163",
+     "class": "s164",
+     "derived": true
+    },
+    {
+     "op": "throw",
+     "line": 168,
+     "what": "s166",
+     "type": "s167"
+    },
+    {
+     "op": "noReturn",
+     "line": 171,
+     "what": "broken",
+     "label": "s169",
+     "why": "s170"
+    },
+    {
+     "op": "distinctArguments",
+     "line": 176,
+     "first": "v172",
+     "second": {
+      "name": "v173",
+      "id": "id173"
+     },
+     "declaration": [
+      "s174",
+      "s175"
+     ],
+     "relation": "localObject",
+     "firstIsParameter": true,
+     "secondIsParameter": true,
+     "firstIsLocal": true
+    },
+    {
+     "op": "parameterKept",
+     "line": 181,
+     "var": {
+      "name": "v177",
+      "id": [
+       "v177",
+       "->",
+       "next"
+      ]
+     },
+     "parameter": "s178",
+     "how": "taken",
+     "borrowed": true,
+     "callee": "s179",
+     "calleeParameter": "s180"
+    },
+    {
+     "op": "mayJump",
+     "line": 195,
+     "callee": "s182",
+     "always": true,
+     "declared": true,
+     "landsHere": true,
+     "targetUnknown": true,
+     "otherTarget": true,
+     "mayLeave": true,
+     "skipped": [
+      {
+       "name": "s183",
+       "type": "s184",
+       "line": "185"
+      },
+      {
+       "name": "s186",
+       "type": "s187",
+       "line": "188"
+      }
+     ],
+     "landings": [
+      {
+       "id": "189",
+       "line": "190"
+      },
+      {
+       "id": "191",
+       "line": "192"
+      }
+     ],
+     "targets": [
+      "s193",
+      "s194"
+     ]
+    },
+    {
+     "op": "unsupportedLanding",
+     "line": 197,
+     "callee": "s196"
+    },
+    {
+     "op": "unsupportedJump",
+     "line": 199,
+     "callee": "s198"
+    },
+    {
+     "op": "landingRead",
+     "line": 201,
+     "var": {
+      "name": "v200",
+      "id": "id200"
+     }
+    },
+    {
+     "op": "landingWrite",
+     "line": 203,
+     "var": "v202",
+     "certain": true,
+     "changed": true
+    },
+    {
+     "op": "index",
+     "line": 232,
+     "value": "v226",
+     "count": {
+      "name": "v227",
+      "id": "id227"
+     },
+     "size": 228,
+     "offset": 229,
+     "countOffset": 230,
+     "sign": "s231"
+    },
+    {
+     "op": "bounded",
+     "line": 236,
+     "value": {
+      "name": "v233",
+      "id": "id233"
+     },
+     "below": {
+      "name": "v234",
+      "id": [
+       "v234",
+       "->",
+       "next"
+      ]
+     },
+     "offset": 235
+    },
+    {
+     "op": "unbounded",
+     "line": 238,
+     "value": {
+      "name": "v237",
+      "id": [
+       "v237",
+       "->",
+       "next"
+      ]
+     }
+    },
+    {
+     "op": "stepValue",
+     "line": 242,
+     "value": {
+      "name": "v239",
+      "id": "id239"
+     },
+     "by": 240,
+     "sign": "s241"
+    },
+    {
+     "op": "atLeast",
+     "line": 245,
+     "value": {
+      "name": "v243",
+      "id": [
+       "v243",
+       "->",
+       "next"
+      ]
+     },
+     "limit": 244
+    },
+    {
+     "op": "copyValue",
+     "line": 248,
+     "dst": {
+      "name": "v246",
+      "id": [
+       "v246",
+       "->",
+       "next"
+      ]
+     },
+     "src": "v247"
+    },
+    {
+     "op": "relationArgument",
+     "line": 255,
+     "first": {
+      "name": "v249",
+      "id": [
+       "v249",
+       "->",
+       "next"
+      ]
+     },
+     "second": "v250",
+     "declaration": [
+      "s251",
+      "s252"
+     ],
+     "firstOffset": 253,
+     "secondOffset": 254,
+     "inclusive": true,
+     "secondUnsigned": true
+    },
+    {
+     "op": "limitArgument",
+     "line": 262,
+     "value": "v256",
+     "callee": "s257",
+     "parameter": "s258",
+     "limit": 259,
+     "offset": 260,
+     "kind": "s261"
+    },
+    {
+     "op": "maintains",
+     "line": 266,
+     "field": {
+      "name": "v263",
+      "id": "id263"
+     },
+     "limit": {
+      "name": "v264",
+      "id": [
+       "v264",
+       "->",
+       "next"
+      ]
+     },
+     "by": 265,
+     "inclusive": true
+    },
+    {
+     "op": "protectedWrite",
+     "line": 268,
+     "field": {
+      "name": "v267",
+      "id": [
+       "v267",
+       "->",
+       "next"
+      ]
+     }
+    },
+    {
+     "op": "establishes",
+     "line": 273,
+     "field": {
+      "name": "v269",
+      "id": "id269"
+     },
+     "limit": {
+      "name": "v270",
+      "id": [
+       "v270",
+       "->",
+       "next"
+      ]
+     },
+     "value": "s271",
+     "offset": 272,
+     "inclusive": true,
+     "limitUnsigned": true
+    },
+    {
+     "op": "maintainsLow",
+     "line": 277,
+     "field": "v274",
+     "value": "s275",
+     "offset": 276,
+     "assigns": true,
+     "unsigned": true
+    },
+    {
+     "op": "assigned",
+     "line": 279,
+     "var": {
+      "name": "v278",
+      "id": "id278"
+     }
+    },
+    {
+     "op": "read",
+     "line": 281,
+     "var": "v280"
+    },
+    {
+     "op": "variant",
+     "line": 285,
+     "member": {
+      "name": "v282",
+      "id": [
+       "v282",
+       "->",
+       "next"
+      ]
+     },
+     "tag": "v283",
+     "value": 284
+    },
+    {
+     "op": "refer",
+     "line": 299,
+     "var": "v286",
+     "into": [
+      {
+       "root": "s287",
+       "steps": "s288",
+       "name": "s289",
+       "storage": "s290",
+       "callee": "s291"
+      },
+      {
+       "root": "s292",
+       "steps": "s293",
+       "name": "s294",
+       "storage": "s295",
+       "callee": "s296"
+      }
+     ],
+     "like": [
+      "s297",
+      "s298"
+     ],
+     "element": true
+    },
+    {
+     "op": "distinct",
+     "line": 302,
+     "names": [
+      "s300",
+      "s301"
+     ]
+    },
+    {
+     "op": "referReturned",
+     "line": 306,
+     "var": {
+      "name": "v303",
+      "id": [
+       "v303",
+       "->",
+       "next"
+      ]
+     },
+     "into": "v304",
+     "declaresOther": true,
+     "through": "s305"
+    },
+    {
+     "op": "referUsed",
+     "line": 308,
+     "var": "v307",
+     "byLoop": true
+    },
+    {
+     "op": "invalidate",
+     "line": 314,
+     "what": "s309",
+     "callee": "s310",
+     "root": "s311",
+     "steps": "s312",
+     "storage": "s313",
+     "how": "globals",
+     "namesGlobals": true
+    },
+    {
+     "op": "notPreserved",
+     "line": 319,
+     "what": "s315",
+     "parameter": "s316",
+     "callee": "s317",
+     "how": "globals",
+     "form": 318
+    },
+    {
+     "op": "lock",
+     "line": 322,
+     "lock": {
+      "name": "v320",
+      "id": "id320"
+     },
+     "class": {
+      "name": "v321",
+      "id": [
+       "v321",
+       "->",
+       "next"
+      ]
+     }
+    },
+    {
+     "op": "unlock",
+     "line": 325,
+     "lock": {
+      "name": "v323",
+      "id": "id323"
+     },
+     "class": {
+      "name": "v324",
+      "id": [
+       "v324",
+       "->",
+       "next"
+      ]
+     }
+    },
+    {
+     "op": "lockNotFollowed",
+     "line": 328,
+     "what": "s326",
+     "callee": "s327"
+    },
+    {
+     "op": "pathsMayChange",
+     "line": 330,
+     "callee": "s329"
+    },
+    {
+     "op": "lockPathAssigned",
+     "line": 333,
+     "var": "v331",
+     "src": "s332"
+    },
+    {
+     "op": "guardedAccess",
+     "line": 337,
+     "field": "v334",
+     "lock": {
+      "name": "v335",
+      "id": "id335"
+     },
+     "through": "s336"
+    },
+    {
+     "op": "guardedAddress",
+     "line": 340,
+     "field": {
+      "name": "v338",
+      "id": "id338"
+     },
+     "through": "s339"
+    },
+    {
+     "op": "lockedCall",
+     "line": 343,
+     "callee": "s341",
+     "lock": {
+      "name": "v342",
+      "id": [
+       "v342",
+       "->",
+       "next"
+      ]
+     }
+    },
+    {
+     "op": "indirectCall",
+     "line": 347,
+     "pointer": {
+      "name": "v344",
+      "id": "id344"
+     },
+     "acquires": [
+      "s345",
+      "s346"
+     ]
+    },
+    {
+     "op": "undeclaredTarget",
+     "line": 350,
+     "pointer": "s348",
+     "function": "s349",
+     "what": "callRelies"
+    },
+    {
+     "op": "undeclaredShared",
+     "line": 355,
+     "what": {
+      "name": "v351",
+      "id": [
+       "v351",
+       "->",
+       "next"
+      ]
+     },
+     "lock": "s352",
+     "type": "s353",
+     "through": "s354",
+     "isVariable": true
+    },
+    {
+     "op": "setOnceAccess",
+     "line": 358,
+     "field": {
+      "name": "v356",
+      "id": "id356"
+     },
+     "through": "s357",
+     "writes": true
+    },
+    {
+     "op": "confinedUse",
+     "line": 362,
+     "what": {
+      "name": "v359",
+      "id": "id359"
+     },
+     "type": {
+      "name": "v360",
+      "id": [
+       "v360",
+       "->",
+       "next"
+      ]
+     },
+     "through": "s361"
+    },
+    {
+     "op": "confinedShared",
+     "line": 366,
+     "what": {
+      "name": "v363",
+      "id": [
+       "v363",
+       "->",
+       "next"
+      ]
+     },
+     "type": "s364",
+     "through": "s365"
+    },
+    {
+     "op": "unsharedCall",
+     "line": 370,
+     "callee": "s367",
+     "argument": "s368",
+     "var": "s369"
+    },
+    {
+     "op": "unshared",
+     "line": 372,
+     "var": {
+      "name": "v371",
+      "id": "id371"
+     }
+    },
+    {
+     "op": "mayBeShared",
+     "line": 375,
+     "var": "v373",
+     "handle": "s374",
+     "certain": true,
+     "copied": true
+    },
+    {
+     "op": "threadStart",
+     "line": 379,
+     "object": "v376",
+     "handle": "s377",
+     "eachOf": "s378",
+     "inFrame": true,
+     "oneAtATime": true,
+     "first": true
+    },
+    {
+     "op": "threadJoin",
+     "line": 381,
+     "handle": "s380"
+    },
+    {
+     "op": "lentUse",
+     "line": 384,
+     "var": "v382",
+     "eachOf": "s383"
+    },
+    {
+     "op": "nextRound",
+     "line": 386,
+     "loop": "s385"
+    },
+    {
+     "op": "pointerLoad",
+     "line": 390,
+     "pointer": {
+      "name": "v387",
+      "id": [
+       "v387",
+       "->",
+       "next"
+      ]
+     },
+     "from": "v388",
+     "field": "s389",
+     "origin": "pointer",
+     "adds": true
+    },
+    {
+     "op": "pointerUse",
+     "line": 392,
+     "pointer": "v391",
+     "how": "kept"
+    },
+    {
+     "op": "fieldTaken",
+     "line": 394,
+     "field": "s393"
+    }
+   ]
+  },
+  {
+   "name": "every",
+   "line": 582,
+   "overload": true,
+   "body": [
+    {
+     "op": "use",
+     "line": 583,
+     "var": "u"
+    }
+   ]
+  }
+ ],
+ "reached": [
+  {
+   "name": "instance",
+   "line": 584,
+   "body": [
+    {
+     "op": "use",
+     "line": 585,
+     "var": "u"
+    }
+   ]
+  }
+ ],
+ "headers": [
+  {
+   "schemaVersion": 0,
+   "file": "src/all.exh",
+   "functions": [
+    {
+     "name": "inline",
+     "line": 586,
+     "body": [
+      {
+       "op": "use",
+       "line": 587,
+       "var": "u"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "inputs": [
+   {
+    "path": "s588",
+    "sha1": "2fd4e1c67a2d28fced849ee1bb76e7391b93eb12"
+   },
+   {
+    "path": "s590",
+    "sha1": "2fd4e1c67a2d28fced849ee1bb76e7391b93eb12"
+   }
+  ],
+  "target": {
+   "triple": "s592",
+   "pointerWidth": 593
+  },
+  "arguments": [
+   "s594",
+   "s595"
+  ],
+  "unsupported": [
+   "s596",
+   "s597"
+  ],
+  "requirements": [
+   {
+    "symbol": "s598",
+    "profile": "s599"
+   },
+   {
+    "symbol": "s600",
+    "profile": "s601"
+   }
+  ],
+  "cellStores": [
+   {
+    "cell": "s602",
+    "kind": "other",
+    "symbol": "s603",
+    "file": "s604",
+    "line": 605
+   },
+   {
+    "cell": "s606",
+    "kind": "other",
+    "symbol": "s607",
+    "file": "s608",
+    "line": 609
+   }
+  ],
+  "functions": [
+   {
+    "symbol": "s610",
+    "name": "s611",
+    "file": "s612",
+    "first": 613,
+    "last": 614,
+    "nameLine": 615,
+    "external": true,
+    "blockOf": "s616",
+    "params": [
+     {
+      "symbol": "s617",
+      "function": true
+     },
+     {
+      "symbol": "s618",
+      "function": true
+     }
+    ],
+    "calls": [
+     {
+      "line": 619,
+      "symbol": "s620",
+      "name": "s621",
+      "file": "s622",
+      "indirect": true,
+      "pointer": "s623",
+      "functionArguments": [
+       {
+        "position": 624,
+        "kind": "other",
+        "symbol": "s625"
+       },
+       {
+        "position": 626,
+        "kind": "other",
+        "symbol": "s627"
+       }
+      ],
+      "constantArguments": [
+       {
+        "position": 628,
+        "string": "s629"
+       },
+       {
+        "position": 632,
+        "integer": 634
+       },
+       {
+        "position": 2,
+        "variable": "stdout"
+       },
+       {
+        "position": 3,
+        "string": ""
+       }
+      ]
+     },
+     {
+      "line": 636,
+      "symbol": "s637",
+      "name": "s638",
+      "file": "s639",
+      "indirect": true,
+      "pointer": "s640",
+      "functionArguments": [
+       {
+        "position": 641,
+        "kind": "other",
+        "symbol": "s642"
+       },
+       {
+        "position": 643,
+        "kind": "other",
+        "symbol": "s644"
+       }
+      ],
+      "constantArguments": [
+       {
+        "position": 645,
+        "string": "s646"
+       },
+       {
+        "position": 649,
+        "integer": 651
+       },
+       {
+        "position": 2,
+        "variable": "stdout"
+       },
+       {
+        "position": 3,
+        "string": ""
+       }
+      ]
+     }
+    ],
+    "unsupported": [
+     {
+      "line": 653,
+      "reason": "s654"
+     },
+     {
+      "line": 655,
+      "reason": "s656"
+     }
+    ],
+    "addressTaken": [
+     "s657",
+     "s658"
+    ],
+    "pointerStores": [
+     {
+      "target": "s659",
+      "kind": "other",
+      "symbol": "s660"
+     },
+     {
+      "target": "s661",
+      "kind": "other",
+      "symbol": "s662"
+     }
+    ],
+    "order": {
+     "parameters": [
+      {
+       "symbol": "s663",
+       "kind": "other",
+       "permission": "unknown",
+       "alignment": 664,
+       "bytes": 665
+      },
+      {
+       "symbol": "s666",
+       "kind": "other",
+       "permission": "unknown",
+       "alignment": 667,
+       "bytes": 668
+      }
+     ],
+     "returnsInt": true,
+     "returnsPointer": true,
+     "body": {
+      "kind": "scope",
+      "line": 822,
+      "children": [
+       {
+        "kind": "call",
+        "line": 735,
+        "symbol": "s729",
+        "site": 730,
+        "void": true,
+        "returnsInt": true,
+        "returnsPointer": true,
+        "arguments": [
+         {
+          "kind": "address",
+          "symbol": "s731"
+         },
+         {
+          "kind": "address",
+          "symbol": "s732"
+         }
+        ],
+        "argumentValues": [
+         {
+          "kind": "variable",
+          "symbol": "s733"
+         },
+         {
+          "kind": "variable",
+          "symbol": "s734"
+         }
+        ],
+        "pointerResultUsed": true
+       },
+       {
+        "kind": "declare",
+        "line": 741,
+        "symbol": "s737",
+        "pointer": true,
+        "storagePermission": "unknown",
+        "storageAlignment": 738,
+        "storageBytes": 739,
+        "value": {
+         "kind": "address",
+         "symbol": "s740"
+        }
+       },
+       {
+        "kind": "doWhile",
+        "line": 747,
+        "condition": "unknown",
+        "conditionReads": [
+         {
+          "kind": "sequence",
+          "line": 745,
+          "children": [
+           {
+            "kind": "unknown",
+            "line": 746,
+            "reason": "r"
+           }
+          ]
+         }
+        ],
+        "body": {
+         "kind": "sequence",
+         "line": 743,
+         "children": [
+          {
+           "kind": "unknown",
+           "line": 744,
+           "reason": "r"
+          }
+         ]
+        },
+        "conditionValue": {
+         "kind": "variable",
+         "symbol": "s742"
+        }
+       },
+       {
+        "kind": "if",
+        "line": 753,
+        "condition": "unknown",
+        "then": {
+         "kind": "sequence",
+         "line": 749,
+         "children": [
+          {
+           "kind": "unknown",
+           "line": 750,
+           "reason": "r"
+          }
+         ]
+        },
+        "else": {
+         "kind": "sequence",
+         "line": 751,
+         "children": [
+          {
+           "kind": "unknown",
+           "line": 752,
+           "reason": "r"
+          }
+         ]
+        },
+        "conditionValue": {
+         "kind": "variable",
+         "symbol": "s748"
+        }
+       },
+       {
+        "kind": "memory",
+        "line": 757,
+        "value": {
+         "kind": "address",
+         "symbol": "s754"
+        },
+        "mode": "update",
+        "optional": true,
+        "accessBytes": 755,
+        "accessAlignment": 756
+       },
+       {
+        "kind": "mmio",
+        "line": 762,
+        "mode": "update",
+        "address": 758,
+        "width": 759,
+        "operation": "s760",
+        "value": 761
+       },
+       {
+        "kind": "pointerComparison",
+        "line": 765,
+        "operator": ">=",
+        "left": {
+         "kind": "address",
+         "symbol": "s763"
+        },
+        "right": {
+         "kind": "address",
+         "symbol": "s764"
+        }
+       },
+       {
+        "kind": "pointerDifference",
+        "line": 768,
+        "left": {
+         "kind": "address",
+         "symbol": "s766"
+        },
+        "right": {
+         "kind": "address",
+         "symbol": "s767"
+        }
+       },
+       {
+        "kind": "pointerFormation",
+        "line": 770,
+        "value": {
+         "kind": "address",
+         "symbol": "s769"
+        }
+       },
+       {
+        "kind": "pointerResult",
+        "line": 772,
+        "value": {
+         "kind": "address",
+         "symbol": "s771"
+        }
+       },
+       {
+        "kind": "pointerStore",
+        "line": 775,
+        "symbol": "s773",
+        "value": {
+         "kind": "address",
+         "symbol": "s774"
+        }
+       },
+       {
+        "kind": "pointerValue",
+        "line": 777,
+        "value": {
+         "kind": "address",
+         "symbol": "s776"
+        }
+       },
+       {
+        "kind": "return",
+        "line": 780,
+        "value": {
+         "kind": "variable",
+         "symbol": "s778"
+        },
+        "pointerReturn": {
+         "kind": "address",
+         "symbol": "s779"
+        }
+       },
+       {
+        "kind": "scalarResult",
+        "line": 782,
+        "value": {
+         "kind": "variable",
+         "symbol": "s781"
+        }
+       },
+       {
+        "kind": "scalarStore",
+        "line": 785,
+        "symbol": "s783",
+        "value": {
+         "kind": "variable",
+         "symbol": "s784"
+        },
+        "initialization": true
+       },
+       {
+        "kind": "scope",
+        "line": 788,
+        "children": [
+         {
+          "kind": "sequence",
+          "line": 786,
+          "children": [
+           {
+            "kind": "unknown",
+            "line": 787,
+            "reason": "r"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "kind": "sequence",
+        "line": 791,
+        "children": [
+         {
+          "kind": "sequence",
+          "line": 789,
+          "children": [
+           {
+            "kind": "unknown",
+            "line": 790,
+            "reason": "r"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "kind": "unknown",
+        "line": 793,
+        "reason": "s792"
+       },
+       {
+        "kind": "while",
+        "line": 801,
+        "condition": "unknown",
+        "conditionReads": [
+         {
+          "kind": "sequence",
+          "line": 797,
+          "children": [
+           {
+            "kind": "unknown",
+            "line": 798,
+            "reason": "r"
+           }
+          ]
+         }
+        ],
+        "body": {
+         "kind": "sequence",
+         "line": 795,
+         "children": [
+          {
+           "kind": "unknown",
+           "line": 796,
+           "reason": "r"
+          }
+         ]
+        },
+        "conditionValue": {
+         "kind": "variable",
+         "symbol": "s794"
+        },
+        "increment": {
+         "kind": "sequence",
+         "line": 799,
+         "children": [
+          {
+           "kind": "unknown",
+           "line": 800,
+           "reason": "r"
+          }
+         ]
+        }
+       },
+       {
+        "kind": "doWhile",
+        "line": 802,
+        "condition": "false",
+        "conditionReads": [],
+        "body": {
+         "kind": "sequence",
+         "line": 803,
+         "children": [
+          {
+           "kind": "break",
+           "line": 728
+          },
+          {
+           "kind": "continue",
+           "line": 736
+          }
+         ]
+        }
+       },
+       {
+        "kind": "mmio",
+        "line": 804,
+        "mode": "read",
+        "address": 4096,
+        "width": 4,
+        "operation": "volatile",
+        "value": null
+       },
+       {
+        "kind": "pointerValue",
+        "line": 805,
+        "value": {
+         "kind": "address",
+         "symbol": "a",
+         "offsets": [
+          8,
+          null,
+          -8
+         ]
+        }
+       },
+       {
+        "kind": "pointerValue",
+        "line": 806,
+        "value": {
+         "kind": "pointer",
+         "symbol": "b",
+         "offsets": [
+          8
+         ]
+        }
+       },
+       {
+        "kind": "pointerValue",
+        "line": 807,
+        "value": {
+         "kind": "lastPointer",
+         "offsets": [
+          null
+         ]
+        }
+       },
+       {
+        "kind": "pointerValue",
+        "line": 808,
+        "value": {
+         "kind": "null"
+        }
+       },
+       {
+        "kind": "pointerValue",
+        "line": 809,
+        "value": {
+         "kind": "value",
+         "constant": -8
+        }
+       },
+       {
+        "kind": "pointerValue",
+        "line": 810,
+        "value": {
+         "kind": "value"
+        }
+       },
+       {
+        "kind": "pointerValue",
+        "line": 811,
+        "value": {
+         "kind": "unknown"
+        }
+       },
+       {
+        "kind": "scalarResult",
+        "line": 812,
+        "value": {
+         "kind": "constant",
+         "value": "zero"
+        }
+       },
+       {
+        "kind": "scalarResult",
+        "line": 813,
+        "value": {
+         "kind": "variable",
+         "symbol": "a"
+        }
+       },
+       {
+        "kind": "scalarResult",
+        "line": 814,
+        "value": {
+         "kind": "pointerTruth",
+         "value": {
+          "kind": "null"
+         }
+        }
+       },
+       {
+        "kind": "scalarResult",
+        "line": 815,
+        "value": {
+         "kind": "lastCall"
+        }
+       },
+       {
+        "kind": "scalarResult",
+        "line": 816,
+        "value": {
+         "kind": "choice",
+         "condition": {
+          "kind": "variable",
+          "symbol": "a"
+         },
+         "then": {
+          "kind": "variable",
+          "symbol": "b"
+         },
+         "else": {
+          "kind": "unknown"
+         }
+        }
+       },
+       {
+        "kind": "scalarResult",
+        "line": 817,
+        "value": {
+         "kind": "not",
+         "value": {
+          "kind": "variable",
+          "symbol": "a"
+         }
+        }
+       },
+       {
+        "kind": "scalarResult",
+        "line": 818,
+        "value": {
+         "kind": "==",
+         "left": {
+          "kind": "variable",
+          "symbol": "a"
+         },
+         "right": {
+          "kind": "variable",
+          "symbol": "b"
+         }
+        }
+       },
+       {
+        "kind": "scalarResult",
+        "line": 819,
+        "value": {
+         "kind": "!=",
+         "left": {
+          "kind": "variable",
+          "symbol": "a"
+         },
+         "right": {
+          "kind": "variable",
+          "symbol": "b"
+         }
+        }
+       },
+       {
+        "kind": "scalarResult",
+        "line": 820,
+        "value": {
+         "kind": "&&",
+         "left": {
+          "kind": "variable",
+          "symbol": "a"
+         },
+         "right": {
+          "kind": "variable",
+          "symbol": "b"
+         }
+        }
+       },
+       {
+        "kind": "scalarResult",
+        "line": 821,
+        "value": {
+         "kind": "||",
+         "left": {
+          "kind": "variable",
+          "symbol": "a"
+         },
+         "right": {
+          "kind": "variable",
+          "symbol": "b"
+         }
+        }
+       }
+      ]
+     }
+    }
+   }
+  ]
+ }
+}

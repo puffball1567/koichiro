@@ -1,0 +1,194 @@
+{
+  "schemaVersion": 0,
+  "file": "lib.c",
+  "adopted": true,
+  "resources": [
+    {
+      "name": "lib::heap",
+      "free": [
+        "free"
+      ],
+      "alloc": [
+        "malloc"
+      ],
+      "line": 6
+    }
+  ],
+  "functions": [
+    {
+      "name": "lib_release",
+      "line": 9,
+      "facts": {
+        "symbol": "c:@F@lib_release",
+        "paramContracts": [
+          {
+            "contract": "frees"
+          }
+        ]
+      },
+      "params": [
+        {
+          "contract": "frees",
+          "var": {
+            "name": "p",
+            "id": "c:lib.c@245@F@lib_release@p"
+          }
+        }
+      ],
+      "calls": [
+        {
+          "line": 9,
+          "kind": "known",
+          "callee": "free",
+          "symbol": "c:@F@free"
+        }
+      ],
+      "body": [
+        {
+          "op": "free",
+          "line": 9,
+          "var": {
+            "name": "p",
+            "id": "c:lib.c@245@F@lib_release@p"
+          },
+          "by": "free"
+        }
+      ]
+    },
+    {
+      "name": "lib_peek",
+      "line": 12,
+      "facts": {
+        "symbol": "c:@F@lib_peek",
+        "paramContracts": [
+          {
+            "contract": "borrows"
+          }
+        ]
+      },
+      "params": [
+        {
+          "contract": "borrows",
+          "var": {
+            "name": "p",
+            "id": "c:lib.c@296@F@lib_peek@p"
+          }
+        }
+      ],
+      "body": [
+        {
+          "op": "deref",
+          "line": 12,
+          "var": {
+            "name": "p",
+            "id": "c:lib.c@296@F@lib_peek@p"
+          }
+        },
+        {
+          "op": "return",
+          "line": 12
+        }
+      ]
+    },
+    {
+      "name": "lib_make",
+      "line": 15,
+      "facts": {
+        "symbol": "c:@F@lib_make"
+      },
+      "ownsReturn": true,
+      "body": [
+        {
+          "op": "return",
+          "line": 15
+        }
+      ]
+    },
+    {
+      "name": "lib_view",
+      "line": 18,
+      "facts": {
+        "symbol": "c:@F@lib_view",
+        "paramContracts": [
+          {
+            "contract": "borrows"
+          }
+        ]
+      },
+      "params": [
+        {
+          "contract": "borrows",
+          "var": {
+            "name": "p",
+            "id": "c:lib.c@419@F@lib_view@p"
+          }
+        }
+      ],
+      "body": [
+        {
+          "op": "return",
+          "line": 18,
+          "var": {
+            "name": "p",
+            "id": "c:lib.c@419@F@lib_view@p"
+          }
+        }
+      ]
+    }
+  ],
+  "facts": {
+    "contracts": [
+      {
+        "fn": "lib_make",
+        "effect": "@owns",
+        "symbol": "c:@F@lib_make",
+        "external": true,
+        "file": "lib.c",
+        "line": 15,
+        "hasBody": true
+      },
+      {
+        "fn": "lib_peek",
+        "effect": "@borrows",
+        "param": "p",
+        "positions": [
+          0
+        ],
+        "symbol": "c:@F@lib_peek",
+        "at": "$1",
+        "external": true,
+        "file": "lib.c",
+        "line": 12,
+        "hasBody": true
+      },
+      {
+        "fn": "lib_view",
+        "effect": "@borrows",
+        "param": "p",
+        "positions": [
+          0
+        ],
+        "symbol": "c:@F@lib_view",
+        "at": "$1",
+        "external": true,
+        "file": "lib.c",
+        "line": 18,
+        "hasBody": true
+      },
+      {
+        "fn": "lib_release",
+        "effect": "@frees",
+        "param": "p",
+        "positions": [
+          0
+        ],
+        "symbol": "c:@F@lib_release",
+        "at": "$1",
+        "external": true,
+        "file": "lib.c",
+        "line": 9,
+        "hasBody": true
+      }
+    ]
+  }
+}

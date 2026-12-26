@@ -1,0 +1,85 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "source.access",
+      "sources": ["t269_pointer_formation.c.koir.json"],
+      "profiles": {"main": {"memoryAccess": true}},
+      "checks": [{"file": "t269_pointer_formation.c", "function": "null_pointer", "profile": "main"}]
+    },
+    "t269_pointer_formation.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t269_pointer_formation.c",
+            "sha1": "6fbfd03312e187ad249012fed9b74a9bf2b846db"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@null_pointer",
+            "name": "null_pointer",
+            "file": "t269_pointer_formation.c",
+            "first": 14,
+            "last": 14,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 14,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 14,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 14,
+                        "symbol": "c:t269_pointer_formation.c@660@F@null_pointer@p",
+                        "pointer": true,
+                        "storagePermission": "writable",
+                        "storageAlignment": 8,
+                        "storageBytes": 8,
+                        "value": {"kind": "null"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 14,
+                    "children": [
+                      {
+                        "kind": "sequence",
+                        "line": 14,
+                        "children": [
+                          {
+                            "kind": "pointerFormation",
+                            "line": 14,
+                            "value": {
+                              "kind": "pointer",
+                              "symbol": "c:t269_pointer_formation.c@660@F@null_pointer@p"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t269_pointer_formation.c": "t269_pointer_formation.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: violation (accepted: false)",
+    "t269_pointer_formation.c:14: pointer arithmetic uses a known null pointer [NULL_POINTER_ARITHMETIC]"
+  ]
+}

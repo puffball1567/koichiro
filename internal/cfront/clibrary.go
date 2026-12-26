@@ -1,0 +1,9 @@
+package cfront
+
+import ()
+
+// What the ownership check knows of the C library without a declaration: which functions
+// allocate, and which only use the pointers they are given.
+var allocators = []string{"malloc", "calloc", "realloc", "aligned_alloc", "strdup", "wcsdup", "strndup"}
+
+var knownBorrowFns = set[string]{"atof": true, "atoi": true, "atol": true, "atoll": true, "fgetws": true, "fprintf": true, "fputc": true, "fputs": true, "fputwc": true, "fputws": true, "fread": true, "fscanf": true, "fwprintf": true, "fwrite": true, "fwscanf": true, "memchr": true, "memcmp": true, "memcpy": true, "memmove": true, "memset": true, "perror": true, "printf": true, "putc": true, "putchar": true, "puts": true, "putwc": true, "putwchar": true, "scanf": true, "snprintf": true, "sprintf": true, "sscanf": true, "strcasecmp": true, "strcat": true, "strchr": true, "strcmp": true, "strcpy": true, "strcspn": true, "strlen": true, "strncasecmp": true, "strncat": true, "strncmp": true, "strncpy": true, "strnlen": true, "strpbrk": true, "strrchr": true, "strspn": true, "strstr": true, "strtod": true, "strtof": true, "strtok": true, "strtol": true, "strtoll": true, "strtoul": true, "strtoull": true, "swprintf": true, "swscanf": true, "vfprintf": true, "vfwprintf": true, "vprintf": true, "vsnprintf": true, "vsprintf": true, "vswprintf": true, "vwprintf": true, "wcscasecmp": true, "wcscat": true, "wcschr": true, "wcscmp": true, "wcscpy": true, "wcscspn": true, "wcslen": true, "wcsncasecmp": true, "wcsncat": true, "wcsncmp": true, "wcsncpy": true, "wcsnlen": true, "wcspbrk": true, "wcsrchr": true, "wcsspn": true, "wcsstr": true, "wcstod": true, "wcstof": true, "wcstok": true, "wcstol": true, "wcstoll": true, "wcstoul": true, "wcstoull": true, "wmemchr": true, "wmemcmp": true, "wmemcpy": true, "wmemmove": true, "wmemset": true, "wprintf": true, "wscanf": true}

@@ -1,0 +1,229 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "loops.test",
+      "sources": ["entry.c.koir.json", "other.c.koir.json"],
+      "contracts": ["api.json"],
+      "protocols": ["device.json"],
+      "profiles": {"driver": {"protocols": ["transfer"]}},
+      "acceptedAssumptions": ["device.model"]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "loops.api",
+      "version": "1",
+      "functions": [
+        {"symbol": "c:@F@start", "effects": [], "accesses": [], "assumption": "device.model"},
+        {"symbol": "c:@F@poll", "effects": [], "accesses": [], "assumption": "device.model"}
+      ]
+    },
+    "device.json": {
+      "schemaVersion": 1,
+      "kind": "protocols",
+      "id": "loops.spec",
+      "version": "1",
+      "machines": [
+        {
+          "id": "transfer",
+          "states": ["ready", "busy"],
+          "initial": "ready",
+          "terminal": ["ready"],
+          "operations": [
+            {
+              "symbol": "c:@F@start",
+              "argument": 1,
+              "from": ["ready"],
+              "to": "busy",
+              "borrow": {"argument": 2, "mode": "read"}
+            },
+            {
+              "symbol": "c:@F@poll",
+              "argument": 1,
+              "from": ["busy"],
+              "outcomes": [
+                {"result": "zero", "to": "ready", "releaseBorrow": true},
+                {"result": "nonzero", "to": "busy"}
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "entry.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "entry.c", "sha1": "0d99dc0273bd23ca26da0dae836757307c9cde8e"}],
+        "functions": [
+          {
+            "symbol": "c:@F@good",
+            "name": "good",
+            "file": "entry.c",
+            "first": 1,
+            "last": 3,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 1,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 1,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 1,
+                        "symbol": "c:entry.c@100@F@good@t",
+                        "pointer": false,
+                        "storagePermission": "writable",
+                        "storageAlignment": 4,
+                        "storageBytes": 4,
+                        "value": {"kind": "unknown"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "sequence",
+                    "line": 1,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 1,
+                        "symbol": "c:entry.c@106@F@good@b",
+                        "pointer": false,
+                        "storagePermission": "writable",
+                        "storageAlignment": 1,
+                        "storageBytes": 16,
+                        "value": {"kind": "unknown"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "call",
+                    "line": 1,
+                    "symbol": "c:@F@start",
+                    "site": 117,
+                    "void": true,
+                    "returnsInt": false,
+                    "returnsPointer": false,
+                    "arguments": [
+                      {"kind": "address", "symbol": "c:entry.c@100@F@good@t"},
+                      {"kind": "address", "symbol": "c:entry.c@106@F@good@b"}
+                    ],
+                    "argumentValues": [{"kind": "unknown"}, {"kind": "unknown"}]
+                  },
+                  {
+                    "kind": "scope",
+                    "line": 3,
+                    "children": [
+                      {
+                        "kind": "doWhile",
+                        "line": 3,
+                        "condition": "unknown",
+                        "conditionReads": [
+                          {
+                            "kind": "call",
+                            "line": 3,
+                            "symbol": "c:@F@check",
+                            "site": 171,
+                            "void": false,
+                            "returnsInt": true,
+                            "returnsPointer": false,
+                            "arguments": [{"kind": "address", "symbol": "c:entry.c@100@F@good@t"}],
+                            "argumentValues": [{"kind": "unknown"}]
+                          }
+                        ],
+                        "body": {
+                          "kind": "scope",
+                          "line": 3,
+                          "children": [{"kind": "continue", "line": 3}]
+                        },
+                        "conditionValue": {"kind": "lastCall"}
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "calls": [{"line": 1, "symbol": "c:@F@start"}]
+          },
+          {
+            "symbol": "c:@F@good#block@149",
+            "name": "good::<block@3>",
+            "file": "entry.c",
+            "first": 3,
+            "last": 3,
+            "blockOf": "c:@F@good"
+          }
+        ],
+        "requirements": [{"symbol": "c:@F@good#block@149", "profile": "driver"}]
+      }
+    },
+    "other.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "other.c", "sha1": "50e7d8a1a255c6f3cc2dba853d1a1eabe9dd8fa5"}],
+        "functions": [
+          {
+            "symbol": "c:@F@check",
+            "name": "check",
+            "file": "other.c",
+            "first": 1,
+            "last": 1,
+            "order": {
+              "parameters": [
+                {
+                  "symbol": "c:other.c@32@F@check@t",
+                  "kind": "pointer",
+                  "permission": "writable",
+                  "alignment": 8,
+                  "bytes": 8
+                }
+              ],
+              "body": {
+                "kind": "scope",
+                "line": 1,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 1,
+                    "children": [
+                      {
+                        "kind": "sequence",
+                        "line": 1,
+                        "children": [
+                          {
+                            "kind": "call",
+                            "line": 1,
+                            "symbol": "c:@F@poll",
+                            "site": 46,
+                            "void": false,
+                            "returnsInt": true,
+                            "returnsPointer": false,
+                            "arguments": [{"kind": "pointer", "symbol": "c:other.c@32@F@check@t"}],
+                            "argumentValues": [{"kind": "unknown"}]
+                          }
+                        ]
+                      },
+                      {"kind": "return", "line": 1, "value": {"kind": "lastCall"}}
+                    ]
+                  }
+                ]
+              }
+            },
+            "calls": [{"line": 1, "symbol": "c:@F@poll"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"entry.c": "entry.c\n", "other.c": "other.c\n"},
+  "status": 0,
+  "output": ["koichiro source effects: conditional (accepted: true)"]
+}

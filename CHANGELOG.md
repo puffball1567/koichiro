@@ -8,6 +8,66 @@ and the JSON output may change in any minor version.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-26
+
+### Changed
+
+- **koichiro is two programs.** `koichiro` checks and reports; `koichiro-c`, which it starts by itself, reads
+  C and C++ with libclang. Keep them in the same directory, or `koichiro-c` on `PATH`. Without it C and
+  C++ files are refused with exit status 2, and descriptions are still checked.
+- Building from source needs Go 1.26 and a C compiler: `go build -o . . ./cmd/koichiro-c`.
+- An unknown option, or an argument for the compiler without a C or C++ file, is refused.
+- A number out of range in a description is refused.
+- Lists in the output of `--safety` are in a fixed order.
+
+### Removed
+
+- The mini-format (`*.mc`), which only koichiro's own tests used.
+- `koichiro.nimble`: koichiro is no longer built or installed with nimble. Use the archives of a release, or
+  build from source as above.
+- `-d:koichiroLibclang` at build time. `KOICHIRO_LIBCLANG` names the library.
+
+### Added
+
+- `--emit-contracts`: every contract has `symbol`, the identity of the declaration, and
+  `parameter`, the parameter by position.
+- [docs/known_gaps.md](docs/known_gaps.md) lists forms of code that pass although they contain a defect.
+
+### Fixed
+
+- **A function whose name is made by a macro was left out**, as in `void LIB(close)(…)`, and so was one that
+  a macro makes as a whole. The file was reported as clean.
+- **An annotation in the body of a function could count for the next function too.** `// @owns(m)` in a
+  short function made the function below it one that returns an owned object, which gave false leaks,
+  and `// @borrows(q)` could stand in for a contract that is missing.
+- A function with a construct that is refused no longer counts under "nothing left unchecked" in the
+  coverage.
+- **Inline assembly was passed over without a word.** A use after free, a second handle or a jump past the
+  release inside `asm` was not reported, and the function counted as checked. An assembly statement
+  is now `UNSUPPORTED_CONSTRUCT`, unless it has no operands and no instruction but `nop`. Move it into a function with declared contracts, or mark the line
+  `@unsafe`.
+- **Assembly outside of functions was passed over without a word**, also in namespaces, `extern "C"`
+  blocks and headers of the project. `__asm__(".globl zap\nzap: jmp free\n");` is now
+  `UNSUPPORTED_CONSTRUCT`. Where only some functions are under `@koichiro`, it is reported if it names
+  something that they use. `--safety` refuses it as well.
+- **An asm label hid which function is called.** After `void safe_name(int *p) __asm__("free");` a call of
+  `safe_name(p)` was not a release. A declaration whose label names a function that koichiro knows, or
+  one the file declares, now counts as that function, also for contracts from other files. A label that
+  contradicts the contracts on its declaration, or that names something unknown, is
+  `UNSUPPORTED_CONSTRUCT` where the declaration is used; declare on it what is really called. Labels in
+  system headers and labels that are the function's own symbol change nothing.
+- `--dump-ir` of a file that cannot be read, and an `mmio` block of `--safety` without `base` or `size`
+  or with addresses that overflow, ended with an unhandled exception. They are reported.
+- **A contract written at a function's definition did not reach the callers in other C and C++
+  files.** With declarations that say nothing, `koichiro app.c lib.c` reported no leak, no double
+  free and no use after free of what `lib.c` hands out or takes. The contracts (`@owns`, `@frees`,
+  `@borrows`, `@moves`, `@adopts`, `@must_use`) and `@allocator` families of all files of a run,
+  descriptions included, now hold in every file that only declares the function. C++ overloads are
+  told apart.
+- **A declaration that contradicts the definition was not reported between C and C++ files.**
+  `@borrows(p)` in one file and `@frees(p)` at the definition in another is
+  `BOUNDARY_CONTRACT_MISMATCH`, as it was for descriptions.
+
 ## [0.5.6] - 2026-12-25
 
 ### Fixed
@@ -758,7 +818,8 @@ which checks ran on which functions, and what a result without findings rests on
 having checked it.
 
 [#48]: https://github.com/puffball1567/koichiro/issues/48
-[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.5.6...HEAD
+[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/puffball1567/koichiro/compare/v0.5.6...v0.6.0
 [0.5.6]: https://github.com/puffball1567/koichiro/compare/v0.5.5...v0.5.6
 [0.5.5]: https://github.com/puffball1567/koichiro/compare/v0.5.4...v0.5.5
 [0.5.4]: https://github.com/puffball1567/koichiro/compare/v0.5.3...v0.5.4

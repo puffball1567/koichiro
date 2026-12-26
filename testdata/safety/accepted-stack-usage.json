@@ -1,0 +1,54 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "stack.test",
+      "sources": ["t302_stack_usage.c.koir.json"],
+      "stackUsage": ["stack.json"],
+      "profiles": {"p": {"maxStackBytes": 64}},
+      "checks": [{"file": "t302_stack_usage.c", "function": "top", "profile": "p"}],
+      "acceptedAssumptions": ["compiler.stack-usage"]
+    },
+    "stack.json": {
+      "schemaVersion": 1,
+      "kind": "stackUsage",
+      "id": "stack.evidence",
+      "version": "1",
+      "assumption": "compiler.stack-usage",
+      "perCallBytes": 0,
+      "reports": [
+        {
+          "path": "unit.su",
+          "format": "clang",
+          "source": "t302_stack_usage.c",
+          "sourceSha1": "fff750444a1edb7c663d3e7b492bd22d6647123c"
+        }
+      ]
+    },
+    "t302_stack_usage.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "t302_stack_usage.c", "sha1": "fff750444a1edb7c663d3e7b492bd22d6647123c"}],
+        "functions": [
+          {
+            "symbol": "c:@F@top",
+            "name": "top",
+            "file": "t302_stack_usage.c",
+            "first": 7,
+            "last": 7,
+            "nameLine": 7
+          }
+        ]
+      }
+    }
+  },
+  "texts": {
+    "t302_stack_usage.c": "t302_stack_usage.c\n",
+    "unit.su": "t302_stack_usage.c:5:leaf\t16\tstatic\nt302_stack_usage.c:6:mid\t32\tstatic\nt302_stack_usage.c:7:top\t16\tstatic\nt302_stack_usage.c:8:two_paths\t24\tstatic\nt302_stack_usage.c:9:calls_bounded\t16\tstatic\nt302_stack_usage.c:10:calls_unbounded\t16\tstatic\nt302_stack_usage.c:11:recursive\t16\tstatic\nt302_stack_usage.c:12:through_pointer\t16\tstatic\nt302_stack_usage.c:13:variable_frame\t48\tdynamic\nt302_stack_usage.c:15:calls_unreported\t16\tstatic\nt302_stack_usage.c:17:name_on_next_line\t16\tstatic\nt302_stack_usage.c:18:uses_next_line\t16\tstatic\nt302_stack_usage.c:19:isr_low\t24\tstatic\nt302_stack_usage.c:20:isr_mid\t40\tstatic\nt302_stack_usage.c:21:isr_high\t8\tstatic\n"
+  },
+  "status": 0,
+  "output": ["koichiro source effects: conditional (accepted: true)"]
+}

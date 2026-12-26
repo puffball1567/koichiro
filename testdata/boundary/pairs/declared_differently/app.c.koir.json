@@ -1,0 +1,181 @@
+{
+  "schemaVersion": 0,
+  "file": "app.c",
+  "adopted": true,
+  "resources": [
+    {
+      "name": "m",
+      "free": [
+        "free"
+      ],
+      "line": 3
+    }
+  ],
+  "functions": [
+    {
+      "name": "twice",
+      "line": 11,
+      "facts": {
+        "symbol": "c:@F@twice"
+      },
+      "calls": [
+        {
+          "line": 11,
+          "kind": "contracted",
+          "callee": "done",
+          "symbol": "c:@F@done"
+        },
+        {
+          "line": 11,
+          "kind": "known",
+          "callee": "free",
+          "symbol": "c:@F@free"
+        }
+      ],
+      "body": [
+        {
+          "op": "alloc",
+          "line": 11,
+          "var": {
+            "name": "p",
+            "id": "c:app.c@280@F@twice@p"
+          },
+          "resource": "m"
+        },
+        {
+          "op": "use",
+          "line": 11,
+          "var": {
+            "name": "p",
+            "id": "c:app.c@280@F@twice@p"
+          }
+        },
+        {
+          "op": "free",
+          "line": 11,
+          "var": {
+            "name": "p",
+            "id": "c:app.c@280@F@twice@p"
+          },
+          "by": "free"
+        }
+      ]
+    },
+    {
+      "name": "never",
+      "line": 12,
+      "facts": {
+        "symbol": "c:@F@never"
+      },
+      "calls": [
+        {
+          "line": 12,
+          "kind": "contracted",
+          "callee": "look",
+          "symbol": "c:@F@look"
+        }
+      ],
+      "body": [
+        {
+          "op": "alloc",
+          "line": 12,
+          "var": {
+            "name": "p",
+            "id": "c:app.c@340@F@never@p"
+          },
+          "resource": "m"
+        },
+        {
+          "op": "free",
+          "line": 12,
+          "var": {
+            "name": "p",
+            "id": "c:app.c@340@F@never@p"
+          }
+        }
+      ]
+    },
+    {
+      "name": "agreed",
+      "line": 13,
+      "facts": {
+        "symbol": "c:@F@agreed"
+      },
+      "calls": [
+        {
+          "line": 13,
+          "kind": "contracted",
+          "callee": "same",
+          "symbol": "c:@F@same"
+        }
+      ],
+      "body": [
+        {
+          "op": "alloc",
+          "line": 13,
+          "var": {
+            "name": "p",
+            "id": "c:app.c@392@F@agreed@p"
+          },
+          "resource": "m"
+        },
+        {
+          "op": "move",
+          "line": 13,
+          "var": {
+            "name": "p",
+            "id": "c:app.c@392@F@agreed@p"
+          }
+        }
+      ]
+    }
+  ],
+  "facts": {
+    "localPtrVars": [
+      "c:app.c@280@F@twice@p",
+      "c:app.c@340@F@never@p",
+      "c:app.c@392@F@agreed@p"
+    ],
+    "contracts": [
+      {
+        "fn": "done",
+        "effect": "@borrows",
+        "param": "p",
+        "positions": [
+          0
+        ],
+        "symbol": "c:@F@done",
+        "at": "$1",
+        "external": true,
+        "file": "app.c",
+        "line": 6
+      },
+      {
+        "fn": "look",
+        "effect": "@frees",
+        "param": "p",
+        "positions": [
+          0
+        ],
+        "symbol": "c:@F@look",
+        "at": "$1",
+        "external": true,
+        "file": "app.c",
+        "line": 8
+      },
+      {
+        "fn": "same",
+        "effect": "@moves",
+        "param": "q",
+        "positions": [
+          0
+        ],
+        "symbol": "c:@F@same",
+        "at": "$1",
+        "external": true,
+        "file": "app.c",
+        "line": 10
+      }
+    ]
+  }
+}

@@ -1,0 +1,359 @@
+{
+ "schemaVersion": 0,
+ "file": "checks.c",
+ "checks": {
+  "bounds": true,
+  "locks": true,
+  "initialisation": [
+   "sum",
+   "uninitialised"
+  ]
+ },
+ "functions": [
+  {
+   "name": "sum",
+   "line": 11,
+   "params": [
+    {
+     "var": {
+      "name": "a",
+      "id": "c:checks.c@160@F@sum@a"
+     },
+     "contract": "none"
+    }
+   ],
+   "facts": {
+    "symbol": "c:@F@sum"
+   },
+   "body": [
+    {
+     "op": "lockPathAssigned",
+     "line": 12,
+     "var": {
+      "name": "s",
+      "id": "c:checks.c@185@F@sum@s"
+     }
+    },
+    {
+     "op": "bounded",
+     "line": 12,
+     "value": {
+      "name": "s",
+      "id": "c:checks.c@185@F@sum@s"
+     },
+     "offset": 1
+    },
+    {
+     "op": "atLeast",
+     "line": 12,
+     "value": {
+      "name": "s",
+      "id": "c:checks.c@185@F@sum@s"
+     }
+    },
+    {
+     "op": "lockPathAssigned",
+     "line": 13,
+     "var": {
+      "name": "i",
+      "id": "c:checks.c@203@F@sum@i"
+     }
+    },
+    {
+     "op": "bounded",
+     "line": 13,
+     "value": {
+      "name": "i",
+      "id": "c:checks.c@203@F@sum@i"
+     },
+     "offset": 1
+    },
+    {
+     "op": "atLeast",
+     "line": 13,
+     "value": {
+      "name": "i",
+      "id": "c:checks.c@203@F@sum@i"
+     }
+    },
+    {
+     "op": "loop",
+     "line": 13,
+     "body": [
+      {
+       "op": "bounded",
+       "line": 13,
+       "value": {
+        "id": "c:checks.c@203@F@sum@i"
+       },
+       "below": {
+        "name": "n",
+        "id": "c:checks.c@174@F@sum@n"
+       }
+      },
+      {
+       "op": "nextRound",
+       "line": 13,
+       "loop": "198"
+      },
+      {
+       "op": "deref",
+       "line": 13,
+       "var": {
+        "name": "a",
+        "id": "c:checks.c@160@F@sum@a"
+       }
+      },
+      {
+       "op": "index",
+       "line": 13,
+       "value": {
+        "name": "i",
+        "id": "c:checks.c@203@F@sum@i"
+       },
+       "count": {
+        "id": "c:checks.c@174@F@sum@n"
+       },
+       "size": -1
+      },
+      {
+       "op": "unbounded",
+       "line": 13,
+       "value": {
+        "name": "s",
+        "id": "c:checks.c@185@F@sum@s"
+       }
+      },
+      {
+       "op": "pointerUse",
+       "line": 13,
+       "pointer": {
+        "name": "a",
+        "id": "c:checks.c@160@F@sum@a"
+       },
+       "how": "read"
+      },
+      {
+       "op": "lockPathAssigned",
+       "line": 13,
+       "var": {
+        "name": "s",
+        "id": "c:checks.c@185@F@sum@s"
+       }
+      }
+     ],
+     "step": [
+      {
+       "op": "stepValue",
+       "line": 13,
+       "value": {
+        "name": "i",
+        "id": "c:checks.c@203@F@sum@i"
+       },
+       "by": 1
+      },
+      {
+       "op": "lockPathAssigned",
+       "line": 13,
+       "var": {
+        "name": "i",
+        "id": "c:checks.c@203@F@sum@i"
+       }
+      }
+     ]
+    },
+    {
+     "op": "return",
+     "line": 14
+    }
+   ]
+  },
+  {
+   "name": "uninitialised",
+   "line": 18,
+   "facts": {
+    "symbol": "c:@F@uninitialised"
+   },
+   "body": [
+    {
+     "op": "if",
+     "line": 20,
+     "then": [
+      {
+       "op": "bounded",
+       "line": 20,
+       "value": {
+        "name": "x",
+        "id": "c:checks.c@295@F@uninitialised@x"
+       },
+       "offset": 2
+      },
+      {
+       "op": "atLeast",
+       "line": 20,
+       "value": {
+        "name": "x",
+        "id": "c:checks.c@295@F@uninitialised@x"
+       },
+       "limit": 1
+      },
+      {
+       "op": "lockPathAssigned",
+       "line": 20,
+       "var": {
+        "name": "x",
+        "id": "c:checks.c@295@F@uninitialised@x"
+       }
+      },
+      {
+       "op": "assigned",
+       "line": 20,
+       "var": {
+        "name": "x",
+        "id": "c:checks.c@295@F@uninitialised@x"
+       }
+      }
+     ],
+     "nullTest": {
+      "var": {
+       "name": "c",
+       "id": "c:checks.c@284@F@uninitialised@c"
+      },
+      "nonNullIn": "then"
+     },
+     "nonNull": {
+      "then": [
+       {
+        "name": "c",
+        "id": "c:checks.c@284@F@uninitialised@c"
+       }
+      ]
+     },
+     "sameValue": {
+      "var": "c:checks.c@284@F@uninitialised@c",
+      "nonZeroIn": "then"
+     }
+    },
+    {
+     "op": "switch",
+     "line": 21,
+     "cases": [
+      [
+       {
+        "op": "bounded",
+        "line": 23,
+        "value": {
+         "name": "x",
+         "id": "c:checks.c@295@F@uninitialised@x"
+        },
+        "offset": 4
+       },
+       {
+        "op": "atLeast",
+        "line": 23,
+        "value": {
+         "name": "x",
+         "id": "c:checks.c@295@F@uninitialised@x"
+        },
+        "limit": 3
+       },
+       {
+        "op": "lockPathAssigned",
+        "line": 23,
+        "var": {
+         "name": "x",
+         "id": "c:checks.c@295@F@uninitialised@x"
+        }
+       },
+       {
+        "op": "assigned",
+        "line": 23,
+        "var": {
+         "name": "x",
+         "id": "c:checks.c@295@F@uninitialised@x"
+        }
+       },
+       {
+        "op": "break",
+        "line": 23
+       }
+      ],
+      [
+       {
+        "op": "break",
+        "line": 24
+       }
+      ]
+     ],
+     "hasDefault": true,
+     "facts": {
+      "switchPredKey": "c:checks.c@284@F@uninitialised@c"
+     }
+    },
+    {
+     "op": "read",
+     "line": 26,
+     "var": {
+      "name": "x",
+      "id": "c:checks.c@295@F@uninitialised@x"
+     }
+    },
+    {
+     "op": "return",
+     "line": 26
+    }
+   ]
+  },
+  {
+   "name": "locked",
+   "line": 30,
+   "params": [
+    {
+     "var": {
+      "name": "p",
+      "id": "c:checks.c@431@F@locked@p"
+     },
+     "contract": "none"
+    }
+   ],
+   "facts": {
+    "symbol": "c:@F@locked"
+   },
+   "body": [
+    {
+     "op": "lock",
+     "line": 31,
+     "lock": {
+      "name": "m",
+      "id": "c:checks.c@m"
+     }
+    },
+    {
+     "op": "deref",
+     "line": 32,
+     "var": {
+      "name": "p",
+      "id": "c:checks.c@431@F@locked@p"
+     }
+    },
+    {
+     "op": "pointerUse",
+     "line": 32,
+     "pointer": {
+      "name": "p",
+      "id": "c:checks.c@431@F@locked@p"
+     },
+     "how": "write"
+    },
+    {
+     "op": "unlock",
+     "line": 33,
+     "lock": {
+      "name": "m",
+      "id": "c:checks.c@m"
+     }
+    }
+   ]
+  }
+ ]
+}

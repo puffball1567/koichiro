@@ -11,7 +11,7 @@ takes a checkout.
 
 ```sh
 git clone --depth 1 --branch v2.9.3 https://github.com/littlefs-project/littlefs ../littlefs
-nimble build -d:release -y
+go build -o . . ./cmd/koichiro-c
 python3 demo/littlefs/evaluate.py --littlefs=../littlefs
 ```
 

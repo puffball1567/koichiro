@@ -1,0 +1,111 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "borrow.test",
+      "sources": ["t241_function_boundaries.c.koir.json"],
+      "contracts": ["api.json"],
+      "protocols": ["device.json"],
+      "profiles": {"driver": {"protocols": ["transfer"]}},
+      "checks": [{"file": "t241_function_boundaries.c", "function": "unavailable", "profile": "driver"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "synthetic.async.api",
+      "version": "1",
+      "functions": [{"symbol": "c:@F@transfer_start", "effects": [], "assumption": "transfer.model"}]
+    },
+    "device.json": {
+      "schemaVersion": 1,
+      "kind": "protocols",
+      "id": "synthetic.async",
+      "version": "1",
+      "machines": [
+        {
+          "id": "transfer",
+          "states": ["new", "ready", "busy"],
+          "initial": "new",
+          "terminal": ["ready"],
+          "operations": [{"symbol": "c:@F@transfer_start", "argument": 1, "from": ["ready"], "to": "busy"}],
+          "boundaries": [
+            {
+              "symbol": "c:@F@external_boundary",
+              "argument": 1,
+              "entry": {"state": "ready", "borrow": null},
+              "exit": {"state": "busy", "borrow": {"argument": 2, "mode": "read"}}
+            }
+          ]
+        }
+      ]
+    },
+    "t241_function_boundaries.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t241_function_boundaries.c",
+            "sha1": "26b050f9519d48b303df017f5c792c4b60b41bea"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@local_buffer",
+            "name": "local_buffer",
+            "file": "t241_function_boundaries.c",
+            "first": 16,
+            "last": 18,
+            "calls": [{"line": 17, "symbol": "c:@F@transfer_start"}]
+          },
+          {
+            "symbol": "c:@F@unavailable",
+            "name": "unavailable",
+            "file": "t241_function_boundaries.c",
+            "first": 55,
+            "last": 58,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 55,
+                "children": [
+                  {
+                    "kind": "call",
+                    "line": 57,
+                    "symbol": "c:@F@external_boundary",
+                    "site": 2181,
+                    "void": true,
+                    "returnsInt": false,
+                    "returnsPointer": false,
+                    "arguments": [
+                      {
+                        "kind": "address",
+                        "symbol": "c:t241_function_boundaries.c@2131@F@unavailable@t"
+                      },
+                      {
+                        "kind": "address",
+                        "symbol": "c:t241_function_boundaries.c@2150@F@unavailable@b"
+                      }
+                    ],
+                    "argumentValues": [{"kind": "unknown"}, {"kind": "unknown"}]
+                  }
+                ]
+              }
+            },
+            "calls": [{"line": 57, "symbol": "c:@F@external_boundary"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t241_function_boundaries.c": "t241_function_boundaries.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    ":57: no analyzed body or external effect contract for c:@F@external_boundary [MISSING_EFFECT_CONTRACT]",
+    "t241_function_boundaries.c:57: function boundary cannot replace an unavailable implementation [BOUNDARY_BODY_UNAVAILABLE]"
+  ]
+}

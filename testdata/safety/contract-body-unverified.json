@@ -1,0 +1,59 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "test.effects",
+      "sources": ["t236_configured_effects.c.koir.json"],
+      "contracts": ["api.json"],
+      "profiles": {"irq": {"forbid": ["wait"]}},
+      "checks": [{"file": "t236_configured_effects.c", "function": "hidden_allocation", "profile": "irq"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "test.api",
+      "version": "1",
+      "functions": [{"symbol": "c:@F@allocates", "effects": [], "assumption": "bad.pure"}]
+    },
+    "t236_configured_effects.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t236_configured_effects.c",
+            "sha1": "e64a57221748bc26f843af48b7e0331f2e8a83d8"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@allocates",
+            "name": "allocates",
+            "file": "t236_configured_effects.c",
+            "first": 12,
+            "last": 16,
+            "calls": [{"line": 13, "symbol": "c:@F@malloc"}]
+          },
+          {
+            "symbol": "c:@F@hidden_allocation",
+            "name": "hidden_allocation",
+            "file": "t236_configured_effects.c",
+            "first": 17,
+            "last": 17,
+            "calls": [{"line": 17, "symbol": "c:@F@allocates"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t236_configured_effects.c": "t236_configured_effects.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: violation (accepted: false)",
+    "t236_configured_effects.c:12: implementation may perform undeclared effect 'heap_allocate' [CONTRACT_EFFECT_MISMATCH]",
+    "t236_configured_effects.c:12: implementation effect contract could not be established [CONTRACT_BODY_UNVERIFIED]",
+    ":13: allocation is known, but blocking/wait effects need an external contract for c:@F@malloc [INCOMPLETE_EFFECT_CONTRACT]"
+  ]
+}

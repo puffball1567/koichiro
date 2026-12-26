@@ -1,0 +1,42 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "test.external",
+      "sources": ["unit.koir.json"],
+      "profiles": {"closed": {"forbid": ["file_write"]}},
+      "checks": [{"file": "unit.src", "function": "load", "profile": "closed"}]
+    },
+    "unit.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "unit.src", "sha1": "5c83d50e17c6d3491e11dda44ab73b459c3f2a10"}],
+        "functions": [
+          {
+            "symbol": "example:load",
+            "name": "load",
+            "file": "unit.src",
+            "first": 1,
+            "last": 1,
+            "calls": [
+              {
+                "symbol": "c:@F@fopen",
+                "line": 1,
+                "constantArguments": [{"position": 1, "string": "w"}]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"unit.src": "unit.src\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: violation (accepted: false)",
+    ":1: profile 'closed' forbids possible source effect 'file_write' in this call closure [FORBIDDEN_EFFECT]"
+  ]
+}

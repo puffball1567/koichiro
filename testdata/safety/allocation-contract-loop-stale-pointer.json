@@ -1,0 +1,253 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "alloc.test",
+      "sources": ["t298_allocation_contract.c.koir.json"],
+      "contracts": ["api.json"],
+      "profiles": {"p": {"memoryAccess": true}},
+      "checks": [{"file": "t298_allocation_contract.c", "function": "loop_stale_pointer", "profile": "p"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "alloc.api",
+      "version": "1",
+      "functions": [
+        {
+          "symbol": "c:@F@get",
+          "effects": [],
+          "accesses": [],
+          "assumption": "alloc.model",
+          "allocates": {"sizeArgument": 1, "alignment": 16, "releasedBy": ["c:@F@put"]}
+        },
+        {
+          "symbol": "c:@F@get_array",
+          "effects": [],
+          "assumption": "alloc.model",
+          "allocates": {"sizeArgument": 2, "countArgument": 1, "alignment": 16, "releasedBy": ["c:@F@put"]}
+        },
+        {
+          "symbol": "c:@F@put",
+          "effects": [],
+          "accesses": [{"argument": 1, "mode": "release"}],
+          "assumption": "alloc.model"
+        }
+      ]
+    },
+    "t298_allocation_contract.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [
+          {
+            "path": "t298_allocation_contract.c",
+            "sha1": "48e29f99b91de7337a4ba399372192dfe8c90021"
+          }
+        ],
+        "functions": [
+          {
+            "symbol": "c:@F@array_past_end",
+            "name": "array_past_end",
+            "file": "t298_allocation_contract.c",
+            "first": 17,
+            "last": 17,
+            "calls": [{"line": 17, "symbol": "c:@F@get_array"}]
+          },
+          {
+            "symbol": "c:@F@loop_stale_pointer",
+            "name": "loop_stale_pointer",
+            "file": "t298_allocation_contract.c",
+            "first": 58,
+            "last": 66,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 58,
+                "children": [
+                  {
+                    "kind": "sequence",
+                    "line": 59,
+                    "children": [
+                      {
+                        "kind": "declare",
+                        "line": 59,
+                        "symbol": "c:t298_allocation_contract.c@4063@F@loop_stale_pointer@old",
+                        "pointer": true,
+                        "storagePermission": "writable",
+                        "storageAlignment": 8,
+                        "storageBytes": 8,
+                        "value": {"kind": "null"}
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "scope",
+                    "line": 60,
+                    "children": [
+                      {
+                        "kind": "while",
+                        "line": 60,
+                        "condition": "unknown",
+                        "conditionReads": [],
+                        "body": {
+                          "kind": "scope",
+                          "line": 60,
+                          "children": [
+                            {
+                              "kind": "sequence",
+                              "line": 61,
+                              "children": [
+                                {
+                                  "kind": "sequence",
+                                  "line": 61,
+                                  "children": [
+                                    {
+                                      "kind": "call",
+                                      "line": 61,
+                                      "symbol": "c:@F@get",
+                                      "site": 4124,
+                                      "void": false,
+                                      "returnsInt": false,
+                                      "returnsPointer": true,
+                                      "arguments": [{"kind": "value"}],
+                                      "argumentValues": [{"kind": "unknown"}]
+                                    },
+                                    {
+                                      "kind": "declare",
+                                      "line": 61,
+                                      "symbol": "c:t298_allocation_contract.c@4114@F@loop_stale_pointer@p",
+                                      "pointer": true,
+                                      "storagePermission": "writable",
+                                      "storageAlignment": 8,
+                                      "storageBytes": 8,
+                                      "value": {"kind": "lastPointer"}
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "sequence",
+                              "line": 61,
+                              "children": [
+                                {
+                                  "kind": "if",
+                                  "line": 61,
+                                  "condition": "unknown",
+                                  "then": {"kind": "return", "line": 61},
+                                  "else": {"kind": "sequence", "line": 61, "children": []},
+                                  "conditionValue": {
+                                    "kind": "not",
+                                    "value": {
+                                      "kind": "pointerTruth",
+                                      "value": {
+                                        "kind": "pointer",
+                                        "symbol": "c:t298_allocation_contract.c@4114@F@loop_stale_pointer@p"
+                                      }
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "sequence",
+                              "line": 62,
+                              "children": [
+                                {
+                                  "kind": "if",
+                                  "line": 62,
+                                  "condition": "unknown",
+                                  "then": {
+                                    "kind": "sequence",
+                                    "line": 62,
+                                    "children": [
+                                      {
+                                        "kind": "pointerValue",
+                                        "line": 62,
+                                        "value": {
+                                          "kind": "pointer",
+                                          "symbol": "c:t298_allocation_contract.c@4063@F@loop_stale_pointer@old"
+                                        }
+                                      },
+                                      {
+                                        "kind": "memory",
+                                        "line": 62,
+                                        "value": {
+                                          "kind": "pointer",
+                                          "symbol": "c:t298_allocation_contract.c@4063@F@loop_stale_pointer@old"
+                                        },
+                                        "mode": "write",
+                                        "optional": false,
+                                        "accessBytes": 1,
+                                        "accessAlignment": 1
+                                      }
+                                    ]
+                                  },
+                                  "else": {"kind": "sequence", "line": 62, "children": []}
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "sequence",
+                              "line": 63,
+                              "children": [
+                                {
+                                  "kind": "pointerStore",
+                                  "line": 63,
+                                  "symbol": "c:t298_allocation_contract.c@4063@F@loop_stale_pointer@old",
+                                  "value": {
+                                    "kind": "pointer",
+                                    "symbol": "c:t298_allocation_contract.c@4114@F@loop_stale_pointer@p"
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "sequence",
+                              "line": 63,
+                              "children": [
+                                {
+                                  "kind": "call",
+                                  "line": 63,
+                                  "symbol": "c:@F@put",
+                                  "site": 4265,
+                                  "void": true,
+                                  "returnsInt": false,
+                                  "returnsPointer": false,
+                                  "arguments": [
+                                    {
+                                      "kind": "pointer",
+                                      "symbol": "c:t298_allocation_contract.c@4114@F@loop_stale_pointer@p"
+                                    }
+                                  ],
+                                  "argumentValues": [{"kind": "unknown"}]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "calls": [{"line": 61, "symbol": "c:@F@get"}, {"line": 63, "symbol": "c:@F@put"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"t298_allocation_contract.c": "t298_allocation_contract.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: violation (accepted: false)",
+    "t298_allocation_contract.c:62: memory access uses a known null pointer [NULL_POINTER_ACCESS]",
+    "t298_allocation_contract.c:62: pointer value reads an expired storage origin [EXPIRED_BORROW_ORIGIN]",
+    "t298_allocation_contract.c:58: external assumption is not accepted by the project: alloc.model [UNACCEPTED_ASSUMPTION]"
+  ]
+}

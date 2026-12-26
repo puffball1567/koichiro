@@ -1,0 +1,65 @@
+{
+ "schemaVersion": 0,
+ "file": "src/app.ex",
+ "comments": [
+  {
+   "line": 1,
+   "text": "// @koichiro file"
+  },
+  {
+   "line": 4,
+   "text": "// @frees(n)"
+  },
+  {
+   "line": 20,
+   "text": "// \"quoted\"\t日本語 <&>"
+  }
+ ],
+ "imports": [
+  {
+   "name": "node_free",
+   "line": 2,
+   "parameters": [
+    "n",
+    null
+   ]
+  }
+ ],
+ "functions": [
+  {
+   "name": "discard",
+   "line": 5,
+   "parameters": [
+    "n",
+    null
+   ],
+   "body": [
+    {
+     "op": "call",
+     "line": 6,
+     "callee": "node_new",
+     "arguments": [
+      null
+     ],
+     "result": {
+      "name": "p",
+      "id": "p.2"
+     }
+    },
+    {
+     "op": "call",
+     "line": 7,
+     "callee": "node_size",
+     "arguments": [
+      {
+       "name": "p",
+       "id": "p.2"
+      },
+      null,
+      "n"
+     ]
+    }
+   ]
+  }
+ ]
+}

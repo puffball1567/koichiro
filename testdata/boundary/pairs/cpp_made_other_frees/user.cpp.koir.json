@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 0,
+  "file": "user.cpp",
+  "adopted": true,
+  "resources": [
+    {
+      "name": "made",
+      "free": [
+        "free"
+      ],
+      "alloc": [
+        "make_foo"
+      ],
+      "line": 7
+    }
+  ],
+  "functions": [
+    {
+      "name": "use_it",
+      "line": 9,
+      "facts": {
+        "symbol": "c:@F@use_it#"
+      },
+      "calls": [
+        {
+          "line": 10,
+          "kind": "contracted",
+          "callee": "make_foo",
+          "symbol": "c:@F@make_foo#"
+        },
+        {
+          "line": 12,
+          "kind": "known",
+          "callee": "free",
+          "symbol": "c:@F@free"
+        }
+      ],
+      "body": [
+        {
+          "op": "mayThrow",
+          "line": 10,
+          "callee": "make_foo"
+        },
+        {
+          "op": "alloc",
+          "line": 10,
+          "var": {
+            "name": "p",
+            "id": "c:user.cpp@249@F@use_it#@p"
+          },
+          "resource": "made"
+        },
+        {
+          "op": "if",
+          "line": 11,
+          "then": [
+            {
+              "op": "return",
+              "line": 11
+            }
+          ],
+          "nullTest": {
+            "var": {
+              "name": "p",
+              "id": "c:user.cpp@249@F@use_it#@p"
+            },
+            "nonNullIn": "else"
+          },
+          "nonNull": {
+            "else": [
+              {
+                "name": "p",
+                "id": "c:user.cpp@249@F@use_it#@p"
+              }
+            ]
+          }
+        },
+        {
+          "op": "free",
+          "line": 12,
+          "var": {
+            "name": "p",
+            "id": "c:user.cpp@249@F@use_it#@p"
+          },
+          "by": "free"
+        }
+      ]
+    }
+  ],
+  "facts": {
+    "localPtrVars": [
+      "c:user.cpp@249@F@use_it#@p"
+    ],
+    "contracts": [
+      {
+        "fn": "make_foo",
+        "effect": "@owns",
+        "symbol": "c:@F@make_foo#",
+        "external": true,
+        "file": "user.cpp",
+        "line": 6
+      }
+    ]
+  }
+}

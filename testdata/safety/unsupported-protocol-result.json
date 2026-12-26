@@ -1,0 +1,91 @@
+{
+  "project": "project.json",
+  "files": {
+    "project.json": {
+      "schemaVersion": 1,
+      "kind": "project",
+      "id": "borrow.test",
+      "sources": ["entry.c.koir.json"],
+      "contracts": ["api.json"],
+      "protocols": ["device.json"],
+      "profiles": {"driver": {"protocols": ["transfer"]}},
+      "checks": [{"file": "entry.c", "function": "ignored_start", "profile": "driver"}]
+    },
+    "api.json": {
+      "schemaVersion": 1,
+      "kind": "contracts",
+      "id": "synthetic.async.api",
+      "version": "1",
+      "functions": [{"symbol": "c:@F@try_start", "effects": [], "assumption": "transfer.model"}]
+    },
+    "device.json": {
+      "schemaVersion": 1,
+      "kind": "protocols",
+      "id": "synthetic.async",
+      "version": "1",
+      "machines": [
+        {
+          "id": "transfer",
+          "states": ["new", "ready", "busy"],
+          "initial": "new",
+          "terminal": ["ready"],
+          "operations": [
+            {
+              "symbol": "c:@F@try_start",
+              "argument": 1,
+              "from": ["ready"],
+              "outcomes": [{"result": "zero", "to": "busy"}, {"result": "nonzero", "to": "ready"}]
+            }
+          ]
+        }
+      ]
+    },
+    "entry.c.koir.json": {
+      "schemaVersion": 0,
+      "functions": [],
+      "effects": {
+        "inputs": [{"path": "entry.c", "sha1": "0d99dc0273bd23ca26da0dae836757307c9cde8e"}],
+        "functions": [
+          {
+            "symbol": "c:@F@ignored_start",
+            "name": "ignored_start",
+            "file": "entry.c",
+            "first": 41,
+            "last": 45,
+            "order": {
+              "parameters": [],
+              "body": {
+                "kind": "scope",
+                "line": 41,
+                "children": [
+                  {
+                    "kind": "call",
+                    "line": 43,
+                    "symbol": "c:@F@try_start",
+                    "site": 1280,
+                    "void": false,
+                    "returnsInt": false,
+                    "returnsPointer": false,
+                    "arguments": [
+                      {"kind": "address", "symbol": "c:entry.c@1230@F@ignored_start@t"},
+                      {"kind": "address", "symbol": "c:entry.c@1249@F@ignored_start@b"}
+                    ],
+                    "argumentValues": [{"kind": "unknown"}, {"kind": "unknown"}]
+                  }
+                ]
+              }
+            },
+            "calls": [{"line": 43, "symbol": "c:@F@try_start"}]
+          }
+        ]
+      }
+    }
+  },
+  "texts": {"entry.c": "entry.c\n"},
+  "status": 1,
+  "output": [
+    "koichiro source effects: unverified (accepted: false)",
+    "entry.c:43: result-dependent operations require int returns; other non-void operations need explicit outcomes [UNSUPPORTED_PROTOCOL_RESULT]",
+    "entry.c:41: external assumption is not accepted by the project: transfer.model [UNACCEPTED_ASSUMPTION]"
+  ]
+}
