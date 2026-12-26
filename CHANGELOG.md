@@ -31,6 +31,7 @@ and the JSON output may change in any minor version.
 
 - `--emit-contracts`: every contract has `symbol`, the identity of the declaration, and
   `parameter`, the parameter by position.
+- [docs/known_gaps.md](docs/known_gaps.md) lists forms of code that pass although they contain a defect.
 
 ### Fixed
 

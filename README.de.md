@@ -434,6 +434,8 @@ Eine Annotation ist kein Beweis, und das Abdeckungsergebnis sagt das:
 | `trusted frontier` | die nicht abgedeckten Callees, auf denen ein GREEN derzeit beruht — decken Sie diese ab, um sie zu schließen |
 | `@unsafe vouches` | die Stellen, an denen der Autor zugesichert hat, was koichiro nicht prüfen konnte, jeweils mit dem Code des unterdrückten Befunds |
 
+Bekannte Fälle, in denen ein GREEN einen Fehler übersieht: [docs/known_gaps.md](docs/known_gaps.md) (Englisch).
+
 `verified` ist eine echte Teilmenge von `GREEN`. Einen Vertrag auf einem nicht abgedeckten Callee
 zu deklarieren, verschiebt eine Funktion von RED nach GREEN und setzt diesen Callee auf die
 vertrauenswürdige Grenze; ein `@unsafe`, das tatsächlich einen Befund unterdrückt, hält die

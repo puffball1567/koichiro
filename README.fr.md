@@ -436,6 +436,8 @@ Une annotation n'est pas une preuve, et le résultat de couverture le dit :
 | `trusted frontier` | les appelés non couverts sur lesquels un GREEN repose actuellement — couvrez-les pour la refermer |
 | `@unsafe vouches` | les sites où l'auteur a affirmé ce que koichiro ne pouvait pas vérifier, chacun avec le code du constat qu'il a supprimé |
 
+Cas connus où un GREEN laisse passer un défaut : [docs/known_gaps.md](docs/known_gaps.md) (en anglais).
+
 `verified` est un sous-ensemble strict de `GREEN`. Déclarer un contrat sur un appelé non couvert
 fait passer une fonction de RED à GREEN et place cet appelé sur la frontière de confiance ; un
 `@unsafe` qui supprime effectivement un résultat maintient la fonction GREEN et la tient

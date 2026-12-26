@@ -408,6 +408,8 @@ koichiro --emit-contracts --project=build/compile_commands.json > imagemagick.co
 | `trusted frontier` | 一个 GREEN 当前所依赖的未覆盖被调用者 —— 覆盖它们即可闭合 |
 | `@unsafe vouches` | 作者对 koichiro 无法检查的内容作出断言的位置，每处附带被抑制的诊断代码 |
 
+已知会让 GREEN 漏报缺陷的写法见 [docs/known_gaps.md](docs/known_gaps.md)（英文）。
+
 `verified` 是 `GREEN` 的严格子集。在一个未覆盖的被调用者上声明契约，会使函数从 RED 变为
 GREEN，并把该被调用者放到可信前沿上；一个实际抑制了某条结果的 `@unsafe` 会使函数保持
 GREEN，且永远不会进入 `verified`，同时指明该位置。因此，一个 koichiro 无法验证的操作，绝不会

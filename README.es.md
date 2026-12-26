@@ -429,6 +429,8 @@ Una anotación no es una prueba, y el resultado de cobertura lo dice:
 | `trusted frontier` | los callees no cubiertos en los que se apoya actualmente un GREEN — cúbrelos para cerrarlo |
 | `@unsafe vouches` | los puntos donde el autor afirmó lo que koichiro no pudo comprobar, cada uno con el código del hallazgo que suprimió |
 
+Casos conocidos en los que un GREEN pasa por alto un defecto: [docs/known_gaps.md](docs/known_gaps.md) (en inglés).
+
 `verified` es un subconjunto estricto de `GREEN`. Declarar un contrato sobre un callee no cubierto
 lleva una función de RED a GREEN y pone ese callee en la frontera de confianza; un `@unsafe` que
 realmente suprime un hallazgo mantiene la función en GREEN y fuera de `verified` para siempre, con

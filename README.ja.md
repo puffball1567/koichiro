@@ -426,6 +426,8 @@ findings は通常の `koichiro` 実行で確認してください。
 | `trusted frontier` | GREEN が現在依拠している、カバーされていない callee —— これらをカバーすれば閉じる |
 | `@unsafe vouches` | koichiro が検査できなかった内容を作者が表明した箇所。それぞれ、抑制した指摘のコード付き |
 
+GREEN でも見逃すことが分かっている書き方は [docs/known_gaps.md](docs/known_gaps.md)（英語）にあります。
+
 `verified` は `GREEN` の真部分集合です。カバーされていない callee にコントラクトを宣言すると、関数は
 RED から GREEN に移り、その callee は trusted frontier に載ります。実際に finding を抑制している
 `@unsafe` は、関数を GREEN のままにしつつ、箇所を明示したうえで恒久的に `verified` から外します。

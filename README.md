@@ -1082,6 +1082,9 @@ jumps into nested blocks, computed gotos), `LOOP_FIXPOINT_LIMIT`, `UNSUPPORTED_C
 `unverified` under `--safety`. On large real code these refusals are part of the result — a
 function that contains one stays RED until it is restructured or declared.
 
+A few forms of code are known to pass although they contain a defect. They are listed in
+[docs/known_gaps.md](docs/known_gaps.md).
+
 If you find a GREEN that should not be one, please report it with a minimal reproduction: that
 is the most serious kind of bug koichiro can have.
 
