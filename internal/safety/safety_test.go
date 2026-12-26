@@ -142,6 +142,9 @@ func clangVersion(t *testing.T) string {
 	t.Helper()
 	version, err := frontend.ClangVersion()
 	if err != nil {
+		if os.Getenv("CI") != "" { // there a test that is left out would look like one that passed
+			t.Fatal(err)
+		}
 		t.Skip(err)
 	}
 	return version

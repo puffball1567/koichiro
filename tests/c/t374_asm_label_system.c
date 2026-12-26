@@ -1,4 +1,5 @@
 //ARGS -D_FILE_OFFSET_BITS=64
+#if __has_include(<unistd.h>) // not on Windows
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,3 +21,4 @@ int system_functions(const char *path) {
   free(p);
   return fd;
 }
+#endif
