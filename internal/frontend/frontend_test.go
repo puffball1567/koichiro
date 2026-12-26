@@ -3,7 +3,6 @@ package frontend
 import (
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -44,19 +43,16 @@ func TestUnavailable(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		name += ".exe"
 	}
-	from, err := os.Open(self)
+	data, err := os.ReadFile(self)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer from.Close()
-	to, err := os.OpenFile(filepath.Join(dir, name), os.O_CREATE|os.O_WRONLY, 0o700)
-	if err != nil {
+	if err := os.WriteFile(filepath.Join(dir, name), data, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := io.Copy(to, from); err != nil {
-		t.Fatal(err)
-	}
-	if err := to.Close(); err != nil {
+	// One in the working directory is never started, and does not hide the one on PATH.
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile(name, []byte("not a program"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv(says, `{"Version":"0.0.1"}`)

@@ -8,6 +8,11 @@ and the JSON output may change in any minor version.
 
 ## [Unreleased]
 
+### Fixed
+
+- Windows: a `koichiro-c.exe` in the working directory hid the one on `PATH`, and C and C++ files were
+  refused as if there were none. The one on `PATH` is used; one in the working directory is never started.
+
 ## [0.6.0] - 2026-12-26
 
 ### Changed
