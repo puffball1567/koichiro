@@ -8,6 +8,8 @@ and the JSON output may change in any minor version.
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-26
+
 ### Fixed
 
 - Windows: a `koichiro-c.exe` in the working directory hid the one on `PATH`, and C and C++ files were
@@ -823,7 +825,8 @@ which checks ran on which functions, and what a result without findings rests on
 having checked it.
 
 [#48]: https://github.com/puffball1567/koichiro/issues/48
-[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/puffball1567/koichiro/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/puffball1567/koichiro/compare/v0.5.6...v0.6.0
 [0.5.6]: https://github.com/puffball1567/koichiro/compare/v0.5.5...v0.5.6
 [0.5.5]: https://github.com/puffball1567/koichiro/compare/v0.5.4...v0.5.5
