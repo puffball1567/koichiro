@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -17,13 +18,32 @@ import (
 )
 
 // These tests compare what is read with what the assemblers and compilers of the machine make of the same
-// text. They are skipped where the tools are missing.
+// // text. They are skipped where the tools are missing or are for another processor, as they are on arm64.
 
 const noprefix = ".intel_syntax noprefix\n"
 
 func need(t *testing.T, tool string) {
+	missing := func(why string) {
+		if os.Getenv("CI") != "" && runtime.GOOS == "linux" && runtime.GOARCH == "amd64" {
+			t.Fatal(why)
+		}
+		t.Skip(why)
+	}
 	if _, err := exec.LookPath(tool); err != nil {
-		t.Skip(tool + " is not installed")
+		missing(tool + " is not installed")
+	}
+	switch tool {
+	case "as":
+		if _, err := assemble(t, tool, "movq %rax, %rbx\n"); err != nil {
+			missing("as is not for x86-64")
+		}
+	case "objdump":
+		if out, _ := exec.Command(tool, "--version").Output(); !bytes.Contains(out, []byte("GNU")) {
+			missing("objdump is not that of GNU")
+		}
+		if out, _ := exec.Command(tool, "-i").Output(); !bytes.Contains(out, []byte("x86-64")) {
+			missing("objdump is not for x86-64")
+		}
 	}
 }
 
@@ -45,7 +65,12 @@ func assemble(t *testing.T, tool, text string) (object string, err error) {
 	return object, nil
 }
 
-var instLine = regexp.MustCompile(`^ *[0-9a-f]+:\t(.*?) *$`)
+var (
+	instLine = regexp.MustCompile(`^ *[0-9a-f]+:\t(.*?) *$`)
+	// GNU objdump 2.38 writes the rounding as an operand of its own, which is what every assembler reads, and
+	// newer ones write it behind the last operand.
+	attached = regexp.MustCompile(`([0-9])(\{(?:r[nduz]-)?sae\})`)
+)
 
 // disassemble returns the instructions of an object file, and with relocs what the linker will put into them.
 func disassemble(t *testing.T, object, syntax string, relocs bool, each func(string)) {
@@ -64,7 +89,11 @@ func disassemble(t *testing.T, object, syntax string, relocs bool, each func(str
 	lines := bufio.NewScanner(out)
 	for lines.Scan() {
 		if m := instLine.FindStringSubmatch(lines.Text()); m != nil {
-			each(m[1])
+			text := m[1]
+			if syntax == "intel" {
+				text = attached.ReplaceAllString(text, "$1,$2")
+			}
+			each(text)
 		} else if relocs && strings.Contains(lines.Text(), "R_X86_64") {
 			each(strings.Join(strings.Fields(lines.Text()), " "))
 		}
@@ -77,6 +106,14 @@ func disassemble(t *testing.T, object, syntax string, relocs bool, each func(str
 func all(t *testing.T, object, syntax string, relocs bool) (out []string) {
 	disassemble(t, object, syntax, relocs, func(s string) { out = append(out, s) })
 	return out
+}
+
+// unpadded leaves out the nops with which an assembler for Windows fills up a section behind n instructions.
+func unpadded(lines []string, n int) []string {
+	for len(lines) > n && lines[len(lines)-1] == "nop" {
+		lines = lines[:len(lines)-1]
+	}
+	return lines
 }
 
 // plainForm is a form without what the two syntaxes write differently.
@@ -329,7 +366,7 @@ func TestAgainstAssemblers(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		intel := all(t, object, "intel", false)
+		intel := unpadded(all(t, object, "intel", false), len(lines))
 		if len(intel) != len(lines) {
 			t.Fatalf("%s: %d instructions of %d", tool, len(intel), len(lines))
 		}
@@ -356,7 +393,7 @@ func TestAgainstAssemblers(t *testing.T) {
 			t.Logf("Intel syntax: %v", err)
 			continue
 		}
-		att := all(t, again, "att", false)
+		att := unpadded(all(t, again, "att", false), len(intel))
 		if len(att) != len(intel) {
 			t.Fatalf("%s: %d instructions of %d", tool, len(att), len(intel))
 		}
@@ -608,7 +645,7 @@ func TestExpressions(t *testing.T) {
 				t.Errorf("%v", err)
 				continue
 			}
-			got := all(t, object, "att", false)
+			got := unpadded(all(t, object, "att", false), len(lines))
 			if len(got) != len(lines) || len(want) != len(lines) {
 				t.Fatalf("%s: %d instructions of %d", tool, len(got), len(lines))
 			}
