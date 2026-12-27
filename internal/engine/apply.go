@@ -265,6 +265,11 @@ func (a *analyzer) applyInstr(s *stmt, st stateMap, nst nullState) {
 					"the compiler may keep a value there across the statement and go on with a wrong one. Add it to the clobbers, "+
 					"or make it an output.")
 				return
+			} else if construct == "asm memory" {
+				a.addDiag(s.line, "ASM_UNDECLARED_CLOBBER", "this inline assembly reads memory through "+reason+" without declaring it, "+
+					"so the compiler may not have stored there yet what was written before. Name what is read as an \"m\" "+
+					"operand, or add \"memory\" to the clobbers.")
+				return
 			} else if construct == "asm order" {
 				a.addDiag(s.line, "ASM_EARLY_CLOBBER", "this inline assembly uses "+reason+": the compiler expects that all "+
 					"inputs are read before an output is written, and may put both in one register. Mark the output with &.")
@@ -431,13 +436,16 @@ func (a *analyzer) applyInstr(s *stmt, st stateMap, nst nullState) {
 		}
 		if has(a.varOrigin, keyA(s)) {
 			o := a.varOrigin[keyA(s)]
+			if len(s.cKey) > 0 && s.off == 1 && !a.fieldOrigins[o] {
+				a.storedOrigins[o] = true
+			}
 			a.fieldOrigins[o] = true
 			if len(s.cKey) > 0 && s.off == 1 {
 				a.fieldBase[o] = s.cKey
 			}
 			if len(s.bKey) > 0 {
 				a.varOrigin[s.bKey] = o
-				a.interiorVar[s.bKey] = false
+				a.interiorVar[s.bKey] = a.interiorVar[keyA(s)]
 			}
 		}
 	case ikCopy:

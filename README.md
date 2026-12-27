@@ -712,7 +712,7 @@ defines the state it is left in says so with `// @valid_after_move` (or
 `// @valid_after_move(Name)`), and koichiro checks that against the class's move constructor and
 move assignment: a declaration it cannot establish has no effect, and
 `VALID_AFTER_MOVE_NOT_ESTABLISHED` says why. Plain old data keeps its value and is not followed. The complete reference is served by the MCP server as
-`koichiro://annotations` ([source](mcp/src/annotations.ts)).
+`koichiro://annotations` ([source](integrations/agent/koichiro/references/annotations.md)).
 
 ### Non-local jumps (`setjmp` / `longjmp`)
 
@@ -841,8 +841,10 @@ argument reaches, or that the body keeps),
 `UNCONTRACTED_MOVE` (a move out of a borrow, or into a callee that declares no intake),
 `REALLOC_UNVERIFIED` / `REALLOC_SELF_REASSIGN` (a `realloc` whose outcome is not settled before
 use, or whose only handle is overwritten), `MISSING_COPY_CONTROL` / `SELF_ASSIGN_UNSAFE` / `DELETE_NONVIRTUAL_BASE` / `RAII_CONSTRUCTOR_ELSEWHERE` (C++),
+`ASM_UNDECLARED_CLOBBER` / `ASM_EARLY_CLOBBER` (an inline assembly statement of x86-64 that does not
+declare what it changes or reads, or writes an output too early),
 `UNSUPPORTED_CONSTRUCT` (an allocation or release in a construct koichiro does not model, or
-assembly, or a function or variable that an asm label makes another one than its name says; refused rather than dropped), plus `UNKNOWN_RESOURCE` / `STALE_UNSAFE` hygiene checks. Under the opt-in
+assembly that it cannot follow, as all of that for arm64, or a function or variable that an asm label makes another one than its name says; refused rather than dropped), plus `UNKNOWN_RESOURCE` / `STALE_UNSAFE` hygiene checks. Under the opt-in
 axes: `UNVALIDATED_INDEX`, `UNVALIDATED_SIZE`, `INAPPROPRIATE_BOUND`, `INDEX_MAYBE_NEGATIVE`,
 `UNGUARDED_INVARIANT_WRITE`, `INVARIANT_NOT_MAINTAINED` (`@spatial`), `USE_OF_UNINITIALIZED`
 (`@initcheck`), `REF_INVALIDATED`, `REF_UNPROVEN`, `REF_RETURN_UNDECLARED`, `REF_RETURN_UNPROVEN`, `REF_NOT_PRESERVED` (`@refcheck`), `TYPE_CONFUSION` (`@typecheck`), and `UNGUARDED_ACCESS`, `GUARDED_ESCAPE`,
@@ -1141,8 +1143,8 @@ line** — against the `//EXPECT CODE` markers in each file (on the line itself,
 `//EXPECT CODE@LINE`). A wrong line or a missing/extra
 diagnostic fails the suite. `project_test.go` checks the project-wide coverage
 result, the `tests/run_tests_*.py` suites check `--safety` end to end, and
-`demo/verify_three_state.py` checks the [three-state corpus](demo/README_three_state.md) and the
-MCP server's material generated from it.
+`demo/verify_three_state.py` checks the [three-state corpus](demo/README_three_state.md), whose
+examples the MCP server shows.
 
 ## License
 

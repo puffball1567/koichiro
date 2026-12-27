@@ -4,6 +4,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/puffball1567/koichiro/internal/ir"
 )
@@ -457,11 +458,11 @@ func (c *checker) preemption(root string, s *summary, frames *[]object, known bo
 	return worst, true
 }
 
-// toolDigest identifies the program that made a report.
-func toolDigest() string {
+// toolDigest identifies the program that made a report. It stays the same while the program runs.
+var toolDigest = sync.OnceValue(func() string {
 	name, err := os.Executable()
 	if err != nil {
 		fail("the program cannot find itself: ", err)
 	}
 	return digest(readFile(name))
-}
+})

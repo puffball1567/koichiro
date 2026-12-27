@@ -704,7 +704,7 @@ qui définit l'état dans lequel elle est laissée le déclare avec `// @valid_a
 l'affectation par déplacement de la classe : une déclaration qui ne peut être établie reste sans
 effet, et `VALID_AFTER_MOVE_NOT_ESTABLISHED` en donne la raison. Les données simples gardent leur
 valeur et ne sont pas suivies. La référence complète est servie par le
-serveur MCP sous le nom `koichiro://annotations` ([source](mcp/src/annotations.ts)).
+serveur MCP sous le nom `koichiro://annotations` ([source](integrations/agent/koichiro/references/annotations.md)).
 
 ### Sauts non locaux (`setjmp` / `longjmp`)
 
@@ -1157,8 +1157,8 @@ source** — par rapport aux marqueurs `//EXPECT CODE` de chaque fichier (sur la
 ou `//EXPECT CODE@LINE`). Une mauvaise ligne ou un diagnostic manquant / superflu fait échouer la
 suite. `project_test.go` vérifie le résultat de couverture à l'échelle du projet, les
 suites `tests/run_tests_*.py` vérifient `--safety` de bout en bout, et
-`demo/verify_three_state.py` vérifie le [corpus à trois états](demo/README_three_state.md) et le
-matériel du serveur MCP généré à partir de celui-ci.
+`demo/verify_three_state.py` vérifie le [corpus à trois états](demo/README_three_state.md), dont
+le serveur MCP montre les exemples.
 
 ## Licence
 

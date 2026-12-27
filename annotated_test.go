@@ -5,10 +5,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
+
+	"github.com/puffball1567/koichiro/internal/frontend"
 )
 
 type axisCount struct{ Checked, NothingToCheck, NotChecked int }
@@ -129,6 +133,26 @@ func coverageOf(t *testing.T, r result, key, want string) string {
 	return ""
 }
 
+// checkedFiles counts the files TestAnnotated has compared with their markers.
+var checkedFiles atomic.Int32
+
+// testSummary names a file to write the number of checked files to: go test does not show what a
+// package that passes prints.
+const testSummary = "KOICHIRO_TEST_SUMMARY"
+
+func writeSummary() error {
+	path := os.Getenv(testSummary)
+	if path == "" {
+		return nil
+	}
+	clang, err := frontend.ClangVersion()
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, fmt.Appendf(nil, "%d annotated C and C++ files were checked on %s with %s\n",
+		checkedFiles.Load(), runtime.GOOS, clang), 0o644)
+}
+
 // TestAnnotated checks every C and C++ file of tests/c and tests/cpp against the markers in it. A
 // file without //EXPECT has to be clean.
 func TestAnnotated(t *testing.T) {
@@ -156,6 +180,7 @@ func TestAnnotated(t *testing.T) {
 			if missing, extra := unmatched(expected(t, string(data)), got); missing != nil || len(extra) > 0 {
 				t.Errorf("not reported: %v; not expected: %v", missing, extra)
 			}
+			checkedFiles.Add(1)
 			for line := range strings.Lines(string(data)) {
 				marker, ok := strings.CutPrefix(strings.TrimSpace(line), "//COV")
 				if !ok {

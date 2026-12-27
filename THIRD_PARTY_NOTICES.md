@@ -1,6 +1,6 @@
 # Third-party material
 
-> **Read this first.** Apart from the component under "Compiled into the prebuilt binaries",
+> **Read this first.** Apart from the components under "Compiled into the prebuilt binaries",
 > none of the projects listed below is a dependency of koichiro or part of what koichiro does: koichiro
 > does not link, load or bundle any of them. This file is kept as a precaution.
 > The repository contains a few test cases taken from a public-domain test suite, and short
@@ -15,7 +15,8 @@ material is added, it is recorded here in the same commit.
 ## Compiled into the prebuilt binaries
 
 The binaries attached to a release are built from koichiro's sources with the Go compiler, and so
-contain code of the component below. Its license text is in each archive, under `licenses/`.
+contain code of, or data made from, the components below. Each archive has this file with
+the license texts at its end; in the repository they are under `licenses/`.
 (libclang is not in the archives: koichiro loads the one installed on the system.)
 
 ### Go runtime and standard library
@@ -23,6 +24,14 @@ contain code of the component below. Its license text is in each archive, under 
 - Source: <https://go.dev/>
 - License: BSD 3-Clause. Copyright 2009 The Go Authors. Text:
   [licenses/Go-LICENSE.txt](licenses/Go-LICENSE.txt).
+
+### Intel XED (instruction data)
+
+- Source: <https://github.com/intelxed/xed>, commit `65b44abb914477fa25fbe78f0dcc6abd4d6586f1` (v2026.11.29).
+- License: Apache License 2.0. Copyright Intel Corporation. Text:
+  [licenses/Intel-XED-LICENSE.txt](licenses/Intel-XED-LICENSE.txt).
+- Files: `third_party/xed/` holds a part of `datafiles/`, unmodified; its `MANIFEST` has the SHA-256 of each file.
+  The tables in `internal/asm/x86/table/` are generated from them by `tools/asmgen/x86`. No code of XED is used.
 
 ## Test cases taken from a public test suite
 
@@ -49,8 +58,8 @@ contain code of the component below. Its license text is in each archive, under 
   added, and the optional `main` (the `INCLUDEMAIN` block) is removed. The code is otherwise
   unchanged.
 - Derived from those files: the rewrites of the same names in `demo/juliet_rewritten/` (all of the
-  above except `..._22b.c`), and the testcase text embedded in `mcp/src/generated/findings.ts`,
-  which `demo/gen_mcp_from_corpus.py` generates from the `demo/juliet*` corpus.
+  above except `..._22b.c`). All files of `demo/juliet*` are also a part of the program `koichiro`, whose
+  MCP server shows them as examples.
 - The other files in `demo/juliet*` follow the suite's naming scheme but are written for koichiro.
 
 ## Projects quoted in documentation and examples
@@ -73,7 +82,8 @@ entry.
   findings; short expressions and function names in the comments and annotation lines of
   `demo/imagemagick/*.h`, the function names `demo/imagemagick/audit.py` searches for, and the
   README in every language; and function names and short expressions naming the code shape a test
-  or rule was made for, in comments in `internal/`, `mcp/src/annotations.ts` and `tests/c/t197`,
+  or rule was made for, in comments in `internal/`, `integrations/agent/koichiro/references/annotations.md`
+  and `tests/c/t197`,
   `t199`, `t202`, `t208`, `t211`–`t213`, `t215`, `t219`–`t223`, `t225` and `t230`. The test
   inputs are written for koichiro; they reproduce the shape of the code under their own names.
 
@@ -94,8 +104,7 @@ entry.
   <https://github.com/quickjs-ng/quickjs> commit `60984dc07cbb6b7885303b9542944b114203e918`.
 - Where quoted: QuickJS function names and a short call expression that name the code shape a
   test or example was made for, in comments in `tests/c/t151`, `t152` and `t154`, and in
-  `demo/juliet*/CWE125_Out_of_Bounds_Read__lookahead_01.c` and the text generated from it
-  (`mcp/src/generated/findings.ts`).
+  `demo/juliet*/CWE125_Out_of_Bounds_Read__lookahead_01.c`.
 
 ### jsmn
 
@@ -104,7 +113,7 @@ entry.
   commit `25647e692c7906b96ffd2b05ca54c097948e879c`.
 - Where quoted: jsmn's field names and the relations between them (for example
   `toksuper < toknext <= num_tokens`) in comments in `internal/`, `tests/c/t122`–`t132` and
-  `mcp/src/annotations.ts`, and in the README in every language.
+  `integrations/agent/koichiro/references/annotations.md`, and in the README in every language.
 
 ### curl
 
@@ -113,9 +122,8 @@ entry.
   commit `2910040880e6cd48be9ccc5e823b8381c260c0d2`.
 - Where quoted: curl's function and type names and short expressions in the minimal reproductions of
   CVE-2016-8619 and CVE-2018-16840: `demo/juliet*/CWE415_Double_Free__curl_krb5_cve_2016_8619_02.c`,
-  `demo/juliet*/CWE416_Use_After_Free__curl_cve_2018_16840_03.c`, and the text generated from them
-  (`demo/juliet/manifest.json`, `mcp/src/generated/*.ts`); the CVE number and `Curl_close` are
-  named in a comment in `mcp/test/e2e.test.mjs`.
+  `demo/juliet*/CWE416_Use_After_Free__curl_cve_2018_16840_03.c`, and their entries in
+  `demo/juliet/manifest.json`; the CVE number in `mcp_test.go`.
 
 ### Ring-Buffer
 
@@ -136,9 +144,9 @@ entry.
 - Where quoted: the minimal reproduction of CVE-2014-0160 (Heartbleed),
   `demo/juliet*/CWE125_Out_of_Bounds_Read__heartbleed_cve_2014_0160_08.c`, reproduces the function
   name `tls1_process_heartbeat`, its variable names and the line `memcpy(bp, pl, payload);` of
-  OpenSSL 1.0.1; the same identifiers appear in the text generated from it
-  (`demo/juliet/manifest.json`, `mcp/src/generated/*.ts`), in comments in `internal/cfront/` and
-  `tests/c/t158_memcpy_source_read.c`, and as the CVE number in `mcp/test/e2e.test.mjs`.
+  OpenSSL 1.0.1; the same identifiers appear in its entry in
+  `demo/juliet/manifest.json`, in comments in `internal/cfront/` and
+  `tests/c/t158_memcpy_source_read.c`, and as the CVE number in `mcp_test.go`.
 - Acknowledgment: the reproduced line and identifiers are software developed by the OpenSSL Project
   for use in the OpenSSL Toolkit (<http://www.openssl.org/>). koichiro includes no other OpenSSL
   software, and no cryptographic software written by Eric Young or software written by Tim Hudson.
@@ -150,6 +158,3 @@ entry.
   beyond the material listed above.
 - libclang (LLVM project, Apache License 2.0 with LLVM Exceptions) is loaded at run time from the
   system; it is not bundled.
-- The MCP server's npm dependencies are installed by `npm ci` and are not committed:
-  `@modelcontextprotocol/sdk` (MIT), `zod` (MIT), and for development `typescript` (Apache-2.0)
-  and `@types/node` (MIT).

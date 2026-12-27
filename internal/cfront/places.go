@@ -529,8 +529,12 @@ func (ctx *fnCtx) mayThrow(call clang.CXCursor) bool {
 	if !ctx.exceptionsOn {
 		return false
 	}
-	r := calledDecl(call)
-	if has(ctx.nothrowFuncs, clang.Spelling(call)) || has(ctx.nothrowFuncs, clang.Spelling(r)) {
+	return !has(ctx.nothrowFuncs, clang.Spelling(call)) && ctx.functionMayThrow(calledDecl(call))
+}
+
+// functionMayThrow is mayThrow for a call of a declaration.
+func (ctx *fnCtx) functionMayThrow(r clang.CXCursor) bool {
+	if !ctx.exceptionsOn || has(ctx.nothrowFuncs, clang.Spelling(r)) {
 		return false
 	}
 	if isCLibraryNothrow(r) {

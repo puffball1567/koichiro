@@ -101,7 +101,7 @@ func (ctx *fnCtx) binOperator(c clang.CXCursor) (result string) {
 					depth++
 				} else if t == ")" || t == "]" || t == "}" {
 					depth--
-				} else if depth == 0 {
+				} else if depth == 0 && t != "." && t != "->" { // a member is a part of the operand
 					// Only a real C binary operator counts. A macro that takes ARGUMENTS maps its
 					// expansion's cursors onto the INVOCATION including the argument list, so the run
 					// begins at the macro name and the first depth-zero punctuation is the `;` or `,`

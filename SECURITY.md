@@ -20,7 +20,7 @@ receive fixes.
   that was off, code behind a trusted contract or `@unsafe`, code the build excluded — is not a
   false GREEN, but a report is still welcome if the documentation made it look like one.
   Cases that are already known are listed in [docs/known_gaps.md](docs/known_gaps.md).
-- **A vulnerability in koichiro or its MCP server** (`mcp/`): for example a crash or hang on some
+- **A vulnerability in koichiro or its MCP server** (`koichiro mcp`): for example a crash or hang on some
   input, or a way for the arguments of a tool call to do more than run the analysis.
 
 Note that koichiro analyses code by handing its compile flags to libclang. Flags come from

@@ -152,6 +152,7 @@ type world struct {
 	originDecl       map[int]int
 	originDisp       map[int]string
 	fieldBase        map[int]string
+	storedOrigins    set[int] // objects a variable owned before a field of a local struct got them
 	baseEscaped      set[string]
 	contractOrigins  set[int]
 	borrowedOrigins  set[int]
@@ -176,7 +177,7 @@ func newWorld() world {
 		removedHandles: set[string]{}, predFacts: map[string]predFact{}, leftover: map[int]int{},
 		listOrigins: set[int]{}, listReleased: set[int]{}, conflatedOrigins: set[int]{},
 		originLink: map[int]string{}, localAddrVars: set[string]{}, originRes: map[int]string{},
-		originDecl: map[int]int{}, originDisp: map[int]string{}, fieldBase: map[int]string{},
+		originDecl: map[int]int{}, originDisp: map[int]string{}, fieldBase: map[int]string{}, storedOrigins: set[int]{},
 		baseEscaped: set[string]{}, contractOrigins: set[int]{}, borrowedOrigins: set[int]{},
 		leakedOrigins: set[int]{}, throwReported: set[int]{}, longjmpReported: set[int]{},
 		arenaObjects: set[int]{}, raiiOrigins: set[int]{}, fieldOrigins: set[int]{},
@@ -201,6 +202,7 @@ func (w world) clone() world {
 	c.originDecl = maps.Clone(w.originDecl)
 	c.originDisp = maps.Clone(w.originDisp)
 	c.fieldBase = maps.Clone(w.fieldBase)
+	c.storedOrigins = maps.Clone(w.storedOrigins)
 	c.baseEscaped = maps.Clone(w.baseEscaped)
 	c.contractOrigins = maps.Clone(w.contractOrigins)
 	c.borrowedOrigins = maps.Clone(w.borrowedOrigins)

@@ -694,7 +694,7 @@ define o estado em que fica declara-o com `// @valid_after_move` (ou
 `// @valid_after_move(Name)`), e o koichiro verifica isso no construtor de movimento e na
 atribuição por movimento da classe: uma declaração que não pode ser estabelecida não tem efeito, e
 `VALID_AFTER_MOVE_NOT_ESTABLISHED` diz porquê. Dados simples mantêm o valor e não são seguidos. A referência completa é servida pelo servidor MCP como
-`koichiro://annotations` ([fonte](mcp/src/annotations.ts)).
+`koichiro://annotations` ([fonte](integrations/agent/koichiro/references/annotations.md)).
 
 ### Saltos não locais (`setjmp` / `longjmp`)
 
@@ -1135,8 +1135,8 @@ linha de origem** — contra os marcadores `//EXPECT CODE` em cada arquivo (na p
 `//EXPECT CODE@LINE`). Uma linha errada ou um diagnóstico faltante / excedente faz a suíte
 falhar. `project_test.go` verifica o resultado de cobertura em todo o projeto, as
 suítes `tests/run_tests_*.py` verificam `--safety` de ponta a ponta, e
-`demo/verify_three_state.py` verifica o [corpus de três estados](demo/README_three_state.md) e o
-material do servidor MCP gerado a partir dele.
+`demo/verify_three_state.py` verifica o [corpus de três estados](demo/README_three_state.md), cujos
+exemplos o servidor MCP mostra.
 
 ## Licença
 

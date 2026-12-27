@@ -503,6 +503,8 @@ type fnCtx struct {
 	// key standing for the loop's own iterators, and the loop
 	// variable when it refers into the range
 	curKept map[string]tParamBorrow
+	// Those of them that an asm statement put there.
+	asmKept map[string]tParamBorrow
 	// the variables of the function being lowered that hold a
 	// pointer it may not keep — an `@unique` or `@borrows`
 	// parameter (`borrow` unless declared `@unique`) or a local

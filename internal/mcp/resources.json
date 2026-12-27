@@ -1,0 +1,25 @@
+{
+  "resources": [
+    {
+      "uri": "koichiro://safety",
+      "name": "safety",
+      "title": "koichiro configured checks reference (--safety, @verify)",
+      "description": "How to declare and check low-level rules that are not memory safety: profiles of forbidden effects, `// @verify(profile)`, the project file, effect contracts and function pointers.",
+      "mimeType": "text/markdown"
+    },
+    {
+      "uri": "koichiro://annotations",
+      "name": "annotations",
+      "title": "koichiro annotation reference",
+      "description": "How to annotate C/C++ for koichiro (the directives the checker verifies).",
+      "mimeType": "text/markdown"
+    },
+    {
+      "uri": "koichiro://patterns",
+      "name": "patterns",
+      "title": "koichiro-verified safe patterns (C/C++)",
+      "description": "Canonical memory-safe C/C++ idioms koichiro declares GREEN, paired with the unsafe shapes it rejects and why, per bug class (double-free / use-after-free / leak / non-heap / interior / cross-function ownership). Grounding for writing or fixing C/C++ that passes check_memory_safety. Distilled from the three-state Juliet demonstration.",
+      "mimeType": "text/markdown"
+    }
+  ]
+}

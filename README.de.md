@@ -718,7 +718,7 @@ die ihren Zustand nach dem Verschieben selbst festlegt, erklärt das mit `// @va
 Move-Zuweisung der Klasse: Eine Erklärung, die sich nicht belegen lässt, bleibt wirkungslos, und
 `VALID_AFTER_MOVE_NOT_ESTABLISHED` nennt den Grund. Einfache Datenstrukturen behalten ihren Wert
 und werden nicht verfolgt. Die vollständige
-Referenz stellt der MCP-Server als `koichiro://annotations` bereit ([Quelle](mcp/src/annotations.ts)).
+Referenz stellt der MCP-Server als `koichiro://annotations` bereit ([Quelle](integrations/agent/koichiro/references/annotations.md)).
 
 ### Nicht-lokale Sprünge (`setjmp` / `longjmp`)
 
@@ -1176,8 +1176,8 @@ Quellzeile** — gegen die `//EXPECT CODE`-Marker in jeder Datei (in der Zeile s
 `//EXPECT CODE@LINE`). Eine falsche Zeile oder eine fehlende / überzählige
 Diagnose lässt die Suite fehlschlagen. `project_test.go` prüft das projektweite
 Abdeckungsergebnis, die `tests/run_tests_*.py`-Suiten prüfen `--safety` durchgängig, und
-`demo/verify_three_state.py` prüft den [Drei-Zustands-Korpus](demo/README_three_state.md) und das
-daraus generierte Material des MCP-Servers.
+`demo/verify_three_state.py` prüft den [Drei-Zustands-Korpus](demo/README_three_state.md), dessen
+Beispiele der MCP-Server zeigt.
 
 ## Lizenz
 

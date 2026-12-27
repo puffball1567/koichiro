@@ -7,9 +7,11 @@ is not legal advice.
 ## In short
 
 - koichiro is licensed under the Apache License 2.0 ([LICENSE.md](../LICENSE.md)).
-- koichiro does not depend on, link, load or bundle any of the projects in the notices. None of them is
-  part of what koichiro does; removing every one of them would not change koichiro's behaviour.
-- The only third-party files in the repository are nine test cases from the Juliet Test Suite and
+- koichiro links and loads none of the projects in the notices. One is a source of data: the tables of x86-64
+  instructions are generated from files of Intel XED, which are kept in `third_party/xed/` at a fixed commit
+  with their checksums. Nothing is fetched when koichiro is built. Removing any of the others would not
+  change koichiro's behaviour.
+- The only other third-party files in the repository are nine test cases from the Juliet Test Suite and
   versions of them edited for the demonstration (annotations and comments added, the optional
   `main` removed). Juliet is in the public domain in the United States and
   under CC0 1.0 elsewhere, so it imposes no conditions.
@@ -21,21 +23,22 @@ is not legal advice.
 
 | Kind | Where | Why |
 |---|---|---|
-| Test cases from the Juliet Test Suite | `demo/juliet`, `demo/juliet_annotated`, `demo/juliet_rewritten`, and text generated from them in `mcp/src/generated/` | The three-state demonstration (unannotated, annotated, rewritten) is built on recognised CWE test cases. Most of the corpus is written for koichiro in the same style; nine files are taken from the suite as they are. |
+| Test cases from the Juliet Test Suite | `demo/juliet`, `demo/juliet_annotated`, `demo/juliet_rewritten` | The three-state demonstration (unannotated, annotated, rewritten) is built on recognised CWE test cases. Most of the corpus is written for koichiro in the same style; nine files are taken from the suite as they are. |
 | Lines of real code shown to explain findings | `demo/imagemagick/README.md` | When koichiro is measured on a real project, the write-up shows the lines a finding is about, so that a reader can check it. |
-| Minimal reproductions of published vulnerabilities | the `*_cve_*` files in `demo/juliet*`, and what is generated from them | A few lines that reproduce the mechanism of OpenSSL CVE-2014-0160 and curl CVE-2016-8619 / CVE-2018-16840, so that the corpus shows koichiro on the shape of a real bug. They are written for koichiro, but keep the original function and variable names, and the Heartbleed one keeps the original copy line, so that the reproduction can be recognised. |
+| Minimal reproductions of published vulnerabilities | the `*_cve_*` files in `demo/juliet*` | A few lines that reproduce the mechanism of OpenSSL CVE-2014-0160 and curl CVE-2016-8619 / CVE-2018-16840, so that the corpus shows koichiro on the shape of a real bug. They are written for koichiro, but keep the original function and variable names, and the Heartbleed one keeps the original copy line, so that the reproduction can be recognised. |
 | Annotation headers for projects koichiro is applied to | `demo/imagemagick/*.h`, `demo/zlib/` | They let koichiro analyse ImageMagick and zlib without editing them, by naming their functions and fields. They contain no code of those projects; their comments quote a few short expressions. |
-| Comments naming code shapes | `internal/`, `tests/`, `demo/juliet*`, `mcp/src/annotations.ts`, the READMEs | Comments that explain a rule by the real-world code it was made for (for example jsmn's `toksuper < toknext <= num_tokens`, an ImageMagick destructor, Ring-Buffer's `buffer_mask`, or the QuickJS function a test reproduces the shape of). The test inputs around them are written for koichiro. Comments are not compiled into koichiro. |
+| Comments naming code shapes | `internal/`, `tests/`, `demo/juliet*`, `integrations/agent/koichiro/references/annotations.md`, the READMEs | Comments that explain a rule by the real-world code it was made for (for example jsmn's `toksuper < toknext <= num_tokens`, an ImageMagick destructor, Ring-Buffer's `buffer_mask`, or the QuickJS function a test reproduces the shape of). The test inputs around them are written for koichiro. Comments are not compiled into koichiro. |
 
 ## What the attributions do and do not mean
 
-- **Not dependencies.** Building and running koichiro needs only Go, a C compiler, libclang (loaded from
-  the system at run time) and, for the MCP server, the npm packages listed in `mcp/package.json`, which are
-  installed separately. None of the quoted projects is among them.
-- **Nothing quoted reaches the executables.** The quotations sit in documentation, comments,
-  demonstration files and test inputs. The executables contain koichiro's own code and the Go
-  runtime and standard library (BSD 3-Clause); if they are distributed, the Go notice belongs in that
-  distribution.
+- **Not dependencies.** Building and running koichiro needs only Go, a C compiler and libclang (loaded from
+  the system at run time). None of the quoted projects is among them.
+- **The executable `koichiro` carries the examples.** Its MCP server shows an agent the files of
+  `demo/juliet*` and the annotation reference, so they are in it as text, with what they quote. They
+  are not run. Whoever distributes the executable includes `THIRD_PARTY_NOTICES.md` and the texts of `licenses/`, as the release
+  archives do. The other quotations are in documentation, comments, demonstration files and test
+  inputs only. Besides, the executables contain koichiro's own code and the Go runtime and standard library
+  (BSD 3-Clause), whose notice is in `licenses/` too.
 - **No endorsement.** Naming a project, its authors or its marks only identifies the code being
   described. koichiro is not affiliated with or endorsed by any of them.
 - **Precautionary.** For each quoted project the notices give the copyright holders and an unmodified
