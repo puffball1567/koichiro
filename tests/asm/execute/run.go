@@ -60,7 +60,7 @@ func Run(cases []Case, target asm.Target, clang string) ([]Result, Machine, erro
 	var ready []int
 	for i, c := range cases {
 		results[i] = Result{Text: c.Form.Text, Wrong: c.Wrong}
-		if reason, out := leftOut(target.Arch, c.Form); out {
+		if reason, out := leftOut(target, c.Form); out {
 			results[i].Status, results[i].Reason = LeftOut, reason
 			continue
 		}
