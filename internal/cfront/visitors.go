@@ -3,6 +3,7 @@ package cfront
 import (
 	"cmp"
 	"maps"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -1278,6 +1279,8 @@ func lowerFunction(ctx *fnCtx, c clang.CXCursor) func_ {
 			}
 		}
 	}
+	var keptChecks func(outp *[]*stmt)
+	var keptFound []*stmt
 	{
 		names := slices.Clone(get(ctx.uniqueParams, fnKey, []string{}))
 		if len(names) == 0 {
@@ -1292,8 +1295,13 @@ func lowerFunction(ctx *fnCtx, c clang.CXCursor) func_ {
 				borrowed = append(borrowed, params[idx].name)
 			}
 		}
-		ctx.keptEscapes(c, body, names, borrowed, &fn.body)
-		ctx.keptPassedOn(body, &fn.body)
+		ctx.asmKept = nil
+		keptChecks = func(outp *[]*stmt) {
+			ctx.keptEscapes(c, body, names, borrowed, outp)
+			ctx.keptPassedOn(body, outp)
+		}
+		keptChecks(&keptFound)
+		fn.body = append(fn.body, keptFound...)
 		if ctx.refActive {
 			sets := cloneSSstring(get(ctx.distinctSets, clang.Spelling(c), [][]string{}))
 			if len(qualName(c)) > 0 {
@@ -1323,6 +1331,13 @@ func lowerFunction(ctx *fnCtx, c clang.CXCursor) func_ {
 	}
 	for _, child := range bodyStmts(body) {
 		ctx.lowerStmt(child, &fn.body)
+	}
+	if len(ctx.asmKept) > 0 { // assembly has put such a pointer into more variables
+		var all []*stmt
+		keptChecks(&all)
+		fn.body = append(slices.DeleteFunc(all, func(s *stmt) bool {
+			return slices.ContainsFunc(keptFound, func(old *stmt) bool { return reflect.DeepEqual(s, old) })
+		}), fn.body...)
 	}
 	if len(ctx.ownsOutParams) > 0 {
 		var named []tNameKey

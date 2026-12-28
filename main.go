@@ -27,10 +27,18 @@ const (
 
 const usage = `usage: koichiro [--format=text|json|sarif] [--compile-commands=PATH] [--project[=PATH]] [--baseline=PATH | --write-baseline=PATH] [--emit-contracts] <file> [more...] [-- <clang args>]
        koichiro [--format=text|json] --safety=project.json
+       koichiro mcp
        koichiro strip [--dry-run] [--stdout] [--recursive] <file|dir> ...
        koichiro --version`
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "mcp" { // its answers are not collected: a client waits for each
+		if err := serveMCP(os.Args[2:], os.Stdin, os.Stdout, os.Stderr); err != nil {
+			fmt.Fprintf(os.Stderr, "koichiro: %v\n", err)
+			os.Exit(refused)
+		}
+		return
+	}
 	out := bufio.NewWriter(os.Stdout)
 	status, err := run(os.Args[1:], out, os.Stderr)
 	if err == nil {

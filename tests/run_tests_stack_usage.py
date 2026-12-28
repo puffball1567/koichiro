@@ -8,10 +8,12 @@ import argparse
 import copy
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 
 repo = Path(__file__).resolve().parent.parent
@@ -195,6 +197,8 @@ with tempfile.TemporaryDirectory(prefix='stack-usage-', dir=repo / 'tmp') as dir
         assert r['obligations'][0]['stackUsage']['upperBound'] == sizes['top'] + sizes['mid'] + sizes['leaf'], (r, sizes)
         assert frames == {k: sizes[k] for k in ['top', 'mid', 'leaf']}, (frames, sizes)
     else:
+        # on macOS `gcc` is clang; elsewhere a CI without GCC would leave this out unnoticed
+        assert not os.environ.get('CI') or sys.platform == 'darwin', 'GCC is not installed'
         print('SKIP gcc-produced report: GCC is not installed')
 
 print(count, 'stack-usage CLI checks passed')

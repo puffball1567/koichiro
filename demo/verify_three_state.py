@@ -82,12 +82,6 @@ def main():
         print("DRIFT: %s is on disk but missing from manifest.json" % f); ok = False
     for f in sorted(listed - on_disk):
         print("DRIFT: manifest.json lists %s but it is not on disk" % f); ok = False
-    # GENERATED: the MCP `explain_finding` data (mcp/src/generated/findings.ts) is generated from
-    # this corpus — fail if it is stale, so the served fix-guidance can never drift from the files.
-    gen = subprocess.run([sys.executable, os.path.join(HERE, "gen_mcp_from_corpus.py"), "--check"],
-                         capture_output=True, text=True)
-    if gen.returncode != 0:
-        print(gen.stdout.strip() or "generated findings.ts is stale"); ok = False
     for e in sorted(entries, key=lambda e: e["file"]):
         name = e["file"]
         cls = set(e["class"])          # the state-B converged finding code(s) for this case

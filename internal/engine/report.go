@@ -2,6 +2,7 @@ package engine
 
 import (
 	"github.com/puffball1567/koichiro/internal/ir"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -273,7 +274,7 @@ func (a *analyzer) fieldExitLeak(o int, st stateMap) {
 		if arrow <= 0 {
 			arrow = strings.Index(fd, "[")
 		}
-		baseDisp = baseKey
+		baseDisp = baseKey[strings.LastIndex(baseKey, "@")+1:]
 		if arrow > 0 {
 			baseDisp = fd[:arrow]
 		}
@@ -281,6 +282,12 @@ func (a *analyzer) fieldExitLeak(o int, st stateMap) {
 	dropped := set[string]{}
 	for k := range a.varOrigin {
 		dropped[k] = true
+	}
+	if has(a.storedOrigins, o) && st[o].has(asOwned) { // like a variable: one way on which it is owned is enough
+		if owned := maps.Clone(st); !st[o].has(asEscaped) {
+			owned[o] = asOwned
+			st = owned
+		}
 	}
 	a.fieldOrphanLeak(o, st, dropped, "when its container '"+baseDisp+"' goes out of scope still owning it — free the field before the container is lost")
 }

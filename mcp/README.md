@@ -1,7 +1,7 @@
-# koichiro-mcp
+# The MCP server
 
-An [MCP](https://modelcontextprotocol.io) server that exposes the **koichiro**
-deterministic memory-safety checker as a callable tool, so an agent can verify
+`koichiro mcp` is an [MCP](https://modelcontextprotocol.io) server on standard input and output. It exposes the
+**koichiro** deterministic memory-safety checker as a callable tool, so an agent can verify
 annotated C/C++ *while it writes it*.
 
 The agent writes annotated C/C++, calls `check_memory_safety`, and fixes until
@@ -9,13 +9,8 @@ koichiro reports no findings. The deterministic checker stays the judge: annotat
 verifies against the implementation, which catches mistakes (and LLM
 hallucinations) a comment alone would hide.
 
-## Loose coupling
-
-This server is a thin wrapper that **spawns the built `koichiro` binary** and
-parses its stable `--format=json` output. It imports no koichiro source. The core
-checker (CLI, `go build`, the GitHub Action under `integrations/ci/`) has
-zero dependency on this directory — people who only want the CI/CD checker can
-ignore `mcp/` entirely; no Node or `npm install` required.
+It is a part of the program `koichiro`: there is nothing more to install or to build. Each check
+runs in a koichiro process of its own, so that one that takes too long can be ended.
 
 ## Trust boundary
 
@@ -78,24 +73,6 @@ reference documentation, not a suggestion engine.
   ownership). Grounding for writing or fixing C/C++ that passes the checker; distilled
   from the repo's three-state Juliet demonstration (`demo/juliet*`).
 
-## Build & run
-
-Requires Node ≥ 22 and a built `koichiro` binary.
-
-```bash
-# from the repo root: build the checker
-go build -o . . ./cmd/koichiro-c    # ./koichiro and ./koichiro-c, which it needs beside it
-
-# build the server
-cd mcp
-npm install
-npm run build
-npm test                # end-to-end: drives the server as an MCP client
-```
-
-The server locates the checker via `$KOICHIRO_BIN`, then the repo-root `koichiro`
-build, then `koichiro` on `PATH`.
-
 ## Configure in an MCP client
 
 Clients that read an `mcpServers` JSON config (Claude Desktop and others):
@@ -104,9 +81,8 @@ Clients that read an `mcpServers` JSON config (Claude Desktop and others):
 {
   "mcpServers": {
     "koichiro": {
-      "command": "node",
-      "args": ["/absolute/path/to/koichiro/mcp/dist/index.js"],
-      "env": { "KOICHIRO_BIN": "/absolute/path/to/koichiro/koichiro" }
+      "command": "/absolute/path/to/koichiro",
+      "args": ["mcp"]
     }
   }
 }
@@ -115,6 +91,26 @@ Clients that read an `mcpServers` JSON config (Claude Desktop and others):
 Claude Code:
 
 ```sh
-claude mcp add koichiro -e KOICHIRO_BIN=/absolute/path/to/koichiro/koichiro \
-  -- node /absolute/path/to/koichiro/mcp/dist/index.js
+claude mcp add koichiro -- /absolute/path/to/koichiro mcp
 ```
+
+`koichiro` alone is enough where the program is on `PATH`. The programs `koichiro` and `koichiro-c` are in the
+archives of a release, or are built with `go build -o . . ./cmd/koichiro-c`.
+
+| variable | |
+|---|---|
+| `KOICHIRO_TIMEOUT_MS` | the time a check may take, where the call gives no `timeoutMs` (60000 without it) |
+| `KOICHIRO_BIN` | another koichiro to run the checks with, instead of the one that is the server |
+
+### From the Node.js server
+
+Up to 0.6.1 the server was a program for Node.js, started with `node .../mcp/dist/index.js`. That
+file no longer exists. In the configuration of the client, make `koichiro` the `command` and `["mcp"]` its
+`args`, as above, and take out `KOICHIRO_BIN`. The tools and resources have the same names, arguments
+and results.
+
+## Protocol
+
+Protocol versions 2024-10-07 to 2025-11-25, one JSON message to a line. Requests are answered one
+after another, in the order they come. A line that cannot be answered, such as broken JSON, is
+named on standard error. The server ends when its input does.

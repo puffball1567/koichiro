@@ -9,6 +9,11 @@
     "A": "the handler calls `copy_packet`, which allocates. The profile forbids `heap_allocate` anywhere in the handler's call closure: FORBIDDEN_EFFECT, with the call chain down to `malloc`.",
     "B": "a half-fix: short packets now go into a static buffer, but a long one still allocates. An effect that is possible on one path is possible: STILL FORBIDDEN_EFFECT.",
     "C": "the handler copies into storage its caller provides and drops what does not fit. Nothing in its closure allocates: verified."
+   },
+   "verdict": {
+    "A": "not accepted (violation): FORBIDDEN_EFFECT",
+    "B": "not accepted (violation): FORBIDDEN_EFFECT",
+    "C": "accepted (verified)"
    }
   },
   {
@@ -20,6 +25,11 @@
     "A": "`board_ack` and `board_trace` have no body in the sources and no contract, so nothing is known about what they do: MISSING_EFFECT_CONTRACT for each, and the handler is unverified.",
     "B": "a half-fix: a contract is declared for `board_ack` only. `board_trace` is still unknown: STILL MISSING_EFFECT_CONTRACT.",
     "C": "both functions are declared, and the project accepts the assumption each contract names. The handler is accepted on those two assumptions, which the result lists."
+   },
+   "verdict": {
+    "A": "not accepted (unverified): MISSING_EFFECT_CONTRACT",
+    "B": "not accepted (unverified): MISSING_EFFECT_CONTRACT",
+    "C": "accepted (conditional)"
    }
   },
   {
@@ -31,6 +41,11 @@
     "A": "the handler calls through `dev->on_rx`, a struct field. Nothing in the sources says which functions it may hold: UNRESOLVED_EFFECT_CALL.",
     "B": "a half-fix: the callback is now a parameter. But `rx_irq` is callable from outside the sources, so what is passed is still unknown: STILL UNRESOLVED_EFFECT_CALL.",
     "C": "the callback is passed by name to a function only this file can call, so koichiro follows the call into `store_byte` and checks its body: verified, with no contract and no assumption."
+   },
+   "verdict": {
+    "A": "not accepted (unverified): UNRESOLVED_EFFECT_CALL",
+    "B": "not accepted (unverified): UNRESOLVED_EFFECT_CALL",
+    "C": "accepted (verified)"
    }
   },
   {
@@ -42,6 +57,11 @@
     "A": "the profile forbids `block` and `wait`, not allocation. koichiro knows `malloc` allocates; whether this platform's `malloc` can also block is not something it can read from the sources: INCOMPLETE_EFFECT_CONTRACT.",
     "B": "a half-fix: a contract for `malloc` is written, but the project file does not list the contracts file, so it is not read: STILL INCOMPLETE_EFFECT_CONTRACT.",
     "C": "the contract says what this platform's `malloc` does, the project lists it and accepts its assumption. The function is accepted on that assumption, which the result names."
+   },
+   "verdict": {
+    "A": "not accepted (unverified): INCOMPLETE_EFFECT_CONTRACT",
+    "B": "not accepted (unverified): INCOMPLETE_EFFECT_CONTRACT",
+    "C": "accepted (conditional)"
    }
   },
   {
@@ -53,6 +73,11 @@
     "A": "the handler contains inline assembly. koichiro does not read what assembly does, so the obligation is unverified rather than passed: UNSUPPORTED_EFFECT_MODEL.",
     "B": "a half-fix: the assembly is moved into a helper, but the handler still calls it, so it is still in the checked closure: STILL UNSUPPORTED_EFFECT_MODEL.",
     "C": "the assembly lives in a function with no body in the checked sources, declared by a contract a person has reviewed and the project accepts. What the handler does is then established on that assumption."
+   },
+   "verdict": {
+    "A": "not accepted (unverified): UNSUPPORTED_EFFECT_MODEL",
+    "B": "not accepted (unverified): UNSUPPORTED_EFFECT_MODEL",
+    "C": "accepted (conditional)"
    }
   },
   {
@@ -64,6 +89,11 @@
     "A": "the contract says whatever `device.read` holds has no effects. The sources store `ram_read` there, and `ram_read` allocates. A contract is checked where the sources can check it: CONTRACT_EFFECT_MISMATCH at the assignment.",
     "B": "a half-fix: small reads are served from a static array, but a large one still allocates: STILL CONTRACT_EFFECT_MISMATCH.",
     "C": "`ram_read` no longer allocates, so the function stored in the field does what the contract says. The handler is accepted; the contract still counts as an assumption for whatever code outside the sources may store there."
+   },
+   "verdict": {
+    "A": "not accepted (violation): CONTRACT_EFFECT_MISMATCH",
+    "B": "not accepted (violation): CONTRACT_EFFECT_MISMATCH",
+    "C": "accepted (conditional)"
    }
   },
   {
@@ -75,6 +105,11 @@
     "A": "the contract on `device.read` is to be checked against `flash_read`, which is stored there. But `flash_read` calls `flash_copy`, of which nothing is known, so what `flash_read` does is not established: CONTRACT_BODY_UNVERIFIED.",
     "B": "a half-fix: a contract for `flash_copy` is written in a second file, but the project does not list that file: STILL CONTRACT_BODY_UNVERIFIED.",
     "C": "the vendor function is declared and its assumption accepted, so `flash_read` is established and the contract on the field is checked against it. Accepted on the two assumptions the result lists."
+   },
+   "verdict": {
+    "A": "not accepted (unverified): CONTRACT_BODY_UNVERIFIED",
+    "B": "not accepted (unverified): CONTRACT_BODY_UNVERIFIED",
+    "C": "accepted (conditional)"
    }
   },
   {
@@ -86,6 +121,11 @@
     "A": "the field has a contract, and the sources store the result of `pick_reader()` in it. That is not a function koichiro can name, so the contract cannot be checked against it: CONTRACT_STORE_UNKNOWN.",
     "B": "a half-fix: the default is now stored by name, but an override that arrives as a value is still stored as it comes: STILL CONTRACT_STORE_UNKNOWN.",
     "C": "every store in the sources names a function, and each is checked against the contract. Accepted; the contract remains an assumption for stores made by code outside the sources."
+   },
+   "verdict": {
+    "A": "not accepted (unverified): CONTRACT_STORE_UNKNOWN",
+    "B": "not accepted (unverified): CONTRACT_STORE_UNKNOWN",
+    "C": "accepted (conditional)"
    }
   },
   {
@@ -97,6 +137,11 @@
     "A": "the contracts for `board_ack` and `board_trace` are assumptions: koichiro cannot check them without the functions' bodies. The project file accepts none, so nobody has taken responsibility for them: UNACCEPTED_ASSUMPTION.",
     "B": "a half-fix: one of the two assumptions is accepted. The result still rests on the other: STILL UNACCEPTED_ASSUMPTION.",
     "C": "the project accepts exactly the assumptions the contracts name. The handler is accepted on them, and the result lists both."
+   },
+   "verdict": {
+    "A": "not accepted (conditional): UNACCEPTED_ASSUMPTION",
+    "B": "not accepted (conditional): UNACCEPTED_ASSUMPTION",
+    "C": "accepted (conditional)"
    }
   },
   {
@@ -108,6 +153,11 @@
     "A": "the check names the profile `irq`, which the project does not define. A project file that does not mean what it says is refused whole — nothing is checked, and nothing is reported as passing: SAFETY_INPUT_ERROR.",
     "B": "a half-fix: the profile name is corrected, but the check now names a function the source does not define: STILL SAFETY_INPUT_ERROR.",
     "C": "every name in the project file resolves. The handler is checked and verified."
+   },
+   "verdict": {
+    "A": "not accepted (unverified): SAFETY_INPUT_ERROR",
+    "B": "not accepted (unverified): SAFETY_INPUT_ERROR",
+    "C": "accepted (verified)"
    }
   }
  ]

@@ -68,15 +68,20 @@ jobs:
           fi
 
       - name: Test (engine, C/C++ and --safety suites)
-        run: go vet ./... && go test ./... && python3 tests/run_all.py
+        run: go vet ./... && KOICHIRO_TEST_SUMMARY=checked.txt go test -count=1 ./... && cat checked.txt && python3 tests/run_all.py --processes   # the programs that are packaged, not the test binary
 
       - name: Package
         run: |
           name="koichiro-$VERSION-${{ matrix.target }}"
-          mkdir -p "dist/$name/licenses" "dist/$name/contracts"
+          mkdir -p "dist/$name/contracts"
           if [ "$RUNNER_OS" = Windows ]; then cp koichiro.exe koichiro-c.exe "dist/$name/"; else cp koichiro koichiro-c "dist/$name/"; fi
-          cp LICENSE.md README.md CHANGELOG.md THIRD_PARTY_NOTICES.md "dist/$name/"
-          cp licenses/Go-LICENSE.txt "dist/$name/licenses/"
+          cp LICENSE.md README.md CHANGELOG.md "dist/$name/"
+          # one file for all that is not koichiro's own: the notices, then the license texts
+          {
+            sed 's/](licenses[^)]*)/]/g' THIRD_PARTY_NOTICES.md
+            printf '\n## License texts\n'
+            for text in licenses/*; do printf '\n### %s\n\n```text\n' "$text"; cat "$text"; printf '\n```\n'; done
+          } > "dist/$name/THIRD_PARTY_NOTICES.md"
           cp contracts/*.json "dist/$name/contracts/"
           mkdir "dist/$name/skill" && cp -r integrations/agent/koichiro "dist/$name/skill/"
           cd dist

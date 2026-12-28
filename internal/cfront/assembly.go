@@ -22,7 +22,11 @@ func (ctx *fnCtx) lowerAssembly(c clang.CXCursor, outp *[]*stmt) {
 	if !ctx.asmHasEffects(c) {
 		return
 	}
-	*outp = append(*outp, emit(ikUnsupportedConstruct, clang.StartLine(c), inlineAssembly, "", 0, "", "", 0, "", 0))
+	if ctx.readsAssembly() {
+		ctx.followAssembly(c, outp)
+	} else {
+		*outp = append(*outp, emit(ikUnsupportedConstruct, clang.StartLine(c), inlineAssembly, "", 0, "", "", 0, "", 0))
+	}
 }
 
 // unplacedAssembly reports the assembly in a function body that the lowering came past at no point
@@ -36,7 +40,11 @@ func (ctx *fnCtx) unplacedAssembly(c clang.CXCursor, outp *[]*stmt) {
 	}
 	if kind := clang.Clang_getCursorKind(c); kind == ckGCCAsmStmt || kind == ckMSAsmStmt {
 		if !has(ctx.asmSeen, seenKey(c)) && ctx.asmHasEffects(c) {
-			*outp = append(*outp, emit(ikUnsupportedConstruct, clang.StartLine(c), inlineAssembly, "", 0, "", "", 0, "", 0))
+			what := inlineAssembly
+			if ctx.readsAssembly() {
+				what += ": it is in an expression, where the order of what happens is not followed"
+			}
+			*outp = append(*outp, emit(ikUnsupportedConstruct, clang.StartLine(c), what, "", 0, "", "", 0, "", 0))
 		}
 		return
 	}

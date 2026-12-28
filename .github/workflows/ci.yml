@@ -42,16 +42,7 @@ jobs:
         run: go build -o . . ./cmd/koichiro-c && ./koichiro --version
 
       - name: Test (engine, C/C++ and --safety suites)
-        run: go vet ./... && go test ./... && python3 tests/run_all.py
-
-      - name: Install Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: '22'
-
-      - name: Test (MCP server)
-        working-directory: mcp
-        run: npm ci && npm run build && npm test
+        run: go vet ./... && KOICHIRO_TEST_SUMMARY=checked.txt go test -count=1 ./... && cat checked.txt && python3 tests/run_all.py
 
   # The same suites against each newer libclang release koichiro supports. A difference from the
   # expectations is a failed build, as it is with libclang 14.
@@ -83,7 +74,7 @@ jobs:
         run: go build -o . . ./cmd/koichiro-c && ./koichiro --version
 
       - name: Test (engine, C/C++ and --safety suites)
-        run: go vet ./... && go test ./... && python3 tests/run_all.py
+        run: go vet ./... && KOICHIRO_TEST_SUMMARY=checked.txt go test -count=1 ./... && cat checked.txt && python3 tests/run_all.py
 
   # The same suites on macOS and on Windows, with a libclang from the range the expectations were
   # measured with. GitHub often has no macOS runner to give for a long time, so the macOS job runs
@@ -118,20 +109,11 @@ jobs:
         run: go build -o . . ./cmd/koichiro-c && ./koichiro --version
 
       - name: Test (Go)
-        run: go vet ./... && go test ./...
+        run: go vet ./... && KOICHIRO_TEST_SUMMARY=checked.txt go test -count=1 ./... && cat checked.txt
 
       - name: Test (C/C++ and --safety suites)
         if: success() || failure()   # one run shows all that differs on this system
         run: python3 tests/run_all.py
-
-      - name: Install Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: '22'
-
-      - name: Test (MCP server)
-        working-directory: mcp
-        run: npm ci && npm run build && npm test
 
   # libclang is the LLVM the runner has, which koichiro finds in its default place,
   # C:\Program Files\LLVM\bin: the C++ standard library of Visual Studio needs a recent one.
@@ -160,17 +142,8 @@ jobs:
         run: go build -o . . ./cmd/koichiro-c && ./koichiro --version
 
       - name: Test (Go)
-        run: go vet ./... && go test ./...
+        run: go vet ./... && KOICHIRO_TEST_SUMMARY=checked.txt go test -count=1 ./... && cat checked.txt
 
       - name: Test (C/C++ and --safety suites)
         if: success() || failure()   # one run shows all that differs on this system
         run: python3 tests/run_all.py
-
-      - name: Install Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: '22'
-
-      - name: Test (MCP server)
-        working-directory: mcp
-        run: npm ci && npm run build && npm test
