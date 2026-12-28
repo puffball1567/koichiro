@@ -515,7 +515,6 @@ var otherwise = []struct{ text, written, why string }{
 	{"l[fgs]s r9, tbyte.*", ".*FWORD.*", "written with 48 bits for 80; it is refused"},
 	{"(lar|lsl) r9d?, r10d?", ".*r10w.*", "the part of the source that is used"},
 	{"mov r9w, ds", "mov .*r9d.*", "assembled without the prefix for 16 bits"},
-	{"vgf2p8affine.*1to.*", ".*0x200.*", "clang encodes another displacement than is written"},
 }
 
 // The machine code of a sample, as objdump writes it in either syntax, has the effects of the sample.

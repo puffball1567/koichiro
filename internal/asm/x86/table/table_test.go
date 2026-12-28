@@ -436,6 +436,8 @@ func TestRefused(t *testing.T) {
 		{asm.Intel, "push fs", "assemblers differ"},
 		{asm.Intel, "pop gs", "assemblers differ"},
 		{asm.ATT, "push fs", "assemblers differ"},
+		{asm.Intel, "vgf2p8affineqb zmm3, zmm4, qword[rdi+64]{1to}, 3", "assemblers differ"},
+		{asm.Intel, "vgf2p8affineinvqb ymm3, ymm4, qword[rdi+64]{1to}, 3", "assemblers differ"},
 		{asm.Intel, "addl eax, ebx", "unknown"},
 		{asm.ATT, "bndldx rax, [rdi]", "no form"},
 		{asm.ATT, "lwpval eax, ebx, 1", "operands do not say"},

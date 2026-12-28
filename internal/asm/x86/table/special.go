@@ -1,6 +1,7 @@
 package table
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/puffball1567/koichiro/internal/asm"
@@ -131,6 +132,9 @@ func special(q *request, m match, b *building) error {
 		b.System = true
 	case readsSystem[name]:
 		b.System = false
+	case strings.HasPrefix(name, "vgf2p8affine") && slices.ContainsFunc(ops, func(o asm.Operand) bool { return o.Broadcast && o.Mem.Disp != 0 }):
+		// LLVM writes the displacement as if the memory had one byte, and the processor takes it times 8
+		return refuse(q.Form, "assemblers differ in the address; put it into a register, without a displacement")
 	case name == "rdpru":
 		b.reads(full(reg.RCX)) // the manual names ecx, but processors look at all of it
 	case lines[name]:
