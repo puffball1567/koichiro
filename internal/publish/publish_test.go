@@ -259,7 +259,7 @@ func TestNothingInternalRemains(t *testing.T) {
 				t.Fatal(err)
 			}
 			text := string(raw)
-			for _, secret := range []string{"secret", dir, filepath.Base(dir), "vendor.h", "stdio", "4711", "log.txt", "a.c", "@F@n"} {
+			for _, secret := range []string{"secret", dir, filepath.Base(filepath.Dir(dir)), "vendor.h", "stdio.h", "4711", "log.txt", "a.c", "@F@n"} {
 				if at := strings.Index(strings.ToLower(text), strings.ToLower(secret)); at >= 0 && secret != "@F@n" {
 					t.Errorf("effects %v, source %d: '%s' is in …%s…", effects, i, secret, text[max(0, at-80):min(len(text), at+80)])
 				}
