@@ -11,7 +11,6 @@ import (
 	"github.com/puffball1567/koichiro/internal/engine"
 	"github.com/puffball1567/koichiro/internal/frontend"
 	"github.com/puffball1567/koichiro/internal/report"
-	"github.com/puffball1567/koichiro/internal/share"
 )
 
 // compilation gives the compiler arguments of each file.
@@ -106,29 +105,12 @@ func load(files []string, c *compilation) ([]engine.Input, error) {
 		return inputs, err
 	}
 
-	var pool share.Pool
-	declared := engine.Declarations(inputs)
-	for i, d := range declared {
-		if d.Err != nil {
-			continue
-		}
-		var functions []share.Function
-		if !inputs[i].FromSource {
-			for _, f := range d.Functions {
-				functions = append(functions, share.Function(f))
-			}
-		}
-		pool.Add(d.Contracts, d.Resources, d.DeepFrees, functions)
-	}
+	missing := engine.Missing(inputs, prototypes)
 	first, firstAt := requests, at
 	requests, at = nil, nil
 	for k, i := range firstAt {
-		d := declared[i]
-		if d.Err != nil {
-			continue
-		}
-		if missing := pool.Missing(d.Contracts, d.Resources, prototypes[i]); !missing.Empty() {
-			first[k].Shared = missing
+		if !missing[i].Empty() {
+			first[k].Shared = missing[i]
 			requests, at = append(requests, first[k]), append(at, i)
 		}
 	}

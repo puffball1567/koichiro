@@ -16,7 +16,7 @@ func (ctx *fnCtx) scanCommentTokens(toks []clang.CXToken, n uint32) {
 			continue
 		}
 		loc := clang.Clang_getTokenLocation(ctx.tu, arr[i])
-		readAnnotation(&ctx.declared, commentBody(clang.Clang_getTokenSpelling(ctx.tu, arr[i])), clang.FileOf(loc), clang.LineOf(loc), clang.OffsetOf(clang.Clang_getRangeEnd(clang.Clang_getTokenExtent(ctx.tu, arr[i]))))
+		readAnnotations(&ctx.declared, commentBody(clang.Clang_getTokenSpelling(ctx.tu, arr[i])), clang.FileOf(loc), clang.LineOf(loc), clang.OffsetOf(clang.Clang_getRangeEnd(clang.Clang_getTokenExtent(ctx.tu, arr[i]))))
 	}
 }
 
