@@ -148,6 +148,39 @@ func modelOf(symbol string, constants []ir.ConstantArgument) modelled {
 	return modelled{}
 }
 
+// KnownFunction reports whether the effects of name, a function of the C library, are known.
+func KnownFunction(name string) bool { return modelOf(cPrefix+name, nil).known }
+
+// Deciding says which of the constant arguments of a call decides what the call does.
+type Deciding uint8
+
+const (
+	NotDeciding    Deciding = iota
+	DecidingMode            // the mode of fopen
+	DecidingFlags           // the flags of open
+	DecidingStream          // a standard stream, or its descriptor
+)
+
+// DecidingArgument says what modelOf reads of the argument at position in a call of symbol.
+func DecidingArgument(symbol string, position int) Deciding {
+	name, ok := strings.CutPrefix(symbol, cPrefix)
+	if !ok {
+		return NotDeciding
+	}
+	for _, by := range []struct {
+		functions map[string]int
+		is        Deciding
+	}{{modeFunctions, DecidingMode}, {flagFunctions, DecidingFlags}, {writeFunctions, DecidingStream}, {readFunctions, DecidingStream}} {
+		if at, ok := by.functions[name]; ok && at == position {
+			return by.is
+		}
+	}
+	return NotDeciding
+}
+
+// StandardStream reports whether name is one of the standard streams of the C library.
+func StandardStream(name string) bool { return outputStreams[name] || inputStreams[name] }
+
 // constantKey tells calls with different constant arguments apart.
 func constantKey(c ir.ConstantArgument) string {
 	key := "\x1f" + strconv.Itoa(c.Position)

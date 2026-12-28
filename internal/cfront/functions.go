@@ -632,7 +632,8 @@ func (ctx *fnCtx) lowerReached(args []string, isCpp bool, collectEffects bool) {
 	}
 }
 
-func parseCFile(path string, extraArgs []string, collectEffects bool, shared sharedContracts) program {
+// parseCFile reads and lowers a file. Into names, where it is given, goes what the file declares.
+func parseCFile(path string, extraArgs []string, collectEffects bool, shared sharedContracts, names *Interface) program {
 	idx := clang.Clang_createIndex(0, 0)
 	if idx == nil {
 		panic(&cFrontError{msg: "clang_createIndex failed"})
@@ -764,6 +765,9 @@ func parseCFile(path string, extraArgs []string, collectEffects bool, shared sha
 			t4_ = originalText
 		}
 		ctx.keepNontrivialLocals(idx, path, args, t4_)
+	}
+	if names != nil {
+		*names = *collectInterface(tu)
 	}
 	if collectEffects {
 		effectsCpp := isCpp

@@ -11,23 +11,29 @@ type Options struct {
 	Effects     bool            // the facts of the configured checks too; compiler warnings are then refused like errors
 	EffectsOnly bool            // those facts and nothing else
 	AllFacts    bool            // also the facts of checks that run on no function of the file
+	Interface   bool            // also the declarations of the file, by name
 	Shared      share.Contracts // what other files declare
 }
 
 // Unit is what was read from a file.
 type Unit struct {
 	*ir.Description
-	Prototypes []string // the functions it declares and does not define, by identity
+	Prototypes []string   // the functions it declares and does not define, by identity
+	Interface  *Interface // where it was asked for
 }
 
 // Describe reads a C or C++ file and says what its functions do.
 func Describe(path string, args []string, o Options) (Unit, error) {
 	effects := o.Effects || o.EffectsOnly
-	prog, err := parseUnit(path, args, effects, sharedOf(o.Shared))
+	var names *Interface
+	if o.Interface {
+		names = new(Interface)
+	}
+	prog, err := parseUnit(path, args, effects, sharedOf(o.Shared), names)
 	if err != nil {
 		return Unit{}, err
 	}
-	u := Unit{Description: &ir.Description{File: path}, Prototypes: sorted(prog.prototypes)}
+	u := Unit{Description: &ir.Description{File: path}, Prototypes: sorted(prog.prototypes), Interface: names}
 	if !o.EffectsOnly {
 		if u.Description, err = emitIr(prog, path, o.AllFacts); err != nil {
 			return Unit{}, err
@@ -64,7 +70,7 @@ func sharedOf(c share.Contracts) sharedContracts {
 }
 
 // parseUnit is parseCFile with the refusals of the front end as an error.
-func parseUnit(path string, args []string, effects bool, shared sharedContracts) (prog *program, err error) {
+func parseUnit(path string, args []string, effects bool, shared sharedContracts, names *Interface) (prog *program, err error) {
 	if err := clang.Load(); err != nil {
 		return nil, err
 	}
@@ -77,6 +83,6 @@ func parseUnit(path string, args []string, effects bool, shared sharedContracts)
 			panic(e)
 		}
 	}()
-	p := parseCFile(path, args, effects, shared)
+	p := parseCFile(path, args, effects, shared, names)
 	return &p, nil
 }

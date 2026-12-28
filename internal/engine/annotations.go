@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/puffball1567/koichiro/internal/ir"
+	annotations "github.com/puffball1567/koichiro/internal/strip"
 )
 
 const (
@@ -89,11 +90,15 @@ func readComments(comments []ir.Comment, prog *program) (*declared, error) {
 		if !directives[kw] {
 			continue // an ordinary comment
 		}
-		if !understood[kw] {
-			return nil, refuse("comments["+strconv.Itoa(i)+"]", "the annotation `"+kw+"` (line "+
-				strconv.Itoa(c.Line)+") is not read in a description")
+		for _, one := range annotations.Contracts(body) {
+			w := words(one)
+			kw, _, _ := strings.Cut(w[0], "(")
+			if !understood[kw] {
+				return nil, refuse("comments["+strconv.Itoa(i)+"]", "the annotation `"+kw+"` (line "+
+					strconv.Itoa(c.Line)+") is not read in a description")
+			}
+			d.read(kw, w, one, c.Line)
 		}
-		d.read(kw, w, body, c.Line)
 	}
 	return d, nil
 }
@@ -111,7 +116,7 @@ func commentBody(text string) string {
 
 func (d *declared) read(kw string, w []string, body string, line int) {
 	param := ""
-	if open, end := strings.Index(body, "("), strings.Index(body, ")"); open >= 0 && end > open {
+	if open, end := strings.Index(body, "("), strings.Index(body, ")"); open >= 0 && end > open && annotations.Argument(kw, body) {
 		param = trim(body[open+1 : end])
 	}
 	facts := &d.prog.FileFacts

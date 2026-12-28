@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	annotations "github.com/puffball1567/koichiro/internal/strip"
 )
 
 // Reading annotations: the text of a comment to what it declares (declared.go).
@@ -417,7 +419,14 @@ func allKoichiroDirectives() (result set[string]) {
 // One comment, without its delimiters. An annotation is only recognised when its keyword is the
 // FIRST token of the comment body (`// @move x`, `/* @mem ... */`). Prose that merely mentions
 // "@copy" or "@move" is not a directive and must not fire. `after`: the offset just behind the
-// comment, for the annotations that apply to the block that follows.
+// comment, for the annotations that apply to the block that follows. Contracts of a function can stand
+// one after the other (`// @owns @borrows(p)`).
+func readAnnotations(ctx *declared, body string, file string, line int, after int) {
+	for _, one := range annotations.Contracts(body) {
+		readAnnotation(ctx, one, file, line, after)
+	}
+}
+
 func readAnnotation(ctx *declared, body string, file string, line int, after int) {
 	words := splitWhitespace(body)
 	if len(words) == 0 {
@@ -430,7 +439,7 @@ func readAnnotation(ctx *declared, body string, file string, line int, after int
 	{
 		op := strings.IndexByte(body, '(')
 		cp := strings.IndexByte(body, ')')
-		if op >= 0 && cp > op {
+		if op >= 0 && cp > op && annotations.Argument(kw, body) {
 			pa = strip(body[op+1 : cp])
 		} else {
 			pa = ""

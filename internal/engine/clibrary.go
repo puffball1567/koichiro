@@ -18,3 +18,8 @@ var libraryBorrows = setOf(
 	"wmemchr", "wprintf", "fwprintf", "swprintf", "vwprintf", "vfwprintf", "vswprintf", "wscanf",
 	"fwscanf", "swscanf", "fputws", "fputwc", "putwc", "putwchar", "fgetws",
 )
+
+// LibraryFunction reports whether the checks know name as a function of the C library.
+func LibraryFunction(name string) bool {
+	return libraryAllocators[name] || libraryBorrows[name] || name == "free"
+}

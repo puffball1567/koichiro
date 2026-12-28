@@ -13,7 +13,7 @@ looks like, and repeats until the checks report nothing. Memory safety becomes p
 agent's write loop rather than a review after the fact, and the annotations it writes stay in
 the code as rules koichiro keeps checking.
 
-> Status: **v0.6.3**, early development. The interfaces, the annotation vocabulary and the
+> Status: **v0.6.4**, early development. The interfaces, the annotation vocabulary and the
 > JSON output may still change.
 >
 > Formerly named **kenbi** (up to 0.3.4).
@@ -520,6 +520,8 @@ sink(p);  // @move demo::buf   — obligation transferred out; p is now moved-fr
   double-free / leak), and the function's own body is checked — if it doesn't
   actually free the parameter that's `CONTRACT_NOT_HONORED` (declared intent vs.
   implementation, which a tool without annotations cannot check).
+- **several contracts**: they can stand in one comment, one directly after the other, with a comma
+  or on lines of their own: `// @owns @borrows(name)`. Behind other words an annotation is prose and is not read.
 - **must-use return**: `// @must_use` above a function declares its result must
   be consumed; a call whose value is dropped (a bare statement, not assigned /
   returned / passed / tested) is `UNUSED_MUST_USE` — the `#[must_use]` discipline
@@ -1109,6 +1111,7 @@ parsing C/C++ is a replaceable part.
 | `internal/engine` | typestate engine (origins, may-set merge, loop fixpoint, leak scan, coverage) |
 | `internal/clang` | minimal libclang FFI (by-value structs match the C ABI) |
 | `internal/cfront`, `cmd/koichiro-c` | lower real C/C++ and the annotation comments into `Program` |
+| `internal/publish` | descriptions without internal names, for `koichiro-c --emit=publish` |
 | `internal/compiledb` | extract parse flags from `compile_commands.json` |
 | `internal/safety` | `--safety`: project and contract files, configured checks; call-closure effects, state machines and borrows |
 | `internal/report` | reports as text, JSON and SARIF |

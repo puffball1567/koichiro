@@ -8,7 +8,7 @@ import (
 // Dump reads a C or C++ file and returns the statements its functions were lowered to, one on each
 // line, for finding out what became of a construct.
 func Dump(path string, args []string) (string, error) {
-	prog, err := parseUnit(path, args, false, sharedContracts{})
+	prog, err := parseUnit(path, args, false, sharedContracts{}, nil)
 	if err != nil {
 		return "", err
 	}
