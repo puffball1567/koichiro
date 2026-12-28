@@ -8,6 +8,45 @@ and the JSON output may change in any minor version.
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-28
+
+### Added
+
+- **Inline assembly of x86-64 is read**, for Linux, macOS and Windows: extended and basic `asm` statements in the
+  AT&T and the Intel syntax, `asm goto`, and Microsoft `__asm` blocks. What the instructions do to the pointers they are given counts like
+  the same in C: a use after free, a double free, a leak, an access outside of a buffer or a borrowed
+  pointer that is kept is reported at the statement. What koichiro cannot follow is still
+  `UNSUPPORTED_CONSTRUCT`, with the reason, and so is all assembly for arm64 and assembly outside of functions.
+- `ASM_UNDECLARED_CLOBBER`: a statement changes a register or memory, or reads memory through a pointer, and does
+  not say so with an operand or a clobber. `ASM_EARLY_CLOBBER`: an output is written before the last input
+  is read, and is not marked with `&`.
+
+### Changed
+
+- **The MCP server is a part of koichiro: `koichiro mcp`.** The server for Node.js is gone, and with it Node.js,
+  npm and the build in `mcp/`. **Change the configuration of your MCP client**, which starts
+  `node .../mcp/dist/index.js` up to now:
+
+  ```json
+  "koichiro": { "command": "/absolute/path/to/koichiro", "args": ["mcp"] }
+  ```
+
+  or `claude mcp remove koichiro`, then `claude mcp add koichiro -- /absolute/path/to/koichiro mcp`. `KOICHIRO_BIN` is no longer
+  needed; if it is set, it still names the koichiro that runs the checks. Tools, resources and results
+  are the same. Error messages about wrong arguments are shorter, and a request that
+  is not well formed is answered with an error where it was ignored.
+- The archives of a release have one file for all third-party material, `THIRD_PARTY_NOTICES.md`, with the
+  license texts at its end; the directory `licenses/` is no longer in them. It covers the examples the MCP
+  server shows, which are now in the program and quote some of these projects.
+
+### Fixed
+
+- An assignment to a member in a macro (`s.f = p`) was not seen, and so neither was a use after free or a
+  double free through that member.
+- A leak was not reported where a member of a local struct holds the pointer too and only some ways release it.
+- A pointer into the middle of an object lost that mark when it was stored in a member, and a release
+  through the member was not `FREE_INTERIOR`.
+
 ## [0.6.1] - 2026-12-26
 
 ### Fixed
@@ -825,7 +864,8 @@ which checks ran on which functions, and what a result without findings rests on
 having checked it.
 
 [#48]: https://github.com/puffball1567/koichiro/issues/48
-[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.6.2...HEAD
+[0.6.2]: https://github.com/puffball1567/koichiro/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/puffball1567/koichiro/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/puffball1567/koichiro/compare/v0.5.6...v0.6.0
 [0.5.6]: https://github.com/puffball1567/koichiro/compare/v0.5.5...v0.5.6

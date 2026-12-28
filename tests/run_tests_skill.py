@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 import re
 import subprocess
-import sys
 import tempfile
 
 repo = Path(__file__).resolve().parent.parent
@@ -77,5 +76,4 @@ missing = sorted(a for a in spelled - {'@kenbi', '@const', '@opaque'} if not re.
 assert len(spelled) > 40 and not missing, missing
 passed(f'{len(spelled)} annotations')
 
-subprocess.run([sys.executable, str(repo / 'demo/gen_skill_references.py'), '--check'], check=True)
 print(f'{count}/{count} skill checks passed')

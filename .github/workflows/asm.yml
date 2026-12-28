@@ -1,0 +1,109 @@
+name: Assembly
+
+# Compares what koichiro says of machine instructions with what processors do: tests/asm/execute runs
+# each instruction on every supported target and looks for changes and accesses that are not claimed.
+# The summary of a run has the numbers of instructions that agree, fail and are not supported.
+# tests/asm/matrix gives koichiro functions with assembly, bad and harmless ones, and compares its
+# answers with what is right; the weekly run takes all of them.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'internal/asm/**'
+      - 'tests/asm/**'
+      - 'tools/asmgen/**'
+      - 'third_party/**'
+      - 'go.mod'
+      - '.github/workflows/asm.yml'
+  pull_request:
+    paths:
+      - 'internal/asm/**'
+      - 'tests/asm/**'
+      - 'tools/asmgen/**'
+      - 'third_party/**'
+      - 'go.mod'
+      - '.github/workflows/asm.yml'
+  workflow_dispatch:
+  schedule:
+    # The processors behind the runners change, and with them the instructions that can be run.
+    - cron: '17 4 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: asm-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  execute:
+    strategy:
+      fail-fast: false
+      matrix:
+        # windows-arm64 is left out until assembly for arm64 is read: the clang of that runner writes forms
+        # that the reader for arm64, which koichiro does not use yet, does not know.
+        # GitHub often has no macOS runner to give for a long time, so pull requests do without
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-24.04","target":"linux-x86_64"},{"os":"ubuntu-24.04-arm","target":"linux-arm64"},{"os":"windows-2025","target":"windows-x86_64"}]' || '[{"os":"ubuntu-24.04","target":"linux-x86_64"},{"os":"ubuntu-24.04-arm","target":"linux-arm64"},{"os":"macos-15-intel","target":"macos-x86_64"},{"os":"macos-15","target":"macos-arm64"},{"os":"windows-2025","target":"windows-x86_64"}]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    name: ${{ matrix.target }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Versions
+        # clang is part of every one of these runner images
+        run: go version && clang --version
+
+      - name: Test
+        run: go vet ./internal/asm/... ./tests/asm/... && go test ./internal/asm/... ./tests/asm/...
+
+      - name: Run the instructions
+        run: go run ./tests/asm/execute -list all -summary "$GITHUB_STEP_SUMMARY" -json "results-${{ matrix.target }}.json"
+
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results-${{ matrix.target }}
+          path: results-*.json
+          if-no-files-found: ignore
+
+  matrix:
+    # The same system, clang and libclang as in the first job of ci.yml.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    name: matrix
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Install clang and libclang
+        run: sudo apt-get update && sudo apt-get install -y clang-14 libclang1-14 libclang-common-14-dev
+
+      - name: Judge the functions
+        env:
+          KOICHIRO_ASM_MATRIX: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'whole' || 'short' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/clang" && ln -s "$(command -v clang-14)" "$RUNNER_TEMP/clang/clang"
+          export PATH="$RUNNER_TEMP/clang:$PATH"
+          go test -v -timeout 50m ./tests/asm/matrix
+          go test -tags asmcompilers -run TestAssemblyCompiles .

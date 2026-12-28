@@ -1,0 +1,103 @@
+{
+  "tools": [
+    {
+      "name": "check_memory_safety",
+      "title": "Check C/C++ memory safety (koichiro)",
+      "description": "Run the koichiro deterministic memory-safety checker on C/C++ source files and return its findings. koichiro verifies the code against its `@`-annotations (ownership / free / move / copy / nullable / must_use / frees-contract) — the annotations are NOT trusted; the implementation is checked against them. Run this after writing or editing annotated C/C++ to confirm the declared intent holds, and re-run until it reports no findings. A result without findings covers only the scope its summary lists — which checks ran on which functions, and what it rests on without checking. Do not repeat in ordinary comments what an annotation already declares: the annotation is checked, the prose copy is not. Read the `koichiro://annotations` resource for how to annotate, and `koichiro://patterns` for the canonical safe shapes koichiro declares GREEN (and the unsafe ones it rejects) for each bug class.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "description": "Paths to C/C++ source files to check (.c/.cc/.cpp/.cxx)."
+          },
+          "compileCommands": {
+            "type": "string",
+            "description": "Path to a compile_commands.json for include paths/flags (auto-discovered upward if omitted)."
+          },
+          "clangArgs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Extra clang arguments, e.g. ['-Iinclude'], passed after `--`."
+          },
+          "cwd": {
+            "type": "string",
+            "description": "Working directory to resolve relative file/compile-commands paths against (so the result does not depend on where the MCP client launched the server)."
+          },
+          "timeoutMs": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "Hard wall-clock limit in ms; a runaway analysis is killed instead of hanging the client (default 60000, or $KOICHIRO_TIMEOUT_MS)."
+          }
+        },
+        "required": [
+          "files"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "check_configured_safety",
+      "title": "Check configured low-level rules (koichiro --safety)",
+      "description": "Run koichiro's configured checks on a project file: for each function or block the project names (or the source marks with `// @verify(profile)`), verify that the function and everything it calls stay clear of the effects its profile forbids — heap allocation, recursion, blocking, waiting. Use it for interrupt handlers, no-heap code paths and similar rules that are not memory safety. Contracts are not trusted where the sources can settle them: a contract is checked against the function it describes and against every function stored in a pointer it describes. `unverified` is NOT a pass, and `conditional` holds only under the assumptions the summary lists. Read the `koichiro://safety` resource for the project file, contracts and `@verify`; re-run after each change until the result is accepted.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Path to the project JSON file (`kind: \"project\"`)."
+          },
+          "cwd": {
+            "type": "string",
+            "description": "Working directory to resolve a relative `project` path against."
+          },
+          "timeoutMs": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "Hard wall-clock limit in ms (default 60000, or $KOICHIRO_TIMEOUT_MS)."
+          }
+        },
+        "required": [
+          "project"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "explain_finding",
+      "title": "Explain & fix a koichiro finding",
+      "description": "Given a koichiro finding CODE from check_memory_safety (e.g. \"WRONG_DEALLOCATOR\", \"LOCK_ORDER_VIOLATION\", \"UNVALIDATED_INDEX\") or a CWE id (\"CWE-762\"), return a worked three-state example: A what triggers it (RED), B why a half-fix stays RED, C the fix (GREEN), plus the contract to declare. Call this whenever check_memory_safety reports a finding you need to resolve; write to the C shape and re-run check_memory_safety until it reports no findings. The examples come from the three-state corpus, whose every state is checked against koichiro; for a code the corpus does not cover it lists the codes it does. A finding code of check_configured_safety (e.g. \"FORBIDDEN_EFFECT\") is answered the same way, with three small projects that were each run through koichiro --safety.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "A koichiro finding code (e.g. \"NULL_DEREF\") or a CWE id (e.g. \"CWE-476\")."
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    }
+  ]
+}

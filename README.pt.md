@@ -6,7 +6,7 @@
 
 **Feito para escrever C/C++ com agentes de IA.** Por meio do seu [servidor MCP](#com-agentes-de-programação-com-ia-mcp), um agente verifica o C/C++ que acabou de escrever, pergunta por que um achado aparece e como é a correção, e repete até que as verificações não relatem nada. A segurança de memória passa a fazer parte do ciclo de escrita do agente em vez de uma revisão posterior, e as anotações que ele escreve ficam no código como regras que o koichiro continua verificando.
 
-> Status: **v0.6.1**, desenvolvimento inicial. As interfaces, o vocabulário de anotações e a
+> Status: **v0.6.2**, desenvolvimento inicial. As interfaces, o vocabulário de anotações e a
 > saída JSON ainda podem mudar.
 >
 > Anteriormente chamado **kenbi** (até a versão 0.3.4).
@@ -694,7 +694,7 @@ define o estado em que fica declara-o com `// @valid_after_move` (ou
 `// @valid_after_move(Name)`), e o koichiro verifica isso no construtor de movimento e na
 atribuição por movimento da classe: uma declaração que não pode ser estabelecida não tem efeito, e
 `VALID_AFTER_MOVE_NOT_ESTABLISHED` diz porquê. Dados simples mantêm o valor e não são seguidos. A referência completa é servida pelo servidor MCP como
-`koichiro://annotations` ([fonte](mcp/src/annotations.ts)).
+`koichiro://annotations` ([fonte](integrations/agent/koichiro/references/annotations.md)).
 
 ### Saltos não locais (`setjmp` / `longjmp`)
 
@@ -1135,8 +1135,8 @@ linha de origem** — contra os marcadores `//EXPECT CODE` em cada arquivo (na p
 `//EXPECT CODE@LINE`). Uma linha errada ou um diagnóstico faltante / excedente faz a suíte
 falhar. `project_test.go` verifica o resultado de cobertura em todo o projeto, as
 suítes `tests/run_tests_*.py` verificam `--safety` de ponta a ponta, e
-`demo/verify_three_state.py` verifica o [corpus de três estados](demo/README_three_state.md) e o
-material do servidor MCP gerado a partir dele.
+`demo/verify_three_state.py` verifica o [corpus de três estados](demo/README_three_state.md), cujos
+exemplos o servidor MCP mostra.
 
 ## Licença
 

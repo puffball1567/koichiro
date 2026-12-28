@@ -20,8 +20,7 @@ var buildFrontEnd = sync.OnceValue(func() error {
 		return err
 	}
 	frontEndDir = dir
-	args := append([]string{"build", "-o", dir + string(filepath.Separator)}, frontEndTags...)
-	if out, err := exec.Command("go", append(args, "./cmd/koichiro-c")...).CombinedOutput(); err != nil {
+	if out, err := exec.Command("go", "build", "-o", dir+string(filepath.Separator), "./cmd/koichiro-c").CombinedOutput(); err != nil {
 		return fmt.Errorf("%w\n%s", err, out)
 	}
 	if err := os.Setenv("PATH", dir+string(filepath.ListSeparator)+os.Getenv("PATH")); err != nil {
@@ -31,13 +30,28 @@ var buildFrontEnd = sync.OnceValue(func() error {
 	return err
 })
 
-var (
-	frontEndDir  string
-	frontEndTags []string // build tags
-)
+var frontEndDir string
+
+// asProgram makes the test binary be koichiro, for what runs koichiro as another process.
+const asProgram = "KOICHIRO_TEST_AS_PROGRAM"
 
 func TestMain(m *testing.M) {
+	if os.Getenv(asProgram) != "" {
+		main()
+		os.Exit(clean) // the server returns when its input ends
+	}
+	if os.Getenv(asServer) != "" {
+		if err := serveRuns(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(refused)
+		}
+		return
+	}
 	status := m.Run()
+	if err := writeSummary(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		status = 1
+	}
 	if frontEndDir != "" {
 		os.RemoveAll(frontEndDir)
 	}

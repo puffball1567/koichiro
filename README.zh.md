@@ -6,7 +6,7 @@
 
 **为与 AI agent 一起编写 C/C++ 而设计。** 通过它的 [MCP 服务器](#与-ai-编程-agent-一起使用-mcp)，agent 检查自己刚写的 C/C++，询问某个结果为何出现、修复应是什么样子，并反复进行，直到检查不再报告任何问题。内存安全由此成为 agent 编写循环的一部分，而不是事后的审查；agent 写下的注解留在代码中，作为 koichiro 持续检查的规则。
 
-> 状态：**v0.6.1**，早期开发阶段。接口、注解词汇以及 JSON 输出仍可能变化。
+> 状态：**v0.6.2**，早期开发阶段。接口、注解词汇以及 JSON 输出仍可能变化。
 >
 > 0.3.4 及之前的版本名为 **kenbi**。
 
@@ -619,7 +619,7 @@ void buf_release(Buf *b);       /* 归还一份；归零时释放 */
 自行定义了移动后状态的类用 `// @valid_after_move`（或 `// @valid_after_move(Name)`）声明，
 koichiro 会对照该类的移动构造函数和移动赋值来核实：无法确立的声明不起作用，
 `VALID_AFTER_MOVE_NOT_ESTABLISHED` 给出原因。简单数据结构移动后仍保有其值，不在跟踪之列。完整参考由 MCP
-服务器以 `koichiro://annotations` 提供（[源文件](mcp/src/annotations.ts)）。
+服务器以 `koichiro://annotations` 提供（[源文件](integrations/agent/koichiro/references/annotations.md)）。
 
 ### 非局部跳转（`setjmp` / `longjmp`）
 
@@ -1008,7 +1008,7 @@ C 和 C++ 承载这些场景外加注解专属的检查（451 个用例）；运
 核对（标记位于该行本身，或写作 `//EXPECT CODE@LINE`）。行号错误，或诊断缺失 / 多余，都会
 使测试集失败。`project_test.go` 检查项目范围的覆盖率结果，`tests/run_tests_*.py`
 测试集端到端地检查 `--safety`，而 `demo/verify_three_state.py` 检查
-[三态语料库](demo/README_three_state.md)以及由其生成的 MCP 服务器材料。
+[三态语料库](demo/README_three_state.md)，MCP 服务器展示的示例即来自该语料库。
 
 ## 许可证
 

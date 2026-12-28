@@ -410,6 +410,9 @@ func (ctx *fnCtx) keptEscapes(fn clang.CXCursor, body clang.CXCursor, unique []s
 			put(&ctx.curKept, clang.Usr(p), tParamBorrow{clang.Spelling(p), true})
 		}
 	}
+	for key, kept := range ctx.asmKept {
+		put(&ctx.curKept, key, kept)
+	}
 	if len(ctx.curKept) == 0 {
 		return
 	}

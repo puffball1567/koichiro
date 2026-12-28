@@ -6,7 +6,7 @@
 
 **Pensado para escribir C/C++ con agentes de IA.** A través de su [servidor MCP](#con-agentes-de-programación-con-ia-mcp), un agente comprueba el C/C++ que acaba de escribir, pregunta por qué aparece un hallazgo y cómo es la corrección, y repite hasta que las comprobaciones no informan de nada. La seguridad de memoria pasa a formar parte del ciclo de escritura del agente en lugar de una revisión posterior, y las anotaciones que escribe quedan en el código como reglas que koichiro sigue comprobando.
 
-> Estado: **v0.6.1**, desarrollo temprano. Las interfaces, el vocabulario de anotaciones y la
+> Estado: **v0.6.2**, desarrollo temprano. Las interfaces, el vocabulario de anotaciones y la
 > salida JSON aún pueden cambiar.
 >
 > Antes se llamaba **kenbi** (hasta la versión 0.3.4).
@@ -698,7 +698,7 @@ que define el estado en que queda lo declara con `// @valid_after_move` (o
 asignación por movimiento de la clase: una declaración que no puede establecerse no tiene efecto,
 y `VALID_AFTER_MOVE_NOT_ESTABLISHED` indica por qué. Los datos simples conservan su valor y no se
 siguen. La referencia completa la sirve el servidor MCP como
-`koichiro://annotations` ([fuente](mcp/src/annotations.ts)).
+`koichiro://annotations` ([fuente](integrations/agent/koichiro/references/annotations.md)).
 
 ### Saltos no locales (`setjmp` / `longjmp`)
 
@@ -1144,8 +1144,8 @@ origen** — frente a los marcadores `//EXPECT CODE` de cada archivo (en la prop
 `//EXPECT CODE@LINE`). Una línea incorrecta o un diagnóstico faltante / sobrante hace fallar la
 suite. `project_test.go` comprueba el resultado de cobertura a nivel de proyecto, las
 suites `tests/run_tests_*.py` comprueban `--safety` de extremo a extremo, y
-`demo/verify_three_state.py` comprueba el [corpus de tres estados](demo/README_three_state.md) y el
-material del servidor MCP generado a partir de él.
+`demo/verify_three_state.py` comprueba el [corpus de tres estados](demo/README_three_state.md), cuyos
+ejemplos muestra el servidor MCP.
 
 ## Licencia
 

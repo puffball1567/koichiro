@@ -99,15 +99,14 @@ shape.
 ## Doubles as AI-grounding knowledge: the MCP fix-guidance
 
 The State-C rewrites are not just the end of a demo — collectively they are a library of
-**koichiro-verified safe idioms**, generated straight from this single corpus into the koichiro
-MCP server so an agent can not only DETECT a finding but look up how to fix it:
+**koichiro-verified safe idioms**, which are a part of the koichiro MCP server (`koichiro mcp`), so an agent can not only DETECT a finding but look up how to fix it:
 
 - [`juliet/manifest.json`](juliet/manifest.json) is the source of truth — one entry per
   case (`id`, `cwe`, `class`, `axis`, `intent`, `contracts`, `file`, `provenance`).
-- [`gen_mcp_from_corpus.py`](gen_mcp_from_corpus.py) emits two committed artifacts under
-  `mcp/src/generated/`: `findings.ts` (finding-code → the worked A/B/C, served by the
-  `explain_finding` tool) and `catalogue.ts` (the safe state-C shape per class, the
-  "Complete class coverage" section of the `koichiro://patterns` resource).
+- The program has the files of the corpus in it. The `explain_finding` tool answers with the
+  three states of the entries that have the code, and the "Complete coverage" section of the
+  `koichiro://patterns` resource lists state C of every entry. Build koichiro again after a change to the
+  corpus.
 
 The three states map to an agent loop: A = "don't write it this way", B = "you can't
 annotate around it", C = "write it like this". check_memory_safety returns a finding →
@@ -117,12 +116,10 @@ annotate around it", C = "write it like this". check_memory_safety returns a fin
 deterministic checker stays the sole judge, so a pattern can only help the first draft,
 never make the checker accept wrong code. And it cannot show wrong code: every snippet is
 a real file in this corpus, `verify_three_state.py` runs koichiro to confirm each A is RED
-(converged to its class), each C is GREEN, and the generated `findings.ts` / `catalogue.ts`
-are in sync — a drift fails the check.
+(converged to its class) and each C is GREEN, and `go test` checks that every entry can be shown.
 
 ```sh
 KOICHIRO_JULIET=/path/to/juliet python3 demo/verify_three_state.py   # -> ALL THREE-STATE CHECKS PASS
-python3 demo/gen_mcp_from_corpus.py                               # refresh the generated MCP files
 ```
 
 ## Reproduce
@@ -163,9 +160,8 @@ python3 demo/verify_safety_three_state.py
 ```
 
 runs every state and fails unless each gives exactly that; expected tail:
-`ALL CONFIGURED-CHECK EXAMPLES PASS`. The MCP server's answers for these codes
-(`mcp/src/generated/safety_findings.ts`) are generated from the same files with `--write`, and
-the script fails when that file is out of date. Ten findings of the effect checks are covered:
+`ALL CONFIGURED-CHECK EXAMPLES PASS`. The manifest records koichiro's verdict for each state, which the
+MCP server shows with the files, and the script fails when koichiro says something else. Ten findings of the effect checks are covered:
 `FORBIDDEN_EFFECT`, `MISSING_EFFECT_CONTRACT`, `UNRESOLVED_EFFECT_CALL`,
 `INCOMPLETE_EFFECT_CONTRACT`, `UNSUPPORTED_EFFECT_MODEL`, `CONTRACT_EFFECT_MISMATCH`,
 `CONTRACT_BODY_UNVERIFIED`, `CONTRACT_STORE_UNKNOWN`, `UNACCEPTED_ASSUMPTION` and

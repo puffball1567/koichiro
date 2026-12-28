@@ -6,7 +6,7 @@
 
 **AI エージェントと C/C++ を書くために作りました。** [MCP サーバ](#ai-コーディングエージェントと使う-mcp)を通して、エージェントは書いたばかりの C/C++ を検査し、指摘が出た理由と直し方を確かめ、検査が何も報告しなくなるまで繰り返します。メモリ安全性は、書いた後のレビューではなく、エージェントが書く流れの一部になります。エージェントが書いた注釈は、koichiro が検査し続ける規則としてコードに残ります。
 
-> ステータス: **v0.6.1**、開発初期段階です。インタフェース、注釈の語彙、
+> ステータス: **v0.6.2**、開発初期段階です。インタフェース、注釈の語彙、
 > JSON 出力は今後も変わる可能性があります。
 >
 > 0.3.4 までは **kenbi** という名前でした。
@@ -669,7 +669,7 @@ void buf_release(Buf *b);       /* 1 つ返す。0 になれば解放 */
 `VALID_AFTER_MOVE_NOT_ESTABLISHED` が理由を示します。単純なデータ構造体は移動しても値が残るので、
 対象外です。
 完全なリファレンスは MCP サーバが `koichiro://annotations` として提供しています
-（[ソース](mcp/src/annotations.ts)）。
+（[ソース](integrations/agent/koichiro/references/annotations.md)）。
 
 ### 非局所ジャンプ（`setjmp` / `longjmp`）
 
@@ -1089,8 +1089,8 @@ koichiro build/parser.koir.json
 `//EXPECT CODE` マーカー（その行自体に書くか、`//EXPECT CODE@LINE`）と突き合わせて検証します。
 行が違っても、診断の過不足があっても suite は失敗します。`project_test.go` は
 プロジェクト横断のカバレッジ結果を、`tests/run_tests_*.py` の各 suite は `--safety` をエンドツーエンドで、
-`demo/verify_three_state.py` は [三段階コーパス](demo/README_three_state.md) とそこから生成される
-MCP サーバの資料を検査します。
+`demo/verify_three_state.py` は [三段階コーパス](demo/README_three_state.md)を検査します。
+MCP サーバが示す例はこのコーパスのものです。
 
 ## ライセンス
 
