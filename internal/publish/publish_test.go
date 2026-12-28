@@ -36,13 +36,13 @@ func project(t *testing.T, files map[string]string) (sources []Source) {
 	}
 	t.Chdir(dir)
 	slices.SortFunc(sources, func(a, b Source) int { return strings.Compare(a.Path, b.Path) })
-	if runtime.GOOS == "windows" { // which has no pthread.h
+	if runtime.GOOS == "windows" { // which has no pthread.h, and warns of fopen
 		header := filepath.Join(t.TempDir(), "pthread.h")
 		if err := os.WriteFile(header, []byte(threads), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		for i := range sources {
-			sources[i].Args = []string{"-isystem", filepath.Dir(header)}
+			sources[i].Args = []string{"-isystem", filepath.Dir(header), "-D_CRT_SECURE_NO_WARNINGS"}
 		}
 	}
 	return sources
