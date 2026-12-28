@@ -89,14 +89,10 @@ func findings(inputs []engine.Input, names map[string]string) (codes, messages [
 // The checks say the same about a published description as about the full one.
 func TestSameFindings(t *testing.T) {
 	needClang(t)
-	dir := "../../tests/c"
-	files, err := filepath.Glob(filepath.Join(dir, "*.c"))
-	if err != nil || len(files) < 300 {
-		t.Fatal("the files to compare are missing", len(files), err)
-	}
 	compared, defects, total, reworded := 0, 0, 0, 0
-	for _, file := range files {
-		full, r, err := open([]Source{{Path: file}}, false)
+	for _, one := range annotated(t) {
+		file := one.Path
+		full, r, err := open([]Source{one}, false)
 		if err != nil {
 			t.Errorf("%s: %v", filepath.Base(file), err)
 			continue

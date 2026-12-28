@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -35,6 +36,43 @@ func project(t *testing.T, files map[string]string) (sources []Source) {
 	}
 	t.Chdir(dir)
 	slices.SortFunc(sources, func(a, b Source) int { return strings.Compare(a.Path, b.Path) })
+	if runtime.GOOS == "windows" { // which has no pthread.h
+		header := filepath.Join(t.TempDir(), "pthread.h")
+		if err := os.WriteFile(header, []byte(threads), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		for i := range sources {
+			sources[i].Args = []string{"-isystem", filepath.Dir(header)}
+		}
+	}
+	return sources
+}
+
+const threads = `#pragma once
+typedef struct { void *held; } pthread_mutex_t;
+int pthread_mutex_lock(pthread_mutex_t *mutex);
+int pthread_mutex_unlock(pthread_mutex_t *mutex);
+`
+
+// annotated gives the files of tests/c, each with the arguments its first line asks for.
+func annotated(t *testing.T) (sources []Source) {
+	t.Helper()
+	files, err := filepath.Glob("../../tests/c/*.c")
+	if err != nil || len(files) < 300 {
+		t.Fatal("the files to compare are missing", len(files), err)
+	}
+	for _, file := range files {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		source := Source{Path: file}
+		first, _, _ := strings.Cut(string(data), "\n")
+		if args, ok := strings.CutPrefix(first, "//ARGS "); ok {
+			source.Args = strings.Fields(args)
+		}
+		sources = append(sources, source)
+	}
 	return sources
 }
 
@@ -624,14 +662,14 @@ func TestLex(t *testing.T) {
 // No name of the sources in tests/c is left in a member that holds names, looking only at the text.
 func TestNoNameRemains(t *testing.T) {
 	needClang(t)
-	files, _ := filepath.Glob("../../tests/c/*.c")
 	formatWords := set{}
 	for _, w := range strings.Fields("op how kind what sign effect contract code callee by msg why nonNullIn nonZeroIn") {
 		formatWords[w] = true
 	}
 	hits := map[string]int{}
-	for _, file := range files {
-		_, r, err := open([]Source{{Path: file}}, false)
+	for _, one := range annotated(t) {
+		file := one.Path
+		_, r, err := open([]Source{one}, false)
 		if err != nil {
 			t.Fatal(err)
 		}
