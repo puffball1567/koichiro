@@ -21,7 +21,8 @@ func TestEveryForm(t *testing.T) {
 			e, err := New().Effects(text)
 			if err != nil {
 				refused[name] = true
-				if !outside[name] && !((name == "enter" || name == "leave") && f.size == 16) {
+				if !outside[name] && !((name == "enter" || name == "leave") && f.size == 16) &&
+					!strings.Contains(err.Error(), "assemblers differ") {
 					t.Errorf("%s %s: %v", name, strings.Split(forms, "\n")[i], err)
 				}
 				continue

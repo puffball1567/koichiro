@@ -8,6 +8,8 @@ and the JSON output may change in any minor version.
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-28
+
 ### Added
 
 - **Inline assembly of x86-64 is read**, for Linux, macOS and Windows: extended and basic `asm` statements in the
@@ -862,7 +864,8 @@ which checks ran on which functions, and what a result without findings rests on
 having checked it.
 
 [#48]: https://github.com/puffball1567/koichiro/issues/48
-[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.6.2...HEAD
+[0.6.2]: https://github.com/puffball1567/koichiro/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/puffball1567/koichiro/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/puffball1567/koichiro/compare/v0.5.6...v0.6.0
 [0.5.6]: https://github.com/puffball1567/koichiro/compare/v0.5.5...v0.5.6

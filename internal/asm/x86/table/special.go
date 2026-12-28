@@ -131,6 +131,8 @@ func special(q *request, m match, b *building) error {
 		b.System = true
 	case readsSystem[name]:
 		b.System = false
+	case name == "rdpru":
+		b.reads(full(reg.RCX)) // the manual names ecx, but processors look at all of it
 	case lines[name]:
 		b.Memory[0].Bytes = 1
 	case (strings.HasPrefix(name, "ccmp") || strings.HasPrefix(name, "ctest")) && !strings.HasSuffix(name, "tt"):
@@ -378,6 +380,11 @@ func destination(q *request, b *building) error {
 
 func pushOrPop(q *request, m match, b *building, stack func(int64)) error {
 	ops := q.Operands
+	if len(ops) == 1 && ops[0].Kind == asm.OperandReg && (ops[0].Reg.Reg == reg.FS || ops[0].Reg.Reg == reg.GS) &&
+		(q.Mnemonic == "push" || q.Mnemonic == "pop") {
+		// GNU as and older versions of LLVM take 8 bytes, LLVM 18 takes 2
+		return refuse(q.Form, "assemblers differ in the size; pushq and popq say it")
+	}
 	if n := m.form.push; n != 0 {
 		b.access(asm.Mem{Base: reg.RSP, Disp: -int64(n)}, n*8, write)
 		if len(ops) == 1 {

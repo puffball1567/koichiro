@@ -369,6 +369,9 @@ var (
 
 // expected gives the reason why the tables refuse what an assembler accepts, or nothing.
 func expected(mnemonic, shape, reason string) string {
+	if (mnemonic == "push" || mnemonic == "pop") && shape == "fs" && strings.Contains(reason, "assemblers differ") {
+		return "a segment register without a size"
+	}
 	at := func(names, shapes string) bool {
 		return slices.Contains(strings.Fields(names), mnemonic) && regexp.MustCompile("^("+shapes+")$").MatchString(shape)
 	}
