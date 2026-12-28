@@ -8,6 +8,12 @@
 #define OUT KX_SYM(kx_out)
 #define LEVEL KX_SYM(kx_level)
 
+// An instruction may change fs, which has the data of the thread on Linux. macOS does not use fs, and
+// does not let a program read or write its base.
+#if !defined(__APPLE__)
+#define KEEPS_FS
+#endif
+
     .text
 
     .globl KX_SYM(kx_run)
@@ -35,8 +41,10 @@ KX_SYM(kx_run):
     stmxcsr 160(%rsp)
     fnstcw 164(%rsp)
     movq %rsp, host_rsp(%rip)
+#if defined(KEEPS_FS)
     rdfsbase %rax
     movq %rax, host_fs(%rip)
+#endif
     fxrstor IN+KX_FX(%rip)
     movl LEVEL(%rip), %eax
     cmpl $1, %eax
@@ -121,8 +129,10 @@ KX_SYM(kx_recover):
     movq host_rsp(%rip), %rsp
     cld
 restore:
+#if defined(KEEPS_FS)
     movq host_fs(%rip), %rax
     wrfsbase %rax
+#endif
     fninit
     cmpl $0, LEVEL(%rip)
     je 1f
@@ -155,8 +165,10 @@ restore:
     .p2align 3
 host_rsp:
     .quad 0
+#if defined(KEEPS_FS)
 host_fs:
     .quad 0
+#endif
 
 #if defined(__ELF__)
     .section .note.GNU-stack, "", %progbits
