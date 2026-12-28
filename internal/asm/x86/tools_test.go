@@ -332,7 +332,8 @@ func (g generator) instruction() string {
 		return g.pick("movzbl ", "movsbl ") + g.memory("") + ", " + g.general(32)
 	case 6:
 		k := g.pick("xmm", "ymm", "zmm")
-		return "vaddps " + g.pick(g.vector(k), g.memory("")) + ", " + g.vector(k) + ", " + g.vector(k) + zero()
+		// no addition: newer versions of clang swap its operands where that is shorter
+		return "vsubps " + g.pick(g.vector(k), g.memory("")) + ", " + g.vector(k) + ", " + g.vector(k) + zero()
 	case 7:
 		return "vaddpd " + g.memory("") + "{1to8}, " + g.vector("zmm") + ", " + g.vector("zmm") + zero()
 	case 8:

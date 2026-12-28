@@ -4,3 +4,5 @@ internal/cfront/testdata/* -text
 internal/asm/** text=auto eol=lf
 tests/asm/** text=auto eol=lf
 testdata/assembly/* text=auto eol=lf
+# Copied unmodified; MANIFEST has the checksums.
+third_party/xed/** -text
