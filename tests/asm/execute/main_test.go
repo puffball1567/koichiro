@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/puffball1567/koichiro/internal/asm"
+	x86reg "github.com/puffball1567/koichiro/internal/asm/x86/reg"
 )
 
 func runOwn(t *testing.T, cases []Case) []Result {
@@ -157,8 +158,35 @@ func TestLeftOut(t *testing.T) {
 		{asm.ARM64, form("msr", "nzcv"), false}, {asm.ARM64, form("msr", "tpidr_el0"), true},
 		{asm.ARM64, form("dc", "zva"), false}, {asm.ARM64, form("dc", "ivac"), true},
 	} {
-		if reason, out := leftOut(c.arch, c.form); out != c.out {
+		if reason, out := leftOut(asm.Target{Arch: c.arch, OS: asm.Linux}, c.form); out != c.out {
 			t.Errorf("%s: left out %v (%s)", c.form.Mnemonic, out, reason)
+		}
+	}
+}
+
+// On macOS, and only there, what changes gs is not run; what reads it is.
+func TestLeftOutOnMacOS(t *testing.T) {
+	gs := asm.Operand{Kind: asm.OperandReg, Reg: asm.RegUse{Reg: x86reg.GS, Bits: 16}}
+	fs := asm.Operand{Kind: asm.OperandReg, Reg: asm.RegUse{Reg: x86reg.FS, Bits: 16}}
+	ax := asm.Operand{Kind: asm.OperandReg, Reg: asm.RegUse{Reg: x86reg.RAX, Bits: 16}}
+	for _, c := range []struct {
+		form asm.Form
+		out  bool
+	}{
+		{asm.Form{Mnemonic: "lgs", Dialect: asm.Intel, Operands: []asm.Operand{ax}}, true},
+		{asm.Form{Mnemonic: "popw", Dialect: asm.ATT, Operands: []asm.Operand{gs}}, true},
+		{asm.Form{Mnemonic: "movw", Dialect: asm.ATT, Operands: []asm.Operand{ax, gs}}, true},
+		{asm.Form{Mnemonic: "mov", Dialect: asm.Intel, Operands: []asm.Operand{gs, ax}}, true},
+		{asm.Form{Mnemonic: "movw", Dialect: asm.ATT, Operands: []asm.Operand{gs, ax}}, false},
+		{asm.Form{Mnemonic: "mov", Dialect: asm.Intel, Operands: []asm.Operand{ax, gs}}, false},
+		{asm.Form{Mnemonic: "pushw", Dialect: asm.ATT, Operands: []asm.Operand{gs}}, false},
+		{asm.Form{Mnemonic: "popw", Dialect: asm.ATT, Operands: []asm.Operand{fs}}, false},
+	} {
+		for _, os := range []asm.OS{asm.Linux, asm.Darwin, asm.Windows} {
+			_, out := leftOut(asm.Target{Arch: asm.X8664, OS: os}, c.form)
+			if want := c.out && os == asm.Darwin; out != want {
+				t.Errorf("%s %v on %v: left out %v", c.form.Mnemonic, c.form.Operands, os, out)
+			}
 		}
 	}
 }
@@ -167,7 +195,7 @@ func TestLeftOut(t *testing.T) {
 func TestPlans(t *testing.T) {
 	for _, target := range []asm.Target{{Arch: asm.X8664, OS: asm.Linux}, {Arch: asm.ARM64, OS: asm.Linux}, {Arch: asm.ARM64, OS: asm.Windows}} {
 		for _, c := range ownCases(target.Arch) {
-			if _, out := leftOut(target.Arch, c.Form); out {
+			if _, out := leftOut(target, c.Form); out {
 				continue
 			}
 			p, err := makePlan(c, target)

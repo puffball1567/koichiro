@@ -8,6 +8,14 @@ and the JSON output may change in any minor version.
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-28
+
+What koichiro checks and reports is the same as in 0.6.2.
+
+### Fixed
+
+- The tests that compare the effects of x86-64 instructions with what processors do run on Intel Macs too.
+
 ## [0.6.2] - 2026-12-28
 
 ### Added
@@ -864,7 +872,8 @@ which checks ran on which functions, and what a result without findings rests on
 having checked it.
 
 [#48]: https://github.com/puffball1567/koichiro/issues/48
-[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.6.2...HEAD
+[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.6.3...HEAD
+[0.6.3]: https://github.com/puffball1567/koichiro/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/puffball1567/koichiro/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/puffball1567/koichiro/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/puffball1567/koichiro/compare/v0.5.6...v0.6.0

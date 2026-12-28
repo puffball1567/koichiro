@@ -11,7 +11,7 @@ import (
 )
 
 // Version is the version of koichiro.
-const Version = "0.6.2"
+const Version = "0.6.3"
 
 func severity(s engine.Severity) string {
 	switch s {

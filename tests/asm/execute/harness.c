@@ -281,9 +281,10 @@ struct outcome {
 static volatile int running;
 static volatile struct outcome last;
 
-// Notes a fault and says whether it was one of the instruction under test.
+// Notes a fault and says whether it was one of the instruction under test. A second one in the same run
+// is of the harness, on its way back from the first: to go on from there again would never end.
 static int note_fault(enum fault fault, u64 address, u64 pc) {
-    if (!running)
+    if (!running || last.fault != NONE)
         return 0;
     last.fault = fault;
     last.address = address;
@@ -1051,6 +1052,7 @@ int main(int argc, char **argv) {
     find_memory();
     catch_faults();
     printf("{\"vectorBytes\":%d,\"level\":%d,\"page\":%d}\n", vector_bytes, kx_level, (int)page);
+    fflush(stdout); // before an instruction that may never end
     for (int i = from; i < kx_item_count; i++)
         examine(i);
     return 0;

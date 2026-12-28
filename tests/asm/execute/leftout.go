@@ -5,6 +5,7 @@ import (
 
 	"github.com/puffball1567/koichiro/internal/asm"
 	armreg "github.com/puffball1567/koichiro/internal/asm/arm64/reg"
+	x86reg "github.com/puffball1567/koichiro/internal/asm/x86/reg"
 )
 
 const (
@@ -45,9 +46,13 @@ var armLeftOut = map[string]string{
 }
 
 // leftOut says why an instruction is not run, if it is not.
-func leftOut(arch asm.Arch, f asm.Form) (string, bool) {
+func leftOut(target asm.Target, f asm.Form) (string, bool) {
+	// macOS finds the data of the thread through gs, and gives no way to put its base back.
+	if target.Arch == asm.X8664 && target.OS == asm.Darwin && loadsGS(f) {
+		return process, true
+	}
 	list := x86LeftOut
-	if arch == asm.ARM64 {
+	if target.Arch == asm.ARM64 {
 		list = armLeftOut
 		word := func(n int) string {
 			if n < len(f.Operands) {
@@ -84,4 +89,19 @@ func leftOut(arch asm.Arch, f asm.Form) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// loadsGS says whether an instruction of x86-64 gives the segment register gs a value.
+func loadsGS(f asm.Form) bool {
+	if strings.HasPrefix(f.Mnemonic, "lgs") {
+		return true
+	}
+	if !strings.HasPrefix(f.Mnemonic, "pop") && !strings.HasPrefix(f.Mnemonic, "mov") || len(f.Operands) == 0 {
+		return false
+	}
+	to := f.Operands[0]
+	if f.Dialect == asm.ATT {
+		to = f.Operands[len(f.Operands)-1]
+	}
+	return to.Kind == asm.OperandReg && to.Reg.Reg == x86reg.GS
 }
