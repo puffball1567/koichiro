@@ -1,6 +1,7 @@
 package koir
 
 import (
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -105,4 +106,10 @@ func memberName(fieldName string) string {
 	name := []rune(strings.ReplaceAll(fieldName, "ID", "Id"))
 	name[0] = unicode.ToLower(name[0])
 	return string(name)
+}
+
+// Types returns the struct type of every object a description can hold, in the order of their names.
+// Each exported field is a member.
+func Types() []reflect.Type {
+	return slices.SortedFunc(maps.Keys(shapes), func(a, b reflect.Type) int { return strings.Compare(a.Name(), b.Name()) })
 }

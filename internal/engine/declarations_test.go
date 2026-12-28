@@ -2,6 +2,7 @@ package engine
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -64,6 +65,27 @@ func TestDeclarations(t *testing.T) {
 	}
 	if all[1].Err != unread || all[2].Err == nil || all[2].Functions != nil {
 		t.Errorf("%+v, %+v", all[1], all[2])
+	}
+}
+
+// Contracts in one comment are read one by one, each with its own argument.
+func TestContractsInOneComment(t *testing.T) {
+	d := leaking("")
+	d.Functions[0].Parameters = ir.Arguments{{Name: "q", ID: "q"}, {Name: "r", ID: "r"}}
+	d.Comments = []ir.Comment{{Line: 2, Text: "/* @owns @borrows(q),\n * @frees(r) */"}}
+	all := Declarations([]Input{{Path: "a", Description: d}})
+	var got []string
+	for _, c := range all[0].Contracts {
+		got = append(got, c.Effect+"("+c.Param+")")
+	}
+	slices.Sort(got)
+	if want := []string{"@borrows(q)", "@frees(r)", "@owns()"}; all[0].Err != nil || !slices.Equal(got, want) {
+		t.Errorf("%v, not %v (%v)", got, want, all[0].Err)
+	}
+
+	d.Comments[0].Text = "// @borrows(q) @unique(r)"
+	if err := Declarations([]Input{{Path: "a", Description: d}})[0].Err; err == nil || !strings.Contains(err.Error(), "@unique") {
+		t.Errorf("an annotation that is not read in a description is not refused: %v", err)
 	}
 }
 

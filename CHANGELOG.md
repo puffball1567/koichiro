@@ -8,6 +8,26 @@ and the JSON output may change in any minor version.
 
 ## [Unreleased]
 
+## [0.6.4] - 2026-12-29
+
+### Added
+
+- **`koichiro-c --emit=publish` writes descriptions that can be handed out beside a binary.** Internal names,
+  paths and texts of the C source are replaced by serial symbols; the functions of the headers given with `--public` keep their names.
+  `--names=FILE` writes the originals to a separate file, which is not to be handed out. The findings
+  are the same as for the full description. Control flow, line numbers, sizes and the calls to external functions stay visible, and
+  a published description is no proof that it belongs to a binary. See
+  [Publishing a description](docs/ir_interchange.md#publishing-a-description). Without the option the output is as before.
+
+### Fixed
+
+- **Several contracts in one comment were misread.** Of `// @owns @borrows(p)` only the first was read, and with the
+  argument of the second, so that `@owns` said nothing about the result: a caller that lost it was not
+  reported. Each contract is now read with its own argument, also behind a comma and on the next line of a block
+  comment. Of `@borrows(a) @borrows(b)` the second counts too. Code with such comments can get new findings.
+- `// @owns the result (see p)`: parentheses in the words after `@owns`, `@must_use`, `@nothrow` and `@longjmps` were
+  taken for their argument.
+
 ## [0.6.3] - 2026-12-28
 
 What koichiro checks and reports is the same as in 0.6.2.
@@ -872,7 +892,8 @@ which checks ran on which functions, and what a result without findings rests on
 having checked it.
 
 [#48]: https://github.com/puffball1567/koichiro/issues/48
-[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.6.3...HEAD
+[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.6.4...HEAD
+[0.6.4]: https://github.com/puffball1567/koichiro/compare/v0.6.3...v0.6.4
 [0.6.3]: https://github.com/puffball1567/koichiro/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/puffball1567/koichiro/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/puffball1567/koichiro/compare/v0.6.0...v0.6.1

@@ -1,6 +1,9 @@
 package engine
 
-import "github.com/puffball1567/koichiro/internal/ir"
+import (
+	"github.com/puffball1567/koichiro/internal/ir"
+	"github.com/puffball1567/koichiro/internal/share"
+)
 
 // Declared is what one file declares, in its description and in the comments that come with it.
 type Declared struct {
@@ -48,4 +51,31 @@ func declarations(in Input, known callContracts) Declared {
 			IsStatic: fn.IsStatic, OwnsReturn: fn.ownsReturn, ParamContracts: fn.ParamContracts})
 	}
 	return d
+}
+
+// Missing returns for each file of a run what the other files declare about the functions it has only a
+// prototype of. prototypes holds the identities of those for each file read from source, and nil for a
+// description, which is not read again.
+func Missing(inputs []Input, prototypes [][]string) []share.Contracts {
+	var pool share.Pool
+	declared := Declarations(inputs)
+	for i, d := range declared {
+		if d.Err != nil {
+			continue
+		}
+		var functions []share.Function
+		if !inputs[i].FromSource {
+			for _, f := range d.Functions {
+				functions = append(functions, share.Function(f))
+			}
+		}
+		pool.Add(d.Contracts, d.Resources, d.DeepFrees, functions)
+	}
+	missing := make([]share.Contracts, len(inputs))
+	for i, d := range declared {
+		if d.Err == nil && inputs[i].FromSource {
+			missing[i] = pool.Missing(d.Contracts, d.Resources, prototypes[i])
+		}
+	}
+	return missing
 }

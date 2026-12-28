@@ -201,7 +201,8 @@ copies the comments of the source, and writes a call as a call:
 ```
 
 `comments` holds each comment with its first line, with or without its delimiters. One that begins
-with an annotation is read as in C: a contract belongs to the function at or just below it, also to
+with an annotation is read as in C, with further contracts directly after a contract
+(`@owns @borrows(p)`): a contract belongs to the function at or just below it, also to
 one of `imports` that gives its `parameters`; `@koichiro file` adopts the file. These are read:
 `@koichiro`, `@spatial`, `@threadsafe`, `@initcheck`, `@typecheck`, `@refcheck`, `@mem`,
 `@allocator`, `@contract`, `@frees`, `@borrows`, `@moves`, `@adopts`, `@owns`, `@must_use`,
@@ -556,6 +557,78 @@ a function of another analysed file among its `alloc` entries has to declare a `
 matches what that function's definition returns: `"alloc": ["make_node"], "free": ["delete"]`
 against a C definition that returns `malloc`ed memory is `DEALLOCATOR_MISMATCH`, reported at
 the resource's `line`.
+
+## Publishing a description
+
+A vendor can hand out descriptions beside a binary, so that customers check their own code together
+with what the functions of the library do. The full description is not made for that: it holds the
+names, the paths and some of the texts of the source. `--emit=publish` writes one without them. It
+reads C; C++ is refused.
+
+```sh
+koichiro-c --emit=publish --public=include/vendor.h --names=map.json -o vendor.koir.json src/vendor.c
+koichiro-c --emit=publish --public=include/vendor.h --names=map.json -o vendor-ir src/a.c src/b.c -- -Iinclude
+```
+
+A description is about one source. For several, `-o` names a directory, and it gets `1.koir.json`,
+`2.koir.json` and so on in the order of the sources. Give all sources of a library in one run: they are read
+together, so a contract in one holds for the callers in the others, and a name becomes the same symbol
+in all of them. `--emit=full` is the description this document is about, and the default.
+
+| option | |
+|---|---|
+| `--public=HEADER` | a header that is handed out as well; can be given several times. At least one source has to include it |
+| `--names=FILE` | gets the original of each symbol, to read the findings of a customer. **Keep it to yourself.** Without the option no such file is written, and a note says so |
+| `-o OUT` | required. The name of the output is a part of the symbols of functions, as in `n5.vendor`, so that those of two libraries are never taken for each other |
+
+### What is hidden
+
+- The names of functions that no public header declares, whether they are `static` or not.
+- The names of all variables, parameters, struct members, labels, locks and resources, and the
+  expressions made of them. Each becomes a symbol with a serial number (`n1`, `n2`, ...). The numbers follow
+  the order of the code, not that of the names, and are no hashes that could be guessed.
+- Paths, positions in the text, author notes, strings, and the constant arguments of calls.
+
+### What stays visible
+
+- **The shape of the code**: the number of functions, the branches, loops and calls of each, what it allocates,
+  releases, reads and writes, the lines all this is in, and which contracts are declared.
+- The names of the functions in the public headers, of the resources declared there, and of the struct
+  members those headers contain where a contract of a public function names them (`@frees(b->data)`).
+- The names of the functions that are called in the C library, in other system headers (`-isystem`) and
+  in public headers. `main` keeps its name as well.
+- Numbers the checks compare: sizes, bounds, offsets, limits, steps, and the values of `case` labels and of tags.
+- Where the same symbol is used for the same thing.
+
+### What is refused
+
+Nothing is written, and the exit status is 2, when
+
+- a **public function has a pointer parameter without a contract**. Who has only the description could not
+  tell what the function does with it. The message gives the function, the parameter and the
+  position, and the annotations to choose from: `@borrows(p)`, `@frees(p)`, `@moves(p)`, `@adopts(p)`, or
+  `@owns(*p)` for a pointer through which the caller receives an object. Pointers to functions and `va_list` need none.
+- a function is used that the given sources do not define and that neither a public nor a system
+  header declares. It may be internal, so its name is not handed out silently.
+- the description has a member or a word this mode has no rule for.
+- the result, which is read again and searched, still holds a name, a path or a string of the source.
+  Words of the format do not count as such: a variable `op` does not collide with the member `op`.
+- the output or the map would be written over a file that is read, the map would be among the files
+  that are handed out, or the directory holds files this run does not write.
+
+A public function that returns a pointer without `@owns` is only noted: callers are told that they have nothing to
+release, and there is no annotation that says so expressly.
+
+### What a published description is not
+
+- **It is no proof that it belongs to a binary.** Nothing in it is computed from one. Whoever receives
+  it relies on the vendor for that, as for the contracts in the header.
+- It is not input for the configured checks: `--effects` is refused with `--emit=publish`. `--safety`
+  compares the [effect facts](#effect-facts) with the files they were taken from and needs at least one, and a
+  published description names none.
+
+The checks report the same findings, with the same codes at the same lines, as for the full description.
+Messages show symbols, and in some of them the symbol of a longer text where the full one shows a short name.
 
 ## Effect facts
 
