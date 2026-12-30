@@ -793,12 +793,17 @@ func (ctx *fnCtx) trackLoopOwners(body clang.CXCursor) {
 	outerLocal := func(e clang.CXCursor, loopStart int) (result string) {
 
 		v := unwrap(e)
+		key := clang.ReferencedUsr(v)
+		if root, _, arrow, ok := member(v); ok && !arrow { // a member or an element of one
+			key = ctx.fieldPath(v).key
+			v = root
+		}
 		if clang.Clang_getCursorKind(v) != clang.CkDeclRefExpr {
 			return ""
 		}
 		d := clang.Clang_getCursorReferenced(v)
 		if clang.Clang_getCursorKind(d) == clang.CkVarDecl && clang.HasAutomaticStorage(d) && clang.StartOffset(d) < loopStart {
-			return clang.ReferencedUsr(v)
+			return key
 		}
 		return result
 	}
@@ -816,6 +821,17 @@ func (ctx *fnCtx) trackLoopOwners(body clang.CXCursor) {
 				owned := clang.Clang_getCursorKind(rhs) == clang.CkCallExpr && has(ctx.returnContracts, clang.Spelling(rhs)) && ctx.returnContracts[clang.Spelling(rhs)].kind == rcOwned
 				if (owned || ctx.allocatedResource(rhs, "", 0).allocates) && ctx.binOperator(n) == "=" {
 					incl(&held.allocated, outerLocal(kids[0], loopStart))
+					if to := unwrap(kids[0]); clang.Clang_getCursorKind(to) == clang.CkDeclRefExpr {
+						incl(&held.made, clang.ReferencedUsr(to))
+					}
+				} else if clang.Clang_getCursorKind(rhs) == clang.CkDeclRefExpr && clang.IsPointerType(rhs) && ctx.binOperator(n) == "=" {
+					if to := outerLocal(kids[0], loopStart); to != "" {
+						held.given = append(held.given, [2]string{to, clang.ReferencedUsr(rhs)})
+					}
+				}
+			} else if k == clang.CkVarDecl && len(kids) > 0 {
+				if init := unwrap(kids[len(kids)-1]); ctx.ownedResult(init).owned || ctx.allocatedResource(init, "", 0).allocates {
+					incl(&held.made, clang.Usr(n))
 				}
 			} else if k == clang.CkCXXDeleteExpr || k == clang.CkCallExpr && has(ctx.deallocators, clang.Spelling(n)) {
 				for _, arg := range kids {
@@ -828,9 +844,17 @@ func (ctx *fnCtx) trackLoopOwners(body clang.CXCursor) {
 			for _, ch := range kids {
 				walk(ctx, ch, clang.StartOffset(n), &inside)
 			}
+			for _, g := range inside.given { // `p = make(); …; q = p;`
+				if has(inside.made, g[1]) {
+					incl(&inside.allocated, g[0])
+				}
+			}
 			for _, key := range sortedKeys(both(inside.allocated, inside.released)) {
 				if len(key) > 0 {
 					put(&ctx.tracked, key, true)
+				}
+				if base, _, part := strings.Cut(key, "::"); part {
+					incl(&ctx.fieldBaseVars, base)
 				}
 			}
 		} else {
@@ -1113,11 +1137,17 @@ func lowerFunction(ctx *fnCtx, c clang.CXCursor) func_ {
 	// `@owns(p)` / `@owns(*p)` out-params
 	ctx.ownsOutParams = map[string]string{}
 	ctx.outStored = set[string]{}
+	ctx.outNames = map[string]string{}
 	for _, el4_ := range get(ctx.ownsOut, fnKey, []tIdxAccessor{}) {
 		idx := el4_.idx
 		acc := el4_.accessor
 		if idx < len(params) {
 			put(&ctx.ownsOutParams, params[idx].key, acc)
+			put(&ctx.outNames, params[idx].key, params[idx].name)
+			if acc == "*" && !slices.ContainsFunc(get(ctx.bodyContracts, fnKey, []tIdxInstrAccessor{}), func(c tIdxInstrAccessor) bool { return c.idx == idx && c.accessor == "*" }) {
+				// nothing is handed in through it
+				fn.body = append(fn.body, emit(ikSetNull, clang.StartLine(c), "*"+params[idx].name, "", 0, params[idx].key+"::*", "", 0, "", 0))
+			}
 		}
 	}
 	for _, el5_ := range get(ctx.bodyContracts, fnKey, []tIdxInstrAccessor{}) {
@@ -1287,17 +1317,29 @@ func lowerFunction(ctx *fnCtx, c clang.CXCursor) func_ {
 			names = slices.Clone(get(ctx.uniqueParams, clang.Spelling(c), []string{}))
 		}
 		var borrowed []string
+		var parts []tKeyDisp
 		for _, el10_ := range get(ctx.bodyContracts, fnKey, []tIdxInstrAccessor{}) {
 			idx := el10_.idx
 			instr := el10_.instr
 			accessor := el10_.accessor
-			if instr == ikBorrow && len(accessor) == 0 && idx < len(params) {
-				borrowed = append(borrowed, params[idx].name)
+			if instr != ikBorrow || idx >= len(params) {
+				continue
+			}
+			if p := params[idx]; accessor == "" {
+				borrowed = append(borrowed, p.name)
+			} else if accessor == "*" {
+				parts = append(parts, tKeyDisp{p.key + "::*", "*" + p.name})
+			} else {
+				sep := "->"
+				if strings.HasPrefix(accessor, "[") {
+					sep = ""
+				}
+				parts = append(parts, tKeyDisp{p.key + "::" + accessor, p.name + sep + accessor})
 			}
 		}
 		ctx.asmKept = nil
 		keptChecks = func(outp *[]*stmt) {
-			ctx.keptEscapes(c, body, names, borrowed, outp)
+			ctx.keptEscapes(c, body, names, borrowed, parts, outp)
 			ctx.keptPassedOn(body, outp)
 		}
 		keptChecks(&keptFound)

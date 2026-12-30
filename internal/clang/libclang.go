@@ -484,7 +484,10 @@ const (
 	CkCXXTryStmt          = 224
 	CkConditionalOperator = 116
 	CkSizeOfExpr          = 136
+	CkCompoundLiteralExpr = 118
 	CkInitListExpr        = 119
+	CkStmtExpr            = 121
+	CkGenericSelection    = 122
 	CkLambdaExpr          = 144
 	CkCXXForRangeStmt     = 225
 	CkCXXDeleteExpr       = 135

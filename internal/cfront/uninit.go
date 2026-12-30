@@ -33,6 +33,22 @@ func (ctx *fnCtx) isNullLit(c clang.CXCursor) bool {
 	return false
 }
 
+// nullTested is nullCondTarget for a member at any depth, or behind a pointer to a local variable.
+func (ctx *fnCtx) nullTested(c clang.CXCursor) tKeyDisp {
+	if clang.Clang_getCursorKind(c) != clang.CkDeclRefExpr {
+		if at := ctx.fieldPath(c); ctx.tracked[at.key] {
+			return at
+		}
+		if at := ctx.addrStoreTarget(c); at.has {
+			return tKeyDisp{at.key, at.disp}
+		}
+		if at := ctx.pointeeSlot(c); ctx.tracked[at.key] {
+			return at
+		}
+	}
+	return nullCondTarget(c)
+}
+
 func nullCondTarget(c clang.CXCursor) tKeyDisp {
 	// The handle a null test is ABOUT: a plain variable, or a one-level field path
 	// (`b->blob`, `arr[2]`) — which the engine tracks under exactly the same kind of key, so
@@ -149,6 +165,13 @@ func (ctx *fnCtx) parsePredCond(cond clang.CXCursor, s *stmt) {
 // so the engine can narrow the branch. Anything else leaves condKey empty (no narrowing).
 func (ctx *fnCtx) parseNullCond(cond clang.CXCursor, s *stmt) {
 	cu := unwrap(cond)
+	if v, ok := ctx.valueOf(cu); ok {
+		cu = v
+	}
+	nullCondTarget := func(c clang.CXCursor) tKeyDisp {
+		v, _ := ctx.valueOf(c)
+		return ctx.nullTested(v)
+	}
 	k := clang.Clang_getCursorKind(cu)
 	direct := nullCondTarget(cu)
 	if len(direct.key) > 0 {
@@ -156,13 +179,10 @@ func (ctx *fnCtx) parseNullCond(cond clang.CXCursor, s *stmt) {
 		s.condDisp = direct.disp
 		s.condThenNonNull = true
 	} else if k == clang.CkUnaryOperator && ctx.firstTokenSpelling(cu) == "!" {
-		kids := collectChildren(cu)
-		if len(kids) >= 1 {
-			o := nullCondTarget(unwrap(kids[0]))
-			if len(o.key) > 0 {
-				s.condKey = o.key
-				s.condDisp = o.disp
-				s.condThenNonNull = false
+		if kids := collectChildren(cu); len(kids) >= 1 {
+			inner := &stmt{}
+			if ctx.parseNullCond(kids[0], inner); len(inner.condKey) > 0 {
+				s.condKey, s.condDisp, s.condThenNonNull = inner.condKey, inner.condDisp, !inner.condThenNonNull
 			}
 		}
 	} else if k == clang.CkBinaryOperator {
@@ -200,6 +220,13 @@ func (ctx *fnCtx) parseNullCond(cond clang.CXCursor, s *stmt) {
 // `negated` tracks whether we are under a `!`, which swaps the branches.
 func (ctx *fnCtx) collectNonNullFacts(cond clang.CXCursor, s *stmt, negated bool) {
 	cu := unwrap(cond)
+	if v, ok := ctx.valueOf(cu); ok {
+		cu = v
+	}
+	nullCondTarget := func(c clang.CXCursor) tKeyDisp {
+		v, _ := ctx.valueOf(c)
+		return ctx.nullTested(v)
+	}
 	k := clang.Clang_getCursorKind(cu)
 	add_ := func(key string, disp string, onThen bool) {
 

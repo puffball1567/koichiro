@@ -160,7 +160,7 @@ Each statement is an object with an `op` and a `line`.
 | `interior` | `dst`, `src`, optional `offset` | `dst` points into what `src` names, `offset` bytes from its start; without `offset`, at an unknown place |
 | `stackAddress` | `var` | `var` now points to a local variable of the function |
 | `setNull` | `var` | `var` is now null |
-| `rebind` | `var` | `var` now holds a value the description does not follow |
+| `rebind` | `var`, optional `released` | `var` now holds a value the description does not follow. `"released": true`: only where what `var` names was released or handed over before, for a member of an object given to a function that may store something else in it |
 | `releaseUnaccounted` | `var` | `var` is released, and the front end cannot tell where its value comes from. Always reported. `var` is left out where the release is of an expression |
 | `nullable` | `var` | `var` may be null from here on: a `deref` needs a null test first |
 | `nonNull` | `var` | `var` is not null here, as the source asserts |

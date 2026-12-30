@@ -1,6 +1,5 @@
 /* Analysis input only (never compiled or run): ownership handed on one variable per
-   iteration. A short chain converges within the loop analysis limit; a long one does not,
-   and must then be refused rather than judged from an incomplete view. */
+   iteration. Every object is released once, however long the chain is. */
 #include <stdlib.h>
 int hand_on_6(int k) {
   /* @mem demo::b0 { free: free, owner: p0 } */

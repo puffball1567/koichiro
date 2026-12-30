@@ -51,6 +51,13 @@ var cBinaryOps = []string{"=", "==", "!=", "<", ">", "<=", ">=", "+", "-", "*", 
 // valid extent for the assignment, which then tokenises to nothing. In that case only the
 // tokens from the start of the left operand to the start of the right one are read — the
 // operator lies between them.
+// tokensBetween reads the tokens of the checked file between two offsets.
+func (ctx *fnCtx) tokensBetween(first, last int, toks *[]clang.CXToken, n *uint32) {
+	from := clang.Clang_getLocationForOffset(ctx.tu, clang.MainFile, uint32(first))
+	to := clang.Clang_getLocationForOffset(ctx.tu, clang.MainFile, uint32(last))
+	tokenize(ctx.tu, clang.Clang_getRange(from, to), toks, n)
+}
+
 func (ctx *fnCtx) binOperator(c clang.CXCursor) (result string) {
 	kids := collectChildren(c)
 	if len(kids) < 2 {
@@ -70,6 +77,10 @@ func (ctx *fnCtx) binOperator(c clang.CXCursor) (result string) {
 		tokenize(ctx.tu, clang.Clang_getRange(clang.Clang_getRangeStart(clang.Clang_getCursorExtent(kids[0])), rhsLoc), &toks, &n)
 	} else {
 		tokenize(ctx.tu, ext, &toks, &n)
+		if n == 0 && rhsStart > lhsEnd {
+			// one side is written by a macro (`NULL == p`): the operator stands between the two
+			ctx.tokensBetween(lhsEnd, rhsStart, &toks, &n)
+		}
 	}
 	arr := toks
 	if rhsStart > lhsEnd {

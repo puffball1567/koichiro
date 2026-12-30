@@ -397,8 +397,11 @@ func (ctx *fnCtx) emitDistinctChecks(call clang.CXCursor, callee string, line in
 // not be stored where it outlives the call — a global, a field, or through another pointer.
 // Leaves in `ctx.curKept` the variables that hold such a pointer, for the check of what the
 // body passes on to other functions.
-func (ctx *fnCtx) keptEscapes(fn clang.CXCursor, body clang.CXCursor, unique []string, borrowed []string, outp *[]*stmt) {
+func (ctx *fnCtx) keptEscapes(fn clang.CXCursor, body clang.CXCursor, unique []string, borrowed []string, parts []tKeyDisp, outp *[]*stmt) {
 	ctx.curKept = map[string]tParamBorrow{}
+	for _, part := range parts {
+		put(&ctx.curKept, part.key, tParamBorrow{part.disp, true})
+	}
 	for _, p := range collectChildren(fn) {
 		if clang.Clang_getCursorKind(p) != clang.CkParmDecl {
 			continue
@@ -463,8 +466,8 @@ func (ctx *fnCtx) keptEscapes(fn clang.CXCursor, body clang.CXCursor, unique []s
 	for grown {
 		grown = false
 		for _, st := range stores {
-			r := ctx.ptrRoot2(st.value)
-			if r.kind != 'P' || !has(ctx.curKept, r.key) {
+			r, ok := ctx.keptIn(st.value)
+			if !ok {
 				continue
 			}
 			lt := localTarget(ctx, st)
@@ -475,8 +478,8 @@ func (ctx *fnCtx) keptEscapes(fn clang.CXCursor, body clang.CXCursor, unique []s
 		}
 	}
 	for _, st := range stores {
-		r := ctx.ptrRoot2(st.value)
-		if r.kind != 'P' || !has(ctx.curKept, r.key) {
+		r, ok := ctx.keptIn(st.value)
+		if !ok {
 			continue
 		}
 		if len(localTarget(ctx, st)) == 0 {

@@ -318,9 +318,12 @@ type SetNull struct {
 	Var Var
 }
 
-// Rebind: Var now holds a value the description does not follow.
+// Rebind: Var now holds a value the description does not follow. With Released, only where what it
+// names was released: a function that was given the object Var is a member of may have stored
+// something else there.
 type Rebind struct {
-	Var Var
+	Var      Var
+	Released bool
 }
 
 // ReleaseUnaccounted: Var is released, and the front end cannot tell where its value comes from.

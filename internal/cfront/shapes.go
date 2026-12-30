@@ -1011,6 +1011,8 @@ type tOrderMemberValue = struct {
 }
 
 type tAllocatedReleased = struct {
+	made      set[string] // variables that get an object in the loop
+	given     [][2]string // a variable or member, and the variable stored in it
 	allocated set[string]
 	released  set[string]
 }

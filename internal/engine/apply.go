@@ -137,9 +137,18 @@ func (a *analyzer) applyInstr(s *stmt, st stateMap, nst nullState) {
 		if has(a.varOrigin, keyA(s)) && st[a.varOrigin[keyA(s)]].has(asFreed) {
 			a.nulledByRelease[keyA(s)] = true
 		}
+		if nst[keyA(s)] != nkNull && strings.Contains(keyA(s), "::") {
+			a.fieldOverwriteLeak(keyA(s), st)
+		}
 		nst[keyA(s)] = nkNull
 		delete(a.varOrigin, keyA(s))
 	case ikRebind:
+		if s.off == 1 {
+			o, bound := a.varOrigin[keyA(s)]
+			if !bound || !st[o].has(asFreed) && !st[o].has(asMoved) {
+				return
+			}
+		}
 		delete(a.varOrigin, keyA(s))
 		delete(a.interiorVar, keyA(s))
 		delete(a.movedHandles, keyA(s))
@@ -163,6 +172,9 @@ func (a *analyzer) applyInstr(s *stmt, st stateMap, nst nullState) {
 			delete(a.removedHandles, keyA(s))
 			delete(nst, keyA(s))
 			return
+		}
+		if n := len(a.diags); n > 0 && a.diags[n-1].Line == s.line && a.diags[n-1].Code == "USE_AFTER_FREE" {
+			return // the read of the link was reported already
 		}
 		if has(a.removedHandles, keyB(s)) {
 			a.addDiag(s.line, "USE_AFTER_FREE", "reads '"+s.b+"->"+s.cKey+"' after '"+s.b+"' was freed — save the next "+"element before releasing this one")
@@ -388,7 +400,7 @@ func (a *analyzer) applyInstr(s *stmt, st stateMap, nst nullState) {
 		delete(a.staleAfterRealloc, keyA(s))
 		delete(nst, keyA(s))
 		o := a.nextOrigin
-		a.nextOrigin++
+		a.nextOrigin += 2
 		held := false
 		for k, other := range a.varOrigin {
 			if other == o && k != keyA(s) {
@@ -399,6 +411,9 @@ func (a *analyzer) applyInstr(s *stmt, st stateMap, nst nullState) {
 			a.originRes[o] = s.b
 			a.originDecl[o] = s.line
 			a.leakOne(o, st, false)
+		}
+		if s.cKey == "" { // the elements of a list are one object
+			a.newObject(o, keyA(s), st)
 		}
 		a.varOrigin[keyA(s)] = o
 		a.interiorVar[keyA(s)] = false
@@ -413,8 +428,10 @@ func (a *analyzer) applyInstr(s *stmt, st stateMap, nst nullState) {
 		a.undeclaredResource(s)
 	case ikFieldAlloc:
 		a.fieldOverwriteLeak(keyA(s), st)
+		delete(nst, keyA(s))
 		o := a.nextOrigin
-		a.nextOrigin++
+		a.nextOrigin += 2
+		a.newObject(o, keyA(s), st)
 		a.varOrigin[keyA(s)] = o
 		a.interiorVar[keyA(s)] = false
 		a.originRes[o] = s.b
@@ -423,6 +440,7 @@ func (a *analyzer) applyInstr(s *stmt, st stateMap, nst nullState) {
 		a.fieldOrigins[o] = true
 		if len(s.cKey) > 0 && s.off == 1 {
 			a.fieldBase[o] = s.cKey
+			a.storedOrigins[o] = true
 		}
 		st[o] = asOwned
 		a.undeclaredResource(s)
@@ -444,6 +462,12 @@ func (a *analyzer) applyInstr(s *stmt, st stateMap, nst nullState) {
 				a.fieldBase[o] = s.cKey
 			}
 			if len(s.bKey) > 0 {
+				// the member holds what the variable does, null or not
+				if known, ok := nst[keyA(s)]; ok {
+					nst[s.bKey] = known
+				} else {
+					delete(nst, s.bKey)
+				}
 				a.varOrigin[s.bKey] = o
 				a.interiorVar[s.bKey] = a.interiorVar[keyA(s)]
 			}
@@ -486,7 +510,22 @@ func (a *analyzer) applyInstr(s *stmt, st stateMap, nst nullState) {
 				a.addDiag(s.line, "REALLOC_SELF_REASSIGN", "'"+s.a+"' is reallocated into itself (`"+s.a+" = realloc("+s.a+", …)`): if "+"realloc fails it returns NULL and overwrites the only handle to the original block, which "+"then leaks — and no later null-check can recover it (the handle is already gone). Assign "+"the result to a temporary and reconcile on success: `tmp = realloc("+s.a+", …); if "+"(tmp) "+s.a+" = tmp;` (or mark this @unsafe).")
 			}
 		} else {
+			o := a.nextOrigin
+			a.nextOrigin += 2 // also where nothing new is made, so that the numbers do not depend on it
 			if a.reallocUnsettled(keyB(s), s.b, s.line, "resized again") {
+				return
+			}
+			if !has(a.varOrigin, keyB(s)) && nst[keyB(s)] == nkNull && a.reallocated() != "" {
+				// `realloc(NULL, n)` allocates
+				a.newObject(o, keyA(s), st)
+				delete(nst, keyA(s))
+				delete(a.unknownOrigin, keyA(s))
+				a.varOrigin[keyA(s)] = o
+				a.interiorVar[keyA(s)] = false
+				a.originRes[o] = a.reallocated()
+				a.originDecl[o] = s.line
+				a.originDisp[o] = s.a
+				st[o] = asOwned
 				return
 			}
 			if !has(a.varOrigin, keyB(s)) {
@@ -588,7 +627,7 @@ func (a *analyzer) applyInstr(s *stmt, st stateMap, nst nullState) {
 			a.addDiag(s.line, "BORROW_OUTLIVES_OWNER", "use of '"+s.a+"' after its arena was destroyed")
 			return
 		}
-		isOwnedResource := cur.has(asOwned) && has(a.originRes, o) && !has(a.borrowedOrigins, o) && !has(a.arenaObjects, o) && !cur.has(asEscaped) && (!has(a.fieldOrigins, o) || has(a.fieldBase, o)) && !has(a.contractOrigins, o) && !a.interiorVar[keyA(s)]
+		isOwnedResource := cur.has(asOwned) && has(a.originRes, o) && !has(a.borrowedOrigins, o) && !has(a.arenaObjects, o) && !(cur.has(asEscaped) && cur.has(asMaybeFreed)) && (!has(a.fieldOrigins, o) || has(a.fieldBase, o)) && !has(a.contractOrigins, o)
 		if !isOwnedResource && cur.has(asMaybeFreed) {
 			mb := a.maybeFreedBy[o]
 			a.addDiag(s.line, "POSSIBLE_USE_AFTER_FREE", "use-after-free risk of '"+s.a+"': it may already have been freed by '"+mb.callee+"' at line "+strconv.Itoa(mb.line)+" (its body frees it, but has no "+a.cw("frees")+" contract, so the ownership transfer is unverifiable). Declare "+a.cw("frees")+" there if it takes "+"ownership (then this use is a confirmed bug to fix), or "+a.cw("borrows")+" if it does not.")
@@ -663,7 +702,7 @@ func (a *analyzer) applyInstr(s *stmt, st stateMap, nst nullState) {
 			st[o] = asFreed
 			return
 		}
-		if has(a.adoptedOrigins, o) {
+		if st[o].has(asAdopted) {
 			a.addDiag(s.line, "DOUBLE_FREE", "double free of '"+s.a+"': it was handed to a consumer that took over its release "+pick(a.prog.described, "(an `adopt`)", "(a declared `@adopts`)")+", so releasing it here frees it a second time")
 			return
 		}
@@ -773,7 +812,7 @@ func (a *analyzer) applyInstr(s *stmt, st stateMap, nst nullState) {
 			a.addDiag(s.line, "USE_AFTER_FREE", "'"+s.a+"' is handed to a consumer that takes over its release, but it has already "+"been freed here")
 			return
 		}
-		if has(a.adoptedOrigins, o) {
+		if cur.has(asAdopted) {
 			a.addDiag(s.line, "DOUBLE_FREE", "'"+s.a+"' is handed to a second consumer that also takes over its release — two "+"owners will each free it")
 			return
 		}
@@ -783,13 +822,11 @@ func (a *analyzer) applyInstr(s *stmt, st stateMap, nst nullState) {
 		}
 		if has(a.undeclaredParams, o) {
 			a.addDiag(s.line, "UNCONTRACTED_MOVE", "'"+s.a+"' is a pointer parameter handed here to a consumer that takes over its "+"release, but this function does not declare it owns '"+s.a+"' — koichiro cannot "+"verify the transfer is sound (the caller may free it too). Declare the intake "+"contract: @frees("+s.a+") if this function takes ownership and discharges it (by "+"handing it on as here); or @borrows("+s.a+") if the caller owns it (then this is a "+"bug to fix); or mark this @unsafe.")
-			a.adoptedOrigins[o] = true
-			st[o] = (st[o] &^ asOwned) | asEscaped
+			st[o] = (st[o] &^ asOwned) | asEscaped | asAdopted
 			return
 		}
-		a.adoptedOrigins[o] = true
 		a.baseEscaped[keyA(s)] = true
-		st[o] = (st[o] &^ asOwned) | asEscaped
+		st[o] = (st[o] &^ asOwned) | asEscaped | asAdopted
 
 	}
 }

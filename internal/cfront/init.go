@@ -187,7 +187,9 @@ func (ctx *fnCtx) lowerAssignInner(targetName string, targetKey string, value cl
 		return
 	}
 	var rc tF0F15
-	if vk == clang.CkCallExpr && has(ctx.returnContracts, clang.Spelling(v)) {
+	if vk == clang.CkCallExpr && ctx.returnsOwned(v) {
+		rc = tF0F15{true, rcOwned}
+	} else if vk == clang.CkCallExpr && has(ctx.returnContracts, clang.Spelling(v)) {
 		rc = tF0F15{true, ctx.returnContracts[clang.Spelling(v)].kind}
 	} else {
 		rc = tF0F15{false, rcOwned}
@@ -219,7 +221,12 @@ func (ctx *fnCtx) lowerAssignInner(targetName string, targetKey string, value cl
 			inner := collectChildren(v)
 			if len(inner) >= 1 && clang.Clang_getCursorKind(unwrap(inner[0])) == clang.CkDeclRefExpr {
 				// `dataPtr = &data`: stores / reads through `*dataPtr` act on `data` (addrStoreTarget)
-				put(&ctx.addrOf, targetKey, tKeyDisp{clang.ReferencedUsr(unwrap(inner[0])), clang.Spelling(unwrap(inner[0]))})
+				to := clang.ReferencedUsr(unwrap(inner[0]))
+				put(&ctx.addrOf, targetKey, tKeyDisp{to, clang.Spelling(unwrap(inner[0]))})
+				if first, seen := ctx.addrFirst[targetKey]; seen && first != to {
+					incl(&ctx.addrVaries, targetKey)
+				}
+				put(&ctx.addrFirst, targetKey, to)
 			}
 		}
 		return
@@ -246,7 +253,7 @@ func (ctx *fnCtx) lowerAssignInner(targetName string, targetKey string, value cl
 				srcKey = clang.ReferencedUsr(arg)
 				srcDisp = clang.Spelling(arg)
 			} else if clang.Clang_getCursorKind(arg) == clang.CkMemberRefExpr {
-				tmpTupleAsgn := fieldPath(arg)
+				tmpTupleAsgn := ctx.fieldPath(arg)
 				srcKey = tmpTupleAsgn.key
 				srcDisp = tmpTupleAsgn.disp
 			}
@@ -388,12 +395,12 @@ func (ctx *fnCtx) lowerAssignInner(targetName string, targetKey string, value cl
 			return
 		}
 	}
-	if vk == clang.CkMemberRefExpr || vk == clang.CkArraySubscriptExpr && len(fieldPath(v).key) > 0 {
+	if vk == clang.CkMemberRefExpr || vk == clang.CkArraySubscriptExpr && len(ctx.fieldPath(v).key) > 0 {
 		// `x = b->buf` / `x = arr[2]`: the target aliases the field's origin. The alias means the field is no
 		// longer confined to the field path, so the exit leak scan defers it (an alias could free
 		// it); and a later free / return of the target discharges the origin. Same origin -> a
 		// double-free through both handles is still caught (#2b).
-		tmpTuple := fieldPath(v)
+		tmpTuple := ctx.fieldPath(v)
 		fk := tmpTuple.key
 		fd := tmpTuple.disp
 		if len(fk) > 0 && ctx.tracked[fk] {
@@ -417,30 +424,16 @@ func (ctx *fnCtx) lowerAssignInner(targetName string, targetKey string, value cl
 				}
 			}
 		}
+		if ctx.bind(targetName, targetKey, v, line, outp) {
+			return
+		}
+		ctx.lowerExprCalls(v, outp)
 		return
 	}
 	if vk == clang.CkBinaryOperator {
-		op := ctx.binOperator(v)
-		if op == "+" {
-			kids := collectChildren(v)
-			if len(kids) == 2 {
-				base := unwrap(kids[0])
-				offc := unwrap(kids[1])
-				baseKey := clang.ReferencedUsr(base)
-				if clang.Clang_getCursorKind(base) == clang.CkDeclRefExpr && ctx.tracked[baseKey] {
-					var off int
-					if clang.Clang_getCursorKind(offc) == clang.CkIntegerLiteral {
-						off = ctx.intLiteralValue(offc)
-					} else {
-						off = 0
-					}
-					*outp = append(*outp, emit(ikInterior, line, targetName, clang.Spelling(base), off, targetKey, baseKey, 0, "", 0))
-					put(&ctx.tracked, targetKey, true)
-				}
-			}
-		}
 		// a call UNDER an operator (`take(p) + 1`) still escapes its args
 		ctx.lowerExprCalls(v, outp)
+		ctx.bind(targetName, targetKey, v, line, outp)
 		return
 	}
 	// LIBRARY SEAM of an owner: `p = up.get()` hands out a BORROW — p is a non-owning interior
@@ -501,6 +494,7 @@ func (ctx *fnCtx) lowerAssignInner(targetName string, targetKey string, value cl
 	// alias / interior) all returned early, so this lowers ARG effects only for values whose
 	// result is NOT tracked-owned — no double-lowering of an owned-result call's own args.
 	ctx.lowerExprCalls(v, outp)
+	ctx.bind(targetName, targetKey, v, line, outp)
 }
 
 func bindsTarget(body []*stmt, key string) bool {
@@ -591,6 +585,9 @@ func (ctx *fnCtx) lowerAssign(targetName string, targetKey string, value clang.C
 		ctx.lowerAssign(targetName, targetKey, parts[2], line, &s.elseBody)
 		*outp = append(*outp, s)
 		return
+	}
+	if v, ok := ctx.valueOf(value); ok && !ctx.isCpp {
+		value = v
 	}
 	wasTracked := ctx.tracked[targetKey]
 	ctx.valueReadsOutsideCalls(value, outp)
@@ -728,8 +725,8 @@ func (ctx *fnCtx) keptPassedOn(body clang.CXCursor, outp *[]*stmt) {
 				if !(canonicalPointer(arg) || clang.IsArrayType(unwrap(arg))) {
 					continue
 				}
-				r := ctx.ptrRoot2(arg)
-				if r.kind != 'P' || !has(ctx.curKept, r.key) {
+				r, ok := ctx.keptIn(arg)
+				if !ok {
 					continue
 				}
 				kept := ctx.curKept[r.key]

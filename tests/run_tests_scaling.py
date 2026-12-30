@@ -36,19 +36,31 @@ for name in ['many_joins.c']:
     count += 1
     print('PASS', name)
 
+import json
+
+
+def findings_of(name):
+    p = subprocess.run([binary, '--format=json', str(repo / 'tests/scaling' / name)], capture_output=True,
+                       text=True, cwd=repo, timeout=120, preexec_fn=limited)
+    return json.loads(p.stdout)['findings']
+
+
+# Handing objects on from variable to variable is correct, and the length of the chain does not matter.
+found = findings_of('hand_on_chain.c')
+assert not found, found
+count += 1
+print('PASS hand_on_chain.c')
+
 # A loop whose analysis does not converge within its iteration limit is refused, never judged
 # from an incomplete view; one that converges is not.
-import json
-p = subprocess.run([binary, '--format=json', str(repo / 'tests/scaling/hand_on_chain.c')], capture_output=True,
-                   text=True, cwd=repo, timeout=120, preexec_fn=limited)
-findings = json.loads(p.stdout)['findings']
-source = (repo / 'tests/scaling/hand_on_chain.c').read_text().splitlines()
-long_start = next(i + 1 for i, line in enumerate(source) if line.startswith('int hand_on_20('))
+findings = findings_of('spread_chain.c')
+source = (repo / 'tests/scaling/spread_chain.c').read_text().splitlines()
+long_start = next(i + 1 for i, line in enumerate(source) if line.startswith('int spread_20('))
 short = {f['code'] for f in findings if f['line'] < long_start}
 long = {f['code'] for f in findings if f['line'] >= long_start}
 assert 'LOOP_FIXPOINT_LIMIT' not in short and 'DOUBLE_FREE' in short, (short, long)
 assert 'LOOP_FIXPOINT_LIMIT' in long, (short, long)
 count += 1
-print('PASS hand_on_chain.c')
+print('PASS spread_chain.c')
 
 print(count, 'scaling checks passed')

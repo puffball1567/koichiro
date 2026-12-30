@@ -123,6 +123,13 @@ type fnCtx struct {
 	// ownership contract seeded on another name. `void *v` cast into `char **p` still derefs
 	// to the same object, so `@frees(*v)` has to reach the `free(*p)` the body actually writes.
 	addrOf map[string]tKeyDisp
+	// the address each pointer was first given that way, and the pointers given more than one
+	addrFirst  map[string]string
+	addrVaries set[string]
+	// a value is being bound, whose calls are lowered: the result of an `@owns` function is taken over
+	takesResults bool
+	// the parts of the statement being lowered whose effects are written already
+	ran set[span]
 	// pointer local -> the LOCAL it currently points
 	// at (`char **dataPtr = &data;`): `*dataPtr = x` assigns `data`,
 	// `y = *dataPtr` copies it. Dropped on any other assignment.
@@ -241,6 +248,8 @@ type fnCtx struct {
 	// `fn|index|accessor` -> "moves" / "adopts": a body obligation
 	// opened by that contract rather than by `@frees`
 	outStored set[string]
+	// the names of the `@owns(*p)` out-parameters
+	outNames map[string]string
 	// `@owns` out-parameters the function being lowered stores into
 	curOwnsReturn bool
 	// the function being lowered is declared `@owns`

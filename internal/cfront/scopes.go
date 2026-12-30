@@ -257,16 +257,14 @@ func (ctx *fnCtx) applyContract(fn funcSig, kw string, param string, globalUsr m
 		// `@frees(*p)`  — the POINTEE of an out-parameter (`T**`); a `&var` arg transfers `var`.
 		// `@frees(p.f)` / `@frees(p->f)` — a struct FIELD; a struct-var arg transfers `arg.f`.
 		// `accessor` carries "*" or the field name ("" = the arg itself). Match on the base name,
-		// and skip the body-side obligation for an accessor form (verifying `free(*p)` / `free(p.f)`
-		// inside the callee is future work — the callsite transfer is what the detection needs).
+		// the rest is the way to the slot: `in.f`, `a[1]`, `[2]`.
 		accessor := ""
 		pname := param
 		if strings.HasPrefix(pname, "*") {
 			accessor = "*"
 			pname = strip(pname[1:])
-		} else if strings.Contains(pname, "[") {
+		} else if lb := strings.IndexByte(pname, '['); lb >= 0 && !strings.ContainsAny(pname[:lb], ".>") {
 			// `@frees(arr[2])`: the constant ELEMENT of an array parameter (accessor "[2]")
-			lb := strings.IndexByte(pname, '[')
 			accessor = strip(pname[lb:])
 			pname = strip(pname[:lb])
 		} else {
