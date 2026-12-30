@@ -56,6 +56,9 @@ and the JSON output may change in any minor version.
 - False `UNCONTRACTED_RELEASE` for a member, or for a variable that takes the object from another one, that a loop releases before it stores the
   next object (`while (n--) { free(s.f); s.f = make(); }`).
 - False `LEAK` of a loop that ends with a null pointer: `for (p = make(); p; p = make()) free(p);`.
+- False `DOUBLE_FREE`, and missed leaks, in loops that hand objects on from one variable to another
+  (`while (n--) { free(prev); prev = cur; cur = malloc(4); }`, or a swap). Such loops no longer end in `LOOP_FIXPOINT_LIMIT`,
+  however many variables take part.
 - False `OWNED_RETURN_UNPROVEN` for a comma expression or a statement expression after `return`.
 - `--emit=publish` turned `ASM_UNDECLARED_CLOBBER` for memory that is read into `UNSUPPORTED_CONSTRUCT`.
 

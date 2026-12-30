@@ -31,6 +31,7 @@ void fill_member(struct h *q);
 // @owns(q[1])
 void fill_element(char **q);
 void any(char *q);
+void any_all(char **q);
 char *kept;
 `
 
@@ -190,6 +191,20 @@ var ownedDirect = []sequence{
 	{"turns_array_new_nulled", "", "char *a[2] = { 0 }; while (n--) { a[1] = malloc(4); free(a[1]); a[1] = NULL; } free(a[1]);", false},
 	{"turns_two_names", "", "char *p, *q = NULL; while (n--) { p = make(); free(q); q = p; } free(q);", false},
 	{"turns_two_names_lost", "", "char *p, *q = NULL; while (n--) { p = make(); q = p; } free(q);", true},
+	{"pass_array_released", "", "char *a[2]; char *p = malloc(4); free(p); a[1] = p; any_all(a);", true},
+	{"pass_array_released_after", "", "char *a[2]; a[1] = malloc(4); free(a[1]); any_all(a);", true},
+	{"pass_array_released_alias", "", "char *a[2]; char *p = malloc(4); a[1] = p; free(p); any_all(a);", true},
+	{"pass_array_nulled", "", "char *a[2] = { 0 }; a[1] = malloc(4); free(a[1]); a[1] = NULL; any_all(a);", false},
+	{"turns_previous", "", "char *p = NULL, *c = malloc(4); while (n--) { free(p); p = c; c = malloc(4); } free(p); free(c);", false},
+	{"turns_previous_both", "", "char *p = malloc(4), *c = malloc(4); while (n--) { free(p); p = c; c = malloc(4); } free(p); free(c);", false},
+	{"turns_previous_lost", "", "char *p = NULL, *c = malloc(4); while (n--) { p = c; c = malloc(4); } free(p); free(c);", true},
+	{"turns_previous_end", "", "char *p = malloc(4), *c = malloc(4); while (n--) { free(p); p = c; c = malloc(4); } free(p);", true},
+	{"turns_previous_twice", "", "char *p = NULL, *c = malloc(4); while (n--) { p = c; c = malloc(4); free(p); } free(c); free(p);", true},
+	{"turns_swap", "", "char *p = malloc(4), *q = malloc(4); while (n--) { char *t = p; p = q; q = t; } free(p); free(q);", false},
+	{"turns_swap_lost", "", "char *p = malloc(4), *q = malloc(4); while (n--) { char *t = p; p = q; q = t; } free(p);", true},
+	{"turns_replace", "", "char *o, *p = malloc(4); while (n--) { o = p; p = malloc(4); free(o); } free(p);", false},
+	{"turns_three", "", "char *p = make(), *q = make(), *t; for (; n; n--) { t = make(); free(p); p = q; q = t; } free(p); free(q);", false},
+	{"turns_three_use", "", "char *p = make(), *q = make(), *t; for (; n; n--) { t = make(); free(p); x = *p; p = q; q = t; } free(p); free(q);", true},
 	{"loop_refill", "", "char *p = make(); while (p) { free(p); p = make(); }", false},
 	{"loop_refill_lost", "", "char *p = make(); while (p) { p = make(); }", true},
 	{"loop_refill_break", "", "char *p = make(); while (p) { if (n) break; free(p); p = make(); }", true},

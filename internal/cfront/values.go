@@ -966,6 +966,9 @@ func (ctx *fnCtx) refilled(call clang.CXCursor, outp *[]*stmt) {
 				key, disp = to.key, to.disp
 			}
 		}
+		if clang.IsArrayType(a) && has(ctx.fieldBaseVars, key) {
+			continue // its elements are given to the function one by one
+		}
 		if key == "" || i < params && readsOnly(clang.Clang_Cursor_getArgument(decl, uint32(i))) {
 			continue
 		}
