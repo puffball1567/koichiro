@@ -21,7 +21,25 @@ import (
 // `lowerCall` exactly once. Recursion stops at the outermost call of a sub-tree,
 // because `lowerCall` already recurses into its own nested-call arguments.
 func (ctx *fnCtx) lowerExprCalls(c clang.CXCursor, outp *[]*stmt) {
+	if ctx.hasRun(c) || ctx.hasRun(unwrap(c)) {
+		return
+	}
 	cu := unwrap(c)
+	switch clang.Clang_getCursorKind(cu) {
+	case clang.CkSizeOfExpr:
+		return // not evaluated
+	case clang.CkGenericSelection:
+		if v, ok := ctx.chosen(cu); ok {
+			ctx.lowerExprCalls(v, outp)
+			return
+		}
+	case clang.CkStmtExpr:
+		// the statements before the last ran already
+		if list := statementsOf(cu); len(list) > 0 && isExpression(list[len(list)-1]) {
+			ctx.lowerExprCalls(list[len(list)-1], outp)
+		}
+		return
+	}
 	// `std::move(v)` anywhere in an expression (`y = std::move(x)`, `return std::move(x)`, a
 	// condition) is the transfer itself, not a callee to lower: `v` is moved out here. An
 	// untracked operand is simply skipped (never treated as an uncontracted escape).
@@ -220,9 +238,24 @@ func (ctx *fnCtx) emitIndexSink(baseCur clang.CXCursor, idxCur clang.CXCursor, l
 // SPATIAL effects found in an expression: the index sinks, and every in-place change of a
 // scalar (`i++`, `--i`, `i += k`), in evaluation order.
 func (ctx *fnCtx) scanDerefs(c clang.CXCursor, outp *[]*stmt) {
+	if ctx.hasRun(c) {
+		return
+	}
 	k := clang.Clang_getCursorKind(c)
 	kids := collectChildren(c)
 	switch k {
+	case clang.CkSizeOfExpr:
+		return // not evaluated
+	case clang.CkGenericSelection:
+		if v, ok := ctx.chosen(c); ok {
+			ctx.scanDerefs(v, outp)
+			return
+		}
+	case clang.CkStmtExpr:
+		if list := statementsOf(c); len(list) > 0 && isExpression(list[len(list)-1]) {
+			ctx.scanDerefs(list[len(list)-1], outp)
+		}
+		return
 	case clang.CkBinaryOperator:
 		// SHORT-CIRCUIT `&&`: a guard conjunct (`toksuper != -1`, lifting a declared lower
 		// invariant) bounds the conjuncts to its RIGHT, which are evaluated only when it holds.
@@ -233,7 +266,19 @@ func (ctx *fnCtx) scanDerefs(c clang.CXCursor, outp *[]*stmt) {
 			var conj []clang.CXCursor
 			ctx.flattenAnd(c, &conj)
 			var lifted []string
-			for _, cj := range conj {
+			for i, cj := range conj {
+				test := &stmt{line: clang.StartLine(cj), kind: stIf}
+				if ctx.parseNullCond(cj, test); len(test.condKey) > 0 && i+1 < len(conj) {
+					// `p && *p`: the rest runs only where the pointer is not null
+					ctx.scanDerefs(cj, outp)
+					for _, rest := range conj[i+1:] {
+						ctx.scanDerefs(rest, &test.thenBody)
+					}
+					if len(test.thenBody) > 0 {
+						*outp = append(*outp, test)
+					}
+					break
+				}
 				ctx.scanDerefs(cj, outp)
 				g := ctx.condLowerLift(cj)
 				if g.has {
@@ -246,10 +291,40 @@ func (ctx *fnCtx) scanDerefs(c clang.CXCursor, outp *[]*stmt) {
 			}
 			return
 		}
+		if ctx.binOperator(c) == "||" && len(kids) == 2 {
+			ctx.scanDerefs(kids[0], outp)
+			test := &stmt{line: clang.StartLine(c), kind: stIf}
+			if ctx.parseNullCond(kids[0], test); len(test.condKey) > 0 {
+				if ctx.scanDerefs(kids[1], &test.elseBody); len(test.elseBody) > 0 {
+					*outp = append(*outp, test)
+				}
+			} else {
+				ctx.scanDerefs(kids[1], outp)
+			}
+			return
+		}
 		for _, ch := range kids {
 			ctx.scanDerefs(ch, outp)
 		}
 		return
+	case clang.CkConditionalOperator:
+		if len(kids) == 3 {
+			ctx.scanDerefs(kids[0], outp)
+			test := &stmt{line: clang.StartLine(c), kind: stIf}
+			ctx.parseNullCond(kids[0], test)
+			ctx.parsePredCond(kids[0], test)
+			if len(test.condKey) > 0 {
+				ctx.scanDerefs(kids[1], &test.thenBody)
+				ctx.scanDerefs(kids[2], &test.elseBody)
+				if len(test.thenBody)+len(test.elseBody) > 0 {
+					*outp = append(*outp, test)
+				}
+				return
+			}
+			ctx.scanDerefs(kids[1], outp)
+			ctx.scanDerefs(kids[2], outp)
+			return
+		}
 	case clang.CkCompoundAssign:
 		// `v OP= rhs` on a scalar: the right side is evaluated first, then `v` changes. `+=` /
 		// `-=` by a constant is a step; `%= K` / `&= K` bound it; anything else leaves it with no
@@ -258,6 +333,7 @@ func (ctx *fnCtx) scanDerefs(c clang.CXCursor, outp *[]*stmt) {
 		for _, ch := range kids {
 			ctx.scanDerefs(ch, outp)
 		}
+		ctx.step(c, outp)
 		if len(kids) == 2 {
 			lhs := unwrap(kids[0])
 			t := ctx.scalarTerm(lhs)
@@ -315,6 +391,9 @@ func (ctx *fnCtx) scanDerefs(c clang.CXCursor, outp *[]*stmt) {
 				}
 			}
 		} else {
+			if f := ctx.firstTokenSpelling(c); f == "++" || f == "--" {
+				ctx.step(c, outp)
+			}
 			d := ctx.incDecDelta(c)
 			if d != 0 && len(kids) >= 1 {
 				o := unwrap(kids[0])
@@ -337,11 +416,15 @@ func (ctx *fnCtx) scanDerefs(c clang.CXCursor, outp *[]*stmt) {
 			}
 		}
 	case clang.CkArraySubscriptExpr:
-		if len(kids) >= 1 {
-			ctx.derefVar(kids[0], clang.StartLine(c), outp)
-		}
 		if len(kids) >= 2 {
-			ctx.emitIndexSink(kids[0], kids[1], clang.StartLine(c), outp)
+			base, index := kids[0], kids[1]
+			if (holdsAddress(index) || holdsAddress(unwrap(index))) && !holdsAddress(base) && !holdsAddress(unwrap(base)) {
+				base, index = index, base // `2[p]`
+			}
+			if !clang.IsArrayType(c) { // the address of a row is not a read
+				ctx.derefVar(base, clang.StartLine(c), outp)
+			}
+			ctx.emitIndexSink(base, index, clang.StartLine(c), outp)
 		}
 	case clang.CkMemberRefExpr:
 		if len(kids) >= 1 && ctx.hasArrow(c) {
@@ -433,6 +516,9 @@ const unknownDelta = maxInt
 // Write forms + deltas: `f++`/`--f` (±1), `f += k`/`f -= k` (±k, k const), `f = …` /
 // other compound (unknown delta -> not verifiable in this slice).
 func (ctx *fnCtx) scanInvariantWrites(c clang.CXCursor, outp *[]*stmt) {
+	if ctx.hasRun(c) {
+		return
+	}
 	k := clang.Clang_getCursorKind(c)
 	kids := collectChildren(c)
 	// the written lvalue, if this is a write

@@ -131,7 +131,7 @@ func (ctx *fnCtx) ownedResult(e clang.CXCursor) (result tOwnedRes) {
 	if al.allocates {
 		return tOwnedRes{true, al.res}
 	}
-	if k == clang.CkCallExpr && has(ctx.returnContracts, clang.Spelling(a)) && ctx.returnContracts[clang.Spelling(a)].kind == rcOwned {
+	if k == clang.CkCallExpr && ctx.returnsOwned(a) {
 		return tOwnedRes{true, resourceFor(&ctx.declared, "", line, -1, "")}
 	}
 	return result
@@ -874,6 +874,9 @@ ownerSwapBlock375:
 loop380:
 	for ai, end_ := 1, len(kids); ai < end_; ai++ {
 		a := unwrap(kids[ai])
+		if v, ok := ctx.valueOf(a); ok {
+			a = v
+		}
 		// a share of a `@refcounted` object
 		if ctx.rcSkipsArgument(kids[ai]) {
 			continue
@@ -919,6 +922,65 @@ loop380:
 			ci = ctx.indirectArgContract(ind.usr, ai-1)
 		} else {
 			ci = ctx.argContract(callee, ai-1)
+		}
+		// what the callee does to an argument that is followed
+		give := func(nm, key string, outp *[]*stmt) {
+			if ci.has && ci.instr == ikFree {
+				*outp = append(*outp, emit(ikFree, line, nm, "", 0, key, "", 0, "", 0))
+				note(ckContracted)
+			} else if ci.has && ci.instr == ikMove {
+				*outp = append(*outp, emit(ikMove, line, nm, "", 0, key, "", 0, "", 0))
+				note(ckContracted)
+			} else if ci.has && ci.instr == ikAdopt {
+				*outp = append(*outp, emit(ikAdopt, line, nm, "", 0, key, "", 0, "", 0))
+				note(ckContracted)
+			} else if ci.has && ci.instr == ikUse {
+				*outp = append(*outp, emit(ikUse, line, nm, "", 0, key, "", 0, "", 0))
+				note(ckContracted)
+			} else if has(ctx.deallocators, callee) {
+				*outp = append(*outp, emit(ikFree, line, nm, callee, 0, key, "", 0, "", 0))
+				note(ckKnown)
+			} else if isMove {
+				*outp = append(*outp, emit(ikMove, line, nm, "", 0, key, "", 0, "", 0))
+				note(ckKnown)
+			} else if has(knownBorrowFns, callee) {
+				*outp = append(*outp, emit(ikUse, line, nm, "", 0, key, "", 0, "", 0))
+				note(ckKnown)
+			} else if ctorCall && stdReads(clang.Clang_getCursorReferenced(call), ai-1) {
+				*outp = append(*outp, emit(ikUse, line, nm, "", 0, key, "", 0, "", 0))
+				note(ckKnown)
+			} else {
+				visiblyFrees := has(ctx.bodyFreesParam[callee], ai-1)
+				var t22_ instrKind
+				if visiblyFrees {
+					t22_ = ikEscapeCallFrees
+				} else {
+					t22_ = ikEscapeCall
+				}
+				*outp = append(*outp, emit(t22_, line, nm, callee, ai-1, key, ctx.calleeParamName(callee, ai-1), 0, "", 0))
+				note(ckUncontracted)
+			}
+		}
+		// passOn hands on the followed object an address leads to: `p + 8`, `&p->n`, `*pp`
+		passOn := func(e clang.CXCursor, outp *[]*stmt) (handed bool) {
+			if !holdsAddress(e) && !holdsAddress(unwrap(e)) {
+				return false
+			}
+			ctx.follow(e, outp, func(h leadsTo, o *[]*stmt) {
+				handed = true
+				text := h.disp
+				if h.inside {
+					text = strings.Join(ctx.cursorTokens(unwrap(e)), "")
+				}
+				ends := ci.has && slices.Contains([]instrKind{ikFree, ikMove, ikAdopt}, ci.instr) || has(ctx.deallocators, callee) || isMove
+				if h.inside && ends {
+					part := "inside:" + strconv.Itoa(clang.StartOffset(e))
+					*o = append(*o, emit(ikInterior, line, text, h.disp, 0, part, h.key, 0, "", 0))
+					h.key = part
+				}
+				give(text, h.key, o)
+			})
+			return handed
 		}
 		// `std::move(v)` passed directly: `v` is moved out here (later use = USE_AFTER_MOVE, a
 		// second move = DOUBLE_MOVE). Only a tracked (e.g. `@raii`) operand is moved.
@@ -972,33 +1034,21 @@ loop380:
 		// that declares the node AND its owned fields). Each binds the caller's matching slot, so the
 		// release the callee performs discharges the obligation here rather than leaving it to read
 		// as a leak at the call that satisfies it.
-		if !ind.isIndirect && clang.Clang_getCursorKind(a) == clang.CkDeclRefExpr {
-			argKey := clang.ReferencedUsr(a)
-			for _, el12_ := range ctx.extraAccessorContracts(callee, ai-1) {
-				instr := el12_.instr
-				accessor := el12_.accessor
-				slotKey := argKey + "::" + accessor
-				if !ctx.tracked[slotKey] {
+		{
+			var parts []tInstrAccessor
+			if !ind.isIndirect {
+				parts = ctx.extraAccessorContracts(callee, ai-1)
+			}
+			own := ci.has && ci.accessor != "" && ci.instr != ikOwnsOut
+			if own {
+				parts = append([]tInstrAccessor{{ci.instr, ci.accessor}}, parts...)
+			}
+			if ctx.partContracts(parts, kids[ai], line, outp) {
+				note(ckContracted)
+				if own {
+					ctx.lowerExprCalls(kids[ai], outp)
 					continue
 				}
-				var t13_ string
-				if accessor == "*" {
-					t13_ = ""
-				} else {
-					if strings.HasPrefix(accessor, "[") {
-						t13_ = ""
-					} else {
-						t13_ = "->"
-					}
-				}
-				slotDisp := clang.Spelling(a) + t13_ + accessor
-				var t14_ string
-				if accessor == "*" {
-					t14_ = "*" + clang.Spelling(a)
-				} else {
-					t14_ = slotDisp
-				}
-				*outp = append(*outp, emit(instr, line, t14_, "", 0, slotKey, "", 0, "", 0))
 			}
 		}
 		// LIBRARY SEAM as an argument. `f(up.get())` passes a BORROW: an interior alias of the owner —
@@ -1085,45 +1135,12 @@ loop380:
 					}
 				}
 				if len(t.key) == 0 {
+					passOn(e, outp)
 					ctx.lowerExprCalls(v, outp)
 				} else if taken {
 					*outp = append(*outp, emit(ikMove, line, t.disp, "", 0, t.key, "", 0, "", 0))
 				} else {
-					if ci.has && ci.instr == ikFree {
-						*outp = append(*outp, emit(ikFree, line, t.disp, "", 0, t.key, "", 0, "", 0))
-						note(ckContracted)
-					} else if ci.has && ci.instr == ikMove {
-						*outp = append(*outp, emit(ikMove, line, t.disp, "", 0, t.key, "", 0, "", 0))
-						note(ckContracted)
-					} else if ci.has && ci.instr == ikAdopt {
-						*outp = append(*outp, emit(ikAdopt, line, t.disp, "", 0, t.key, "", 0, "", 0))
-						note(ckContracted)
-					} else if ci.has && ci.instr == ikUse {
-						*outp = append(*outp, emit(ikUse, line, t.disp, "", 0, t.key, "", 0, "", 0))
-						note(ckContracted)
-					} else if has(ctx.deallocators, callee) {
-						*outp = append(*outp, emit(ikFree, line, t.disp, callee, 0, t.key, "", 0, "", 0))
-						note(ckKnown)
-					} else if isMove {
-						*outp = append(*outp, emit(ikMove, line, t.disp, "", 0, t.key, "", 0, "", 0))
-						note(ckKnown)
-					} else if has(knownBorrowFns, callee) {
-						*outp = append(*outp, emit(ikUse, line, t.disp, "", 0, t.key, "", 0, "", 0))
-						note(ckKnown)
-					} else if ctorCall && stdReads(clang.Clang_getCursorReferenced(call), ai-1) {
-						*outp = append(*outp, emit(ikUse, line, t.disp, "", 0, t.key, "", 0, "", 0))
-						note(ckKnown)
-					} else {
-						visiblyFrees := has(ctx.bodyFreesParam[callee], ai-1)
-						var t15_ instrKind
-						if visiblyFrees {
-							t15_ = ikEscapeCallFrees
-						} else {
-							t15_ = ikEscapeCall
-						}
-						*outp = append(*outp, emit(t15_, line, t.disp, callee, ai-1, t.key, ctx.calleeParamName(callee, ai-1), 0, "", 0))
-						note(ckUncontracted)
-					}
+					give(t.disp, t.key, outp)
 				}
 			}
 			eachSide(ctx, a, outp)
@@ -1164,41 +1181,7 @@ loop380:
 			if len(t.key) == 0 {
 				break temporaryBlock387
 			}
-			if ci.has && ci.instr == ikFree {
-				*outp = append(*outp, emit(ikFree, line, t.disp, "", 0, t.key, "", 0, "", 0))
-				note(ckContracted)
-			} else if ci.has && ci.instr == ikMove {
-				*outp = append(*outp, emit(ikMove, line, t.disp, "", 0, t.key, "", 0, "", 0))
-				note(ckContracted)
-			} else if ci.has && ci.instr == ikAdopt {
-				*outp = append(*outp, emit(ikAdopt, line, t.disp, "", 0, t.key, "", 0, "", 0))
-				note(ckContracted)
-			} else if ci.has && ci.instr == ikUse {
-				*outp = append(*outp, emit(ikUse, line, t.disp, "", 0, t.key, "", 0, "", 0))
-				note(ckContracted)
-			} else if has(ctx.deallocators, callee) {
-				*outp = append(*outp, emit(ikFree, line, t.disp, callee, 0, t.key, "", 0, "", 0))
-				note(ckKnown)
-			} else if isMove {
-				*outp = append(*outp, emit(ikMove, line, t.disp, "", 0, t.key, "", 0, "", 0))
-				note(ckKnown)
-			} else if has(knownBorrowFns, callee) {
-				*outp = append(*outp, emit(ikUse, line, t.disp, "", 0, t.key, "", 0, "", 0))
-				note(ckKnown)
-			} else if ctorCall && stdReads(clang.Clang_getCursorReferenced(call), ai-1) {
-				*outp = append(*outp, emit(ikUse, line, t.disp, "", 0, t.key, "", 0, "", 0))
-				note(ckKnown)
-			} else {
-				visiblyFrees := has(ctx.bodyFreesParam[callee], ai-1)
-				var t17_ instrKind
-				if visiblyFrees {
-					t17_ = ikEscapeCallFrees
-				} else {
-					t17_ = ikEscapeCall
-				}
-				*outp = append(*outp, emit(t17_, line, t.disp, callee, ai-1, t.key, ctx.calleeParamName(callee, ai-1), 0, "", 0))
-				note(ckUncontracted)
-			}
+			give(t.disp, t.key, outp)
 			continue loop380
 		}
 		if clang.Clang_getCursorKind(a) == clang.CkCallExpr {
@@ -1213,24 +1196,15 @@ loop380:
 			ctx.lowerExprCalls(a, outp)
 			continue
 		}
-		if clang.Clang_getCursorKind(a) == clang.CkMemberRefExpr || clang.Clang_getCursorKind(a) == clang.CkArraySubscriptExpr && ctx.tracked[fieldPath(a).key] {
+		if clang.Clang_getCursorKind(a) == clang.CkMemberRefExpr && !clang.IsArrayType(a) || clang.Clang_getCursorKind(a) == clang.CkArraySubscriptExpr && ctx.tracked[ctx.fieldPath(a).key] {
 			// a one-level field path `base->field` (or a tracked constant element `arr[2]`) argument: free / move / use it through
 			// the tracked field path (double-free / UAF detection through the field).
-			tmpTuple := fieldPath(a)
+			tmpTuple := ctx.fieldPath(a)
 			fk := tmpTuple.key
 			fd := tmpTuple.disp
 			if len(fk) > 0 && ctx.tracked[fk] {
-				if ci.has && ci.instr == ikFree {
-					*outp = append(*outp, emit(ikFree, line, fd, "", 0, fk, "", 0, "", 0))
-				} else if has(ctx.deallocators, callee) {
-					*outp = append(*outp, emit(ikFree, line, fd, callee, 0, fk, "", 0, "", 0))
-				} else if ci.has && ci.instr == ikMove {
-					*outp = append(*outp, emit(ikMove, line, fd, "", 0, fk, "", 0, "", 0))
-				} else if ci.has && ci.instr == ikAdopt {
-					*outp = append(*outp, emit(ikAdopt, line, fd, "", 0, fk, "", 0, "", 0))
-				} else {
-					*outp = append(*outp, emit(ikUse, line, fd, "", 0, fk, "", 0, "", 0))
-				}
+				give(fd, fk, outp)
+			} else if passOn(kids[ai], outp) {
 			} else if ci.has && ci.instr == ikFree || has(ctx.deallocators, callee) && len(kids) == 2 {
 				// A RELEASE through a field path nothing here owns — `free(p->buf)` on a parameter, the
 				// field form of UNCONTRACTED_RELEASE. It used to fall out of this branch silently, so a
@@ -1245,6 +1219,7 @@ loop380:
 				*outp = append(*outp, emit(ikUnaccountedFree, line, fd, "", 0, "", "", 0, "", 0))
 				note(ckKnown)
 			}
+			ctx.lowerExprCalls(a, outp)
 			continue
 		}
 		var co tHasAccessor
@@ -1301,6 +1276,30 @@ loop380:
 				continue
 			}
 		}
+		if co.has && co.accessor != "" {
+			// into a member or an element: `source(&s.f)`, `source(a)`
+			if slot, known := ctx.slotOf(kids[ai], co.accessor); known {
+				base, path, nested := strings.Cut(slot.key, "::")
+				isLocal := has(ctx.localVars, base)
+				res := resourceFor(&ctx.declared, slot.disp, line, -1, "")
+				if nested && path != "*" {
+					local := 0
+					if isLocal {
+						local = 1
+						incl(&ctx.fieldBaseVars, base)
+					}
+					*outp = append(*outp, emit(ikFieldAlloc, line, slot.disp, res, local, slot.key, "", 0, base, 0))
+				} else {
+					*outp = append(*outp, emit(ikAlloc, line, slot.disp, res, 0, slot.key, "", 0, "", 0))
+				}
+				put(&ctx.tracked, slot.key, true)
+				if freed := ctx.argContractOf(callee, ai-1, ikFree); freed.has && freed.accessor == co.accessor {
+					*outp = append(*outp, emit(ikFree, line, slot.disp, "", 0, slot.key, "", 0, "", 0))
+				}
+				note(ckContracted)
+				continue
+			}
+		}
 		if ci.has && slices.Contains([]instrKind{ikFree, ikMove, ikUse}, ci.instr) && ci.accessor == "*" && clang.Clang_getCursorKind(a) == clang.CkUnaryOperator && ctx.firstTokenSpelling(a) == "&" {
 			// `sink(&data)` where `sink` declares `@frees(*p)` / `@moves(*p)` / `@borrows(*p)`: the
 			// callee acts on the POINTEE, so the `&data` argument frees / moves / USES `data` ITSELF
@@ -1351,19 +1350,7 @@ loop380:
 			// `sink(*dataPtr)` with `dataPtr = &data`: the arg is `data`
 			at := ctx.addrStoreTarget(a)
 			if at.has && ctx.tracked[at.key] {
-				if ci.has && ci.instr == ikFree || has(ctx.deallocators, callee) {
-					*outp = append(*outp, emit(ikFree, line, at.disp, "", 0, at.key, "", 0, "", 0))
-					note(ckContracted)
-				} else if ci.has && ci.instr == ikMove {
-					*outp = append(*outp, emit(ikMove, line, at.disp, "", 0, at.key, "", 0, "", 0))
-					note(ckContracted)
-				} else if ci.has && ci.instr == ikAdopt {
-					*outp = append(*outp, emit(ikAdopt, line, at.disp, "", 0, at.key, "", 0, "", 0))
-					note(ckContracted)
-				} else {
-					*outp = append(*outp, emit(ikUse, line, at.disp, "", 0, at.key, "", 0, "", 0))
-					note(ckKnown)
-				}
+				give(at.disp, at.key, outp)
 				continue loop380
 			}
 		}
@@ -1372,20 +1359,14 @@ loop380:
 			// release the `@frees(*dataPtr)` sink declares, written directly.
 			ps := ctx.pointeeSlot(a)
 			if len(ps.key) > 0 && ctx.tracked[ps.key] {
-				if ci.has && ci.instr == ikFree || has(ctx.deallocators, callee) {
-					*outp = append(*outp, emit(ikFree, line, ps.disp, "", 0, ps.key, "", 0, "", 0))
-					note(ckContracted)
-				} else if ci.has && ci.instr == ikMove {
-					*outp = append(*outp, emit(ikMove, line, ps.disp, "", 0, ps.key, "", 0, "", 0))
-					note(ckContracted)
-				} else if ci.has && ci.instr == ikAdopt {
-					*outp = append(*outp, emit(ikAdopt, line, ps.disp, "", 0, ps.key, "", 0, "", 0))
-					note(ckContracted)
-				} else {
-					*outp = append(*outp, emit(ikUse, line, ps.disp, "", 0, ps.key, "", 0, "", 0))
-					note(ckKnown)
-				}
+				give(ps.disp, ps.key, outp)
 				continue loop380
+			}
+		}
+		if clang.Clang_getCursorKind(a) != clang.CkDeclRefExpr {
+			if passOn(kids[ai], outp) {
+				ctx.lowerExprCalls(a, outp)
+				continue
 			}
 		}
 		if clang.Clang_getCursorKind(a) != clang.CkDeclRefExpr {
@@ -1412,6 +1393,10 @@ loop380:
 				*outp = append(*outp, emit(ikUnaccountedFree, line, disp, "", 0, "", "", 0, "", 0))
 				note(ckKnown)
 			}
+			ctx.lowerExprCalls(a, outp)
+			if clang.Clang_getCursorKind(a) == clang.CkBinaryOperator {
+				ctx.lowerDiscarded(a, outp)
+			}
 			continue
 		}
 		nm := clang.Spelling(a)
@@ -1430,7 +1415,7 @@ loop380:
 			// is the usual UNCONTRACTED_ESCAPE per field: the callee may take it (default-red, never a
 			// silent hand-off of an owned field).
 			handled := false
-			for _, fk := range sortedKeys(ctx.tracked) {
+			for _, fk := range ctx.trackedUnder(key + "::") {
 				tr := ctx.tracked[fk]
 				if !tr || !strings.HasPrefix(fk, key+"::") {
 					continue
@@ -1499,41 +1484,7 @@ loop380:
 			}
 			continue
 		}
-		if ci.has && ci.instr == ikFree {
-			*outp = append(*outp, emit(ikFree, line, nm, "", 0, key, "", 0, "", 0))
-			note(ckContracted)
-		} else if ci.has && ci.instr == ikMove {
-			*outp = append(*outp, emit(ikMove, line, nm, "", 0, key, "", 0, "", 0))
-			note(ckContracted)
-		} else if ci.has && ci.instr == ikAdopt {
-			*outp = append(*outp, emit(ikAdopt, line, nm, "", 0, key, "", 0, "", 0))
-			note(ckContracted)
-		} else if ci.has && ci.instr == ikUse {
-			*outp = append(*outp, emit(ikUse, line, nm, "", 0, key, "", 0, "", 0))
-			note(ckContracted)
-		} else if has(ctx.deallocators, callee) {
-			*outp = append(*outp, emit(ikFree, line, nm, callee, 0, key, "", 0, "", 0))
-			note(ckKnown)
-		} else if isMove {
-			*outp = append(*outp, emit(ikMove, line, nm, "", 0, key, "", 0, "", 0))
-			note(ckKnown)
-		} else if has(knownBorrowFns, callee) {
-			*outp = append(*outp, emit(ikUse, line, nm, "", 0, key, "", 0, "", 0))
-			note(ckKnown)
-		} else if ctorCall && stdReads(clang.Clang_getCursorReferenced(call), ai-1) {
-			*outp = append(*outp, emit(ikUse, line, nm, "", 0, key, "", 0, "", 0))
-			note(ckKnown)
-		} else {
-			visiblyFrees := has(ctx.bodyFreesParam[callee], ai-1)
-			var t22_ instrKind
-			if visiblyFrees {
-				t22_ = ikEscapeCallFrees
-			} else {
-				t22_ = ikEscapeCall
-			}
-			*outp = append(*outp, emit(t22_, line, nm, callee, ai-1, key, ctx.calleeParamName(callee, ai-1), 0, "", 0))
-			note(ckUncontracted)
-		}
+		give(nm, key, outp)
 	}
 	// Record one ownership-flow edge per call (only if it passed a tracked pointer). A standard-
 	// library constructor is the library's own vocabulary, like a libc call: not a body to cover.
@@ -1569,7 +1520,11 @@ func (ctx *fnCtx) derefVar(base clang.CXCursor, line int, outp *[]*stmt) {
 	b := unwrap(base)
 	if clang.Clang_getCursorKind(b) == clang.CkDeclRefExpr {
 		*outp = append(*outp, emit(ikDeref, line, clang.Spelling(b), "", 0, clang.ReferencedUsr(b), "", 0, "", 0))
+		return
 	}
+	ctx.follow(b, outp, func(h leadsTo, o *[]*stmt) {
+		*o = append(*o, emit(ikDeref, line, h.disp, "", 0, h.key, "", 0, "", 0))
+	})
 }
 
 // Flatten a left-associative `A && B && C` into its conjuncts [A, B, C] (in evaluation
@@ -1629,6 +1584,7 @@ func (ctx *fnCtx) condLowerLift(c clang.CXCursor) (result tHasKeyLifted) {
 // that path loses.
 func (ctx *fnCtx) lowerCall(call clang.CXCursor, line int, outp *[]*stmt) {
 	ctx.throwEmitted = false
+	ctx.refilled(call, outp)
 	ctx.lowerCallCore(call, line, outp)
 	if !ctx.throwEmitted && ctx.mayThrow(call) {
 		*outp = append(*outp, emit(ikMayThrow, line, clang.Spelling(call), "", 0, "", "", 0, "", 0))

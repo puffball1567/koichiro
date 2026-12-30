@@ -8,6 +8,60 @@ and the JSON output may change in any minor version.
 
 ## [Unreleased]
 
+## [0.6.5] - 2026-12-30
+
+### Added
+
+- `rebind` in a description can carry `"released": true`: the member holds something new only where what it named was
+  released or handed over before. See [the description format](docs/ir_interchange.md).
+
+### Changed
+
+- Inline assembly in a statement expression (`({ … })`) is checked where the order of what happens is known. Before, it was
+  always refused with `UNSUPPORTED_CONSTRUCT`.
+- The same finding is given once for a line of a function, not once for each way in which the line touches the object.
+
+### Fixed
+
+- **Uses after free, double frees and leaks were missed depending on how an expression was written.** A pointer is now
+  followed through offsets and casts (`*(int *)(p + 4)`), members of local structs at any depth and copies of them,
+  elements with a constant index, `?:`, the comma operator, assignments used as values, statement expressions, `_Generic`,
+  compound literals, conversions to an integer and back, and macros. What an expression does is taken in the order in
+  which it happens, also in conditions, loop headers, `&&` and `||`. Code that was reported as clean can get new findings.
+- A pointer into an owned object (`p + 8`, `&p[8]`, an alias of them) or read through its address (`*pp`) that is given to a
+  function without a contract is reported as `UNCONTRACTED_ESCAPE`, like the pointer itself.
+- A `goto` that leaves a statement expression past the release is followed.
+- False `LEAK` where the null test has the macro on the left: `if (NULL == p) return 0;`.
+- False `LEAK` of a member whose struct was stored in an object of the caller through another name.
+- A member still owned when its struct is freed is also reported if it was written through another name of the struct.
+- **Contracts on a part of a parameter (`@frees(*p)`, `@moves(p.f)`, `@borrows(p[1])`, `@adopts(p.in.f)`) had no effect for many
+  ways to pass the argument**, for instance `&s` for a struct with the member. They now apply for the address of a variable, member
+  or element, a pointer to it, an array, a struct by value and a compound literal. `p.a[1]` can be named too, and in the
+  body `p[0]` counts as `*p` and `(*p).f` as `p->f`.
+- A function that keeps a borrowed part (`@borrows(*p)`) in a global or passes it to a function without a contract is reported as
+  `BORROW_ESCAPES`, like one that keeps the parameter itself. Both are also found in `?:`, a comma expression and a statement expression.
+- A parameter declared `@frees` that is only stored in a member and not released is reported as `CONTRACT_NOT_HONORED`.
+- False `DOUBLE_FREE` where both branches of an `if` hand an object to an `@adopts` parameter.
+- **The result of an `@owns` function was not followed when it was put into a member or an element** (`s.f = make();`, `struct s x = { make() };`),
+  through `@owns(*q)` or `@owns(q.f)` into one (`fill(&s.f)`), or came through a function pointer with `@calls`. Its leaks were missed, and its
+  release was reported as `UNCONTRACTED_RELEASE`.
+- An allocation that is only compared (`x = make() == 0;`), and a member that is released on one path only, are reported as `LEAK`.
+- What a function stores through `@owns(*q)` is followed until the function ends: an object that is overwritten (`*q = make(); *q = make();`) is
+  reported as `LEAK`, and one that is released before or after it is stored is reported as well.
+- **An object that a member, an element or `*q` held was forgotten in the next turn of a loop**: `while (n--) s.f = make();` is reported as `LEAK`.
+- A pointer that is given to a function without a contract inside a loop is reported as `UNCONTRACTED_ESCAPE`, as it is outside of one.
+- `realloc` of a null pointer is followed as an allocation.
+- False findings for a loop that runs exactly once (`for (i = 0; i < 1; i++)`), which was taken to run any number of times.
+- A member that was null once was taken for null after something else was stored in it, which hid a use after free.
+- False `UNCONTRACTED_RELEASE` for a member, or for a variable that takes the object from another one, that a loop releases before it stores the
+  next object (`while (n--) { free(s.f); s.f = make(); }`).
+- False `LEAK` of a loop that ends with a null pointer: `for (p = make(); p; p = make()) free(p);`.
+- False `DOUBLE_FREE`, and missed leaks, in loops that hand objects on from one variable to another
+  (`while (n--) { free(prev); prev = cur; cur = malloc(4); }`, or a swap). Such loops no longer end in `LOOP_FIXPOINT_LIMIT`,
+  however many variables take part.
+- False `OWNED_RETURN_UNPROVEN` for a comma expression or a statement expression after `return`.
+- `--emit=publish` turned `ASM_UNDECLARED_CLOBBER` for memory that is read into `UNSUPPORTED_CONSTRUCT`.
+
 ## [0.6.4] - 2026-12-29
 
 ### Added
@@ -892,7 +946,8 @@ which checks ran on which functions, and what a result without findings rests on
 having checked it.
 
 [#48]: https://github.com/puffball1567/koichiro/issues/48
-[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.6.4...HEAD
+[Unreleased]: https://github.com/puffball1567/koichiro/compare/v0.6.5...HEAD
+[0.6.5]: https://github.com/puffball1567/koichiro/compare/v0.6.4...v0.6.5
 [0.6.4]: https://github.com/puffball1567/koichiro/compare/v0.6.3...v0.6.4
 [0.6.3]: https://github.com/puffball1567/koichiro/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/puffball1567/koichiro/compare/v0.6.1...v0.6.2

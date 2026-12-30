@@ -368,7 +368,9 @@ func (l *lowering) statement(line int, op ir.Operation) (*stmt, *refusal) {
 	case ir.SetNull:
 		return variable(line, ikSetNull, x.Var), nil
 	case ir.Rebind:
-		return variable(line, ikRebind, x.Var), nil
+		s := variable(line, ikRebind, x.Var)
+		s.off = pick(x.Released, 1, 0)
+		return s, nil
 	case ir.ReleaseUnaccounted:
 		return variable(line, ikUnaccountedFree, x.Var), nil
 	case ir.Nullable:

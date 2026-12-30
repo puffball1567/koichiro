@@ -88,7 +88,9 @@ func (a *analyzer) fieldOrphanLeak(o int, st stateMap, dropped set[string], reas
 		}
 	}
 	resName := a.originRes[o]
-	if has(a.prog.resources, resName) {
+	if has(a.contractOrigins, o) {
+		a.contractLeft(o)
+	} else if has(a.prog.resources, resName) {
 		a.leakedOrigins[o] = true
 		a.addDiag(a.originDecl[o], "LEAK", "leak: '"+get(a.originDisp, o, "?")+"' still owns '"+resName+"' "+reason)
 	}
@@ -101,6 +103,14 @@ func (a *analyzer) fieldOverwriteLeak(fieldKey string, st stateMap) {
 }
 func (a *analyzer) freeBaseOrphansFields(baseKey, baseDisp string, st stateMap, releasedBy string) {
 	fields := fieldsOf(a.varOrigin, baseKey)
+	if o, bound := a.varOrigin[baseKey]; bound {
+		// the members written under another name of the same object
+		for _, k := range sortedKeys(a.varOrigin) {
+			if k != baseKey && a.varOrigin[k] == o {
+				fields = append(fields, fieldsOf(a.varOrigin, k)...)
+			}
+		}
+	}
 	if len(fields) == 0 {
 		return
 	}
@@ -251,6 +261,26 @@ func (a *analyzer) reallocUnsettled(key, disp string, line int, verb string) boo
 	}
 	return false
 }
+
+// outlives tells whether an object stays reachable for the caller: it was stored in something the
+// function was given, or handed on under any of its names.
+func (a *analyzer) outlives(o, depth int) bool {
+	for k, v := range a.varOrigin {
+		if v == o && a.baseEscaped[k] {
+			return true
+		}
+	}
+	if !has(a.fieldOrigins, o) || depth > 16 {
+		return false
+	}
+	base := a.fieldBase[o]
+	if base == "" || a.baseEscaped[base] {
+		return true
+	}
+	bo, bound := a.varOrigin[base]
+	return bound && bo != o && a.outlives(bo, depth+1)
+}
+
 func (a *analyzer) fieldExitLeak(o int, st stateMap) {
 	baseKey := a.fieldBase[o]
 	if len(baseKey) == 0 {
@@ -261,7 +291,7 @@ func (a *analyzer) fieldExitLeak(o int, st stateMap) {
 	}
 	baseDisp := ""
 	if has(a.varOrigin, baseKey) {
-		if st[a.varOrigin[baseKey]] != asOwned {
+		if st[a.varOrigin[baseKey]] != asOwned || a.outlives(a.varOrigin[baseKey], 0) {
 			return
 		}
 		baseDisp = get(a.originDisp, a.varOrigin[baseKey], "?")
@@ -284,7 +314,7 @@ func (a *analyzer) fieldExitLeak(o int, st stateMap) {
 		dropped[k] = true
 	}
 	if has(a.storedOrigins, o) && st[o].has(asOwned) { // like a variable: one way on which it is owned is enough
-		if owned := maps.Clone(st); !st[o].has(asEscaped) {
+		if owned := maps.Clone(st); !st[o].has(asEscaped) || st[o].has(asAdopted) {
 			owned[o] = asOwned
 			st = owned
 		}
@@ -306,6 +336,14 @@ func (a *analyzer) scanLeftover(st stateMap) {
 		}
 	}
 }
+
+// contractLeft reports a parameter that the function declares to release and does not.
+func (a *analyzer) contractLeft(o int) {
+	a.leakedOrigins[o] = true
+	kind := get(a.contractKind, o, "frees")
+	a.addDiag(a.originDecl[o], "CONTRACT_NOT_HONORED", "'"+get(a.originDisp, o, "?")+"' is declared "+a.contractWord(kind)+pick(kind == "frees", " but is not freed", " but nothing here is shown to take it over: it is not released, handed on, "+"or stored where koichiro follows it, and the caller has given it up"))
+}
+
 func (a *analyzer) scanLeaks(st stateMap) {
 	a.scanLeftover(st)
 	for _, o := range st.owned(a.nextOrigin) {
@@ -320,9 +358,7 @@ func (a *analyzer) leakOne(o int, st stateMap, atExit bool) {
 	} else if has(a.fieldOrigins, o) {
 		a.fieldExitLeak(o, st)
 	} else if has(a.contractOrigins, o) {
-		a.leakedOrigins[o] = true
-		kind := get(a.contractKind, o, "frees")
-		a.addDiag(a.originDecl[o], "CONTRACT_NOT_HONORED", "'"+get(a.originDisp, o, "?")+"' is declared "+a.contractWord(kind)+pick(kind == "frees", " but is not freed", " but nothing here is shown to take it over: it is not released, handed on, "+"or stored where koichiro follows it, and the caller has given it up"))
+		a.contractLeft(o)
 	} else if atExit && a.hasFinally && !a.passedFinally {
 		a.leakedOrigins[o] = true
 		a.addDiag(a.originDecl[o], "FINALLY_BYPASSED", "'"+get(a.originRes, o, "?")+"' is owned here but this path exits without "+"routing through the declared cleanup funnel '"+a.finallyName+"' — `goto "+a.finallyName+"` so the release happens at the funnel (declared `@goto_finally`).")

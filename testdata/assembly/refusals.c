@@ -53,8 +53,8 @@ int good_directive(int n) {
   return n;
 }
 
-int bad_expression(int n) { return ({ __asm__("incl %0" : "+r"(n)); n; }); } //EXPECT UNSUPPORTED_CONSTRUCT it is in an expression
-int good_expression(int n) { { __asm__("incl %0" : "+r"(n)); } return n; }
+int bad_expression(int n) { return (int)sizeof(int[({ __asm__("incl %0" : "+r"(n)); n; })]); } //EXPECT UNSUPPORTED_CONSTRUCT it is in an expression
+int good_expression(int n) { return ({ __asm__("incl %0" : "+r"(n)); n; }); }
 
 // the operands
 

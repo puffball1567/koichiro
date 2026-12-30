@@ -64,6 +64,16 @@ func (ctx *fnCtx) outParamsHandedOut(body clang.CXCursor, line int, params []tNa
 	}
 }
 
+// outParamsAtEnd uses what `@owns(*p)` out-parameters hold where the function ends: the caller gets it,
+// so it must not be released then.
+func (ctx *fnCtx) outParamsAtEnd(line int, outp *[]*stmt) {
+	for _, key := range sortedKeys(ctx.ownsOutParams) {
+		if slot := key + "::*"; ctx.ownsOutParams[key] == "*" && has(ctx.outStored, key) && ctx.tracked[slot] {
+			*outp = append(*outp, emit(ikUse, line, "*"+ctx.outNames[key], "", 0, slot, "", 0, "", 0))
+		}
+	}
+}
+
 // The braces in the initialiser of `holder` whose values become its members.
 func (ctx *fnCtx) placeInitLists(init_ clang.CXCursor, holder string) {
 	u := unwrap(init_)
@@ -166,6 +176,9 @@ func (ctx *fnCtx) addOwnerDerefs(c clang.CXCursor, mark int, outp *[]*stmt) {
 
 func (ctx *fnCtx) lowerStmt(c clang.CXCursor, outp *[]*stmt) {
 	k := clang.Clang_getCursorKind(c)
+	if isExpression(c) && ctx.hasRun(c) {
+		return
+	}
 	// SCOPE (C++, for longjmp): a declaration puts its objects in scope for the rest of the
 	// enclosing block; every other statement — a block, a loop, an `if` with an init — ends the
 	// scope of whatever was declared inside it.
@@ -235,6 +248,10 @@ func (ctx *fnCtx) lowerStmt(c clang.CXCursor, outp *[]*stmt) {
 					}
 					// `struct S d = c;`
 					put(&ctx.curLockNames, clang.Spelling(d), clang.Usr(d))
+				}
+				for _, part := range ctx.trackedUnder(clang.Usr(d) + "::") {
+					// a member that a loop releases holds nothing known yet
+					*outp = append(*outp, emit(ikRebind, clang.StartLine(d), clang.Spelling(d), "", 0, part, "", 0, "", 0))
 				}
 				// so `@drains(head)` reaches this handle by name
 				put(&ctx.varKeys, clang.Spelling(d), clang.Usr(d))
@@ -381,6 +398,8 @@ func (ctx *fnCtx) lowerStmt(c clang.CXCursor, outp *[]*stmt) {
 					init_ := kids[len(kids)-1]
 					ik := clang.Clang_getCursorKind(init_)
 					if ik != clang.CkParmDecl {
+						ctx.inOrder(init_, outp)
+						ctx.scanDerefs(init_, outp)
 						from0 := len(*outp)
 						ctx.lowerAssign(clang.Spelling(d), clang.Usr(d), init_, clang.StartLine(d), outp)
 						// what the initialiser moves into the owner fields of `d` was moved out above
@@ -390,10 +409,13 @@ func (ctx *fnCtx) lowerStmt(c clang.CXCursor, outp *[]*stmt) {
 							}
 						}
 						ctx.lowerInitList(d, init_, outp)
-						if slices.Contains([]int{clang.CkUnaryOperator, clang.CkMemberRefExpr, clang.CkArraySubscriptExpr}, int(clang.Clang_getCursorKind(unwrap(init_)))) {
+						if slices.Contains([]int{clang.CkUnaryOperator, clang.CkBinaryOperator, clang.CkMemberRefExpr, clang.CkArraySubscriptExpr}, int(clang.Clang_getCursorKind(unwrap(init_)))) {
 							ctx.lowerDiscarded(init_, outp)
 						}
-						ctx.scanDerefs(init_, outp)
+						if isRecord(d) && !ctx.isCpp && ik != clang.CkInitListExpr {
+							ctx.copyMembers(clang.Usr(d), clang.Spelling(d), true, init_, clang.StartLine(d), outp)
+						}
+						ctx.stepsAfter(init_, outp)
 						ctx.scanInvariantWrites(init_, outp)
 						if strings.Contains(clang.Clang_getTypeSpelling(clang.Clang_getCursorType(d)), "thread") {
 							ctx.threadVar = clang.Usr(d)
@@ -427,6 +449,10 @@ func (ctx *fnCtx) lowerStmt(c clang.CXCursor, outp *[]*stmt) {
 		// A PROTECTED field's spatial re-taint is DEFERRED until after the invariant maintains check
 		// below reads the pre-write guard bound (`len = len + 1` under `if (len < cap)`): the taint
 		// clears stale guard bounds, which must happen AFTER, not before, the maintains verification.
+		ctx.partsInOrder(c, outp)
+		if op != "," {
+			ctx.scanDerefs(c, outp)
+		}
 		var deferFk string
 		var deferFd string
 		var deferRhs clang.CXCursor
@@ -435,6 +461,9 @@ func (ctx *fnCtx) lowerStmt(c clang.CXCursor, outp *[]*stmt) {
 			kids := collectChildren(c)
 			if len(kids) == 2 {
 				lhs := unwrap(kids[0])
+				if isRecord(lhs) && !ctx.isCpp {
+					ctx.assignRecord(lhs, kids[1], clang.StartLine(c), outp)
+				}
 				if len(ctx.ownsOutParams) > 0 {
 					ctx.outParamStored(lhs, kids[1], clang.StartLine(c), outp)
 				}
@@ -498,7 +527,10 @@ func (ctx *fnCtx) lowerStmt(c clang.CXCursor, outp *[]*stmt) {
 					at := ctx.addrStoreTarget(lhs)
 					ctx.lowerAssign(at.disp, at.key, kids[1], clang.StartLine(c), outp)
 				} else {
-					tmpTuple := fieldPath(lhs)
+					tmpTuple := ctx.fieldPath(lhs)
+					if tmpTuple.key == "" && ctx.handsOut(lhs) {
+						tmpTuple = ctx.pointeeSlot(lhs) // kept like a member of an object of the caller
+					}
 					fk := tmpTuple.key
 					fd := tmpTuple.disp
 					rhs := unwrap(kids[1])
@@ -522,7 +554,7 @@ func (ctx *fnCtx) lowerStmt(c clang.CXCursor, outp *[]*stmt) {
 							if clang.Clang_getCursorKind(a) == clang.CkDeclRefExpr {
 								ak = clang.ReferencedUsr(a)
 							} else if clang.Clang_getCursorKind(a) == clang.CkMemberRefExpr {
-								ak = fieldPath(a).key
+								ak = ctx.fieldPath(a).key
 							} else {
 								ak = ""
 							}
@@ -540,7 +572,7 @@ func (ctx *fnCtx) lowerStmt(c clang.CXCursor, outp *[]*stmt) {
 						}
 					} else if len(fk) > 0 && (rk == clang.CkCXXNewExpr || rk == clang.CkCallExpr && (slices.Contains(allocators, clang.Spelling(rhs)) || has(ctx.customAllocRes, clang.Spelling(rhs)))) {
 						// `base->field = malloc(...)`: track the field path for double-free / UAF.
-						bi := fieldBaseInfo(lhs)
+						bi := ctx.fieldBase(lhs)
 						// ...unless the field IS the declared `link:` of the base's record type. Then this is
 						// not a field the base owns, it is the NEXT ELEMENT of the intrusive collection the
 						// base is already part of (`cur->next = Acquire(...); cur = cur->next;` — how every
@@ -583,7 +615,7 @@ func (ctx *fnCtx) lowerStmt(c clang.CXCursor, outp *[]*stmt) {
 							// `b->buf = p`: the FIELD takes ownership of the tracked pointer. Re-key the origin
 							// to the field so double-free / use-after-free THROUGH `b->buf` is checked (like a
 							// direct `b->buf = malloc`), instead of dropping tracking with an advisory.
-							bi := fieldBaseInfo(lhs)
+							bi := ctx.fieldBase(lhs)
 							var t8_ int
 							if bi.isLocal {
 								t8_ = 1
@@ -605,6 +637,8 @@ func (ctx *fnCtx) lowerStmt(c clang.CXCursor, outp *[]*stmt) {
 							}
 							*outp = append(*outp, emit(ikEscape, clang.StartLine(c), clang.Spelling(rhs), "", 0, clang.ReferencedUsr(rhs), "", 0, "", 0))
 						}
+					} else if len(fk) > 0 && canonicalPointer(lhs) && ctx.storeMember(lhs, fk, fd, kids[1], clang.StartLine(c), outp) {
+						// a pointer into a followed object, or one that is not followed
 					} else if len(fk) > 0 && clang.IsIntegerType(lhs) {
 						// SPATIAL: an integer field is reassigned
 						// follow the field's scalar dataflow so a guard's validation does not persist
@@ -633,10 +667,8 @@ func (ctx *fnCtx) lowerStmt(c clang.CXCursor, outp *[]*stmt) {
 			}
 		} else {
 			// `p += n` / `p -= n` on a tracked pointer advances it -> interior pointer.
-			adv := ctx.advancesTrackedPointer(c)
-			if len(adv.key) > 0 {
-				*outp = append(*outp, emit(ikInterior, clang.StartLine(c), adv.name, adv.name, ctx.advanceStep(c), adv.key, adv.key, 0, "", 0))
-			} else {
+			// The step itself was written with the reads.
+			if adv := ctx.advancesTrackedPointer(c); len(adv.key) == 0 {
 				if clang.Clang_getCursorKind(c) == clang.CkCompoundAssign {
 					// ...and a CALL on the right of a compound assignment still passes its arguments across
 					// the boundary: `status &= AppendValueToLinkedList(cache, log_info);` hands the object to
@@ -666,11 +698,13 @@ func (ctx *fnCtx) lowerStmt(c clang.CXCursor, outp *[]*stmt) {
 		}
 		// `*make() = 0;`, `n = make()->n;`
 		for _, kid := range collectChildren(c) {
-			if slices.Contains([]int{clang.CkUnaryOperator, clang.CkMemberRefExpr, clang.CkArraySubscriptExpr}, int(clang.Clang_getCursorKind(unwrap(kid)))) {
+			if slices.Contains([]int{clang.CkUnaryOperator, clang.CkBinaryOperator, clang.CkMemberRefExpr, clang.CkArraySubscriptExpr}, int(clang.Clang_getCursorKind(unwrap(kid)))) {
 				ctx.lowerDiscarded(kid, outp)
 			}
 		}
-		ctx.scanDerefs(c, outp)
+		if op != "," {
+			ctx.stepsAfter(c, outp)
+		}
 		ctx.scanInvariantWrites(c, outp)
 		// the scalar assignment's effect, AFTER its sinks / maintains check
 		if len(deferFk) > 0 {
@@ -686,13 +720,15 @@ func (ctx *fnCtx) lowerStmt(c clang.CXCursor, outp *[]*stmt) {
 		// a missed double free. The call's effects are lowered exactly as a bare call's; the
 		// discard is explicit here, so it is not an UNUSED_MUST_USE.
 		inner := unwrap(c)
+		ctx.inOrder(inner, outp)
+		ctx.scanDerefs(c, outp)
 		if clang.Clang_getCursorKind(inner) == clang.CkCallExpr {
 			ctx.lowerCall(inner, clang.StartLine(c), outp)
 		} else {
 			ctx.lowerExprCalls(c, outp)
 		}
 		ctx.lowerDiscarded(inner, outp)
-		ctx.scanDerefs(c, outp)
+		ctx.stepsAfter(c, outp)
 		ctx.scanInvariantWrites(c, outp)
 		ctx.scanGuarded(c, outp)
 		ctx.scanInit(c, outp)
@@ -707,13 +743,16 @@ func (ctx *fnCtx) lowerStmt(c clang.CXCursor, outp *[]*stmt) {
 		}
 		// the arguments are evaluated before the call takes a lock
 		ctx.scanGuarded(c, outp)
+		ctx.partsInOrder(c, outp)
+		ctx.scanDerefs(c, outp)
 		ctx.lowerCall(c, clang.StartLine(c), outp)
 		ctx.lowerDiscarded(c, outp)
-		ctx.scanDerefs(c, outp)
+		ctx.stepsAfter(c, outp)
 		ctx.scanInvariantWrites(c, outp)
 		ctx.scanInit(c, outp)
 		ctx.scanVariant(c, outp)
 	case clang.CkReturnStmt:
+		ctx.partsInOrder(c, outp)
 		ctx.scanDerefs(c, outp)
 		ctx.scanInvariantWrites(c, outp)
 		ctx.scanGuarded(c, outp)
@@ -736,7 +775,7 @@ func (ctx *fnCtx) lowerStmt(c clang.CXCursor, outp *[]*stmt) {
 		// and FALSE-LEAKs at this very return. The returned VALUE itself is handled below.
 		if len(kids) >= 1 {
 			ctx.lowerExprCalls(kids[0], outp)
-			if slices.Contains([]int{clang.CkUnaryOperator, clang.CkMemberRefExpr, clang.CkArraySubscriptExpr}, int(clang.Clang_getCursorKind(unwrap(kids[0])))) {
+			if slices.Contains([]int{clang.CkUnaryOperator, clang.CkBinaryOperator, clang.CkMemberRefExpr, clang.CkArraySubscriptExpr}, int(clang.Clang_getCursorKind(unwrap(kids[0])))) {
 				// `return make()->n;`
 				ctx.lowerDiscarded(kids[0], outp)
 			}
@@ -747,8 +786,12 @@ func (ctx *fnCtx) lowerStmt(c clang.CXCursor, outp *[]*stmt) {
 		if ctx.curOwnsReturn && len(kids) >= 1 {
 			ctx.ownedReturn(kids[0], clang.StartLine(c), outp, "")
 		}
+		ctx.outParamsAtEnd(clang.StartLine(c), outp)
 		if len(kids) >= 1 {
 			r := unwrap(kids[0])
+			if v, ok := ctx.valueOf(r); ok {
+				r = unwrap(v)
+			}
 			local := ctx.pointsIntoLocal(r)
 			if local.yes {
 				// returning a pointer into a local: synthesise a localAddr temp and
@@ -792,7 +835,7 @@ func (ctx *fnCtx) lowerStmt(c clang.CXCursor, outp *[]*stmt) {
 				// returning a field path `return b->buf`: the field VALUE transfers to the caller,
 				// so discharge the field origin (else it would false-leak at scope exit, #2b). A
 				// freed field returned is still a dangling return (checkReturn decides).
-				tmpTuple := fieldPath(r)
+				tmpTuple := ctx.fieldPath(r)
 				fk := tmpTuple.key
 				fd := tmpTuple.disp
 				if len(fk) > 0 && ctx.tracked[fk] {
@@ -830,11 +873,10 @@ func (ctx *fnCtx) lowerStmt(c clang.CXCursor, outp *[]*stmt) {
 		}
 		*outp = append(*outp, emit(ikReturn, clang.StartLine(c), "", "", 0, "", "", 0, "", 0))
 	case clang.CkUnaryOperator, clang.CkArraySubscriptExpr, clang.CkMemberRefExpr:
-		adv := ctx.advancesTrackedPointer(c)
-		if len(adv.key) > 0 {
-			*outp = append(*outp, emit(ikInterior, clang.StartLine(c), adv.name, adv.name, ctx.advanceStep(c), adv.key, adv.key, 0, "", 0))
-		}
+		ctx.partsInOrder(c, outp)
 		ctx.scanDerefs(c, outp)
+		ctx.lowerExprCalls(c, outp)
+		ctx.stepsAfter(c, outp)
 		ctx.scanInvariantWrites(c, outp)
 		ctx.scanGuarded(c, outp)
 		ctx.scanInit(c, outp)
@@ -860,7 +902,7 @@ func (ctx *fnCtx) lowerStmt(c clang.CXCursor, outp *[]*stmt) {
 				if clang.Clang_getCursorKind(a) == clang.CkDeclRefExpr {
 					disp = clang.Spelling(a)
 				} else {
-					disp = fieldPath(a).disp
+					disp = ctx.fieldPath(a).disp
 				}
 				if len(dyn) > 0 && dyn != clang.Usr(cls) {
 					*outp = append(*outp, emit(ikNonVirtualDelete, clang.StartLine(c), disp, clang.Spelling(cls), 1, "", "", 0, "", 0))
@@ -883,13 +925,17 @@ func (ctx *fnCtx) lowerStmt(c clang.CXCursor, outp *[]*stmt) {
 					*outp = append(*outp, emit(ikUnaccountedFree, clang.StartLine(c), clang.Spelling(a), "", 0, key, "", 0, "", 0))
 				}
 			} else {
-				tmpTuple := fieldPath(a)
+				tmpTuple := ctx.fieldPath(a)
 				fk := tmpTuple.key
 				fd := tmpTuple.disp
 				if len(fk) > 0 && ctx.tracked[fk] {
 					*outp = append(*outp, emit(ikFree, clang.StartLine(c), fd, "delete", 0, fk, "", 0, "", 0))
 				}
 			}
+		}
+	case clang.CkStmtExpr:
+		for _, s := range statementsOf(c) {
+			ctx.lowerStmt(s, outp)
 		}
 	case clang.CkUnexposedExpr, clang.CkParenExpr:
 		u := unwrap(c)
@@ -903,15 +949,25 @@ func (ctx *fnCtx) lowerStmt(c clang.CXCursor, outp *[]*stmt) {
 		site := ctx.landingSiteAt(clang.StartOffset(c))
 		if site >= 0 {
 			incl(&ctx.longjmpEmitted, ctx.landingSites[site].callOff)
+		} else if len(kids) >= 2 && isExpression(kids[0]) && !ctx.foldCond(kids[0]).known {
+			var other *clang.CXCursor
+			if len(kids) > 2 {
+				other = &kids[2]
+			}
+			if ctx.splitBranch(kids[0], &kids[1], other, outp) {
+				return
+			}
 		}
 		// IfStmt children: [cond, then, (else)]
 		if len(kids) >= 1 {
 			// derefs in the condition run before the branch
+			ctx.inOrder(kids[0], outp)
 			ctx.scanDerefs(kids[0], outp)
 			ctx.scanGuarded(kids[0], outp)
 			// and any call in the condition escapes/contracts its args
 			ctx.lowerExprCalls(kids[0], outp)
 			ctx.lowerDiscarded(kids[0], outp)
+			ctx.stepsAfter(kids[0], outp)
 			if ctx.isCpp {
 				ctx.addOwnerDerefs(kids[0], mark, outp)
 			}
@@ -1004,6 +1060,7 @@ func (ctx *fnCtx) lowerStmt(c clang.CXCursor, outp *[]*stmt) {
 		}
 		if len(kids) >= 1 {
 			// derefs in the condition
+			ctx.inOrder(kids[0], outp)
 			ctx.scanDerefs(kids[0], outp)
 			ctx.scanGuarded(kids[0], outp)
 			// a call in `switch (f(p))` escapes/contracts its args
@@ -1246,6 +1303,9 @@ func (ctx *fnCtx) lowerStmt(c clang.CXCursor, outp *[]*stmt) {
 			if k0 == clang.CkDeclStmt || k0 == clang.CkCompoundAssign || k0 == clang.CkBinaryOperator && ctx.binOperator(kids[0]) == "=" {
 				initCur = kids[0]
 				hasInit = true
+			} else if k == clang.CkForStmt && isExpression(kids[0]) && ctx.beforeSemicolon(c, kids[0]) {
+				initCur = kids[0]
+				hasInit = true
 			}
 		}
 		// for-init declarations run once, before
@@ -1297,6 +1357,40 @@ func (ctx *fnCtx) lowerStmt(c clang.CXCursor, outp *[]*stmt) {
 		}
 		// where the header's own statements start
 		headerAt := len(lb)
+		// A test that releases, assigns or holds statements runs before each turn, also the first:
+		// `for (;;) { if (test) { body } else break; step }`.
+		test := ctx.orderedTest(c, k, kids, bodyCur, hasBody)
+		exact := clang.Clang_Cursor_isNull(test) == 0
+		if exact {
+			var head []*stmt
+			gate := &stmt{line: clang.StartLine(test), kind: stIf}
+			ctx.condition(test, gate, &head)
+			stop := []*stmt{emit(ikBreak, clang.StartLine(test), "", "", 0, "", "", 0, "", 0)}
+			known := ctx.foldCond(test)
+			switch {
+			case k == clang.CkDoStmt && known.known && known.value == 0:
+				lb = append(append(lb, head...), stop...)
+				headerAt = len(lb)
+			case k == clang.CkDoStmt:
+				if !known.known {
+					gate.elseBody = stop
+					head = append(head, gate)
+				}
+				lb = append(lb, head...)
+				headerAt = len(lb)
+			case known.known && known.value == 0:
+				lb = append(head, stop...)
+				headerAt = len(lb)
+			default:
+				if known.known {
+					lb = append(head, lb...)
+				} else {
+					gate.thenBody, gate.elseBody = lb, stop
+					lb = append(head, gate)
+				}
+				headerAt = len(lb)
+			}
+		}
 		// cond / increment header expressions
 		for _, ch := range kids {
 			// init: already lowered
@@ -1311,11 +1405,14 @@ func (ctx *fnCtx) lowerStmt(c clang.CXCursor, outp *[]*stmt) {
 			if hasBody && clang.Clang_equalCursors(ch, bodyCur) != 0 {
 				continue
 			}
+			if exact && clang.Clang_equalCursors(ch, test) != 0 {
+				continue
+			}
 			ctx.lowerStmt(ch, &lb)
 			// a call NESTED in a compound cond/inc (`while (step(p) != 0)`) is missed by lowerStmt
 			// (which only lowers a BARE-call header via ckCallExpr) — descend for its arg escapes.
 			hu := unwrap(ch)
-			if clang.Clang_getCursorKind(hu) != clang.CkCallExpr {
+			if hk := clang.Clang_getCursorKind(hu); hk == clang.CkBinaryOperator && ctx.binOperator(hu) != "=" && ctx.binOperator(hu) != "," || hk == clang.CkConditionalOperator {
 				for _, gch := range collectChildren(hu) {
 					ctx.lowerExprCalls(gch, &lb)
 				}
@@ -1336,7 +1433,7 @@ func (ctx *fnCtx) lowerStmt(c clang.CXCursor, outp *[]*stmt) {
 				continue
 			}
 			cu := unwrap(ch)
-			if clang.Clang_getCursorKind(cu) != clang.CkBinaryOperator {
+			if clang.Clang_getCursorKind(cu) != clang.CkBinaryOperator || exact && clang.Clang_equalCursors(ch, test) != 0 {
 				continue
 			}
 			tmp := &stmt{line: clang.StartLine(c), kind: stIf}
@@ -1374,9 +1471,25 @@ func (ctx *fnCtx) lowerStmt(c clang.CXCursor, outp *[]*stmt) {
 			}
 		}
 		trips := ctx.loopTripFacts(c, k, kids, bodyCur, hasBody)
+		if exact && k != clang.CkDoStmt && !(hasBody && continues(bodyCur)) && ctx.refills(c, test) {
+			// the end of the body leads to the test, not out of the loop
+			lb = append(lb, emit(ikContinue, clang.StartLine(c), "", "", 0, "", "", 0, "", 0))
+			headerAt = len(lb)
+		}
+		if exact {
+			// it is left by the `break` of the test
+			trips.atLeastOnce, trips.contExits = true, false
+		}
 		*outp = append(*outp, &stmt{line: clang.StartLine(c), kind: stLoop, loopBody: slices.Clone(lb), doWhile: trips.atLeastOnce, contExits: trips.contExits, noBackEdge: trips.atMostOnce, headerAt: headerAt})
+		forTest := tFoundAbsentCur{}
+		if k == clang.CkForStmt {
+			forTest = ctx.forCondCursor(c, kids, bodyCur, hasBody)
+		}
 		for i, ch := range kids {
-			if k == clang.CkWhileStmt && i == 0 || k == clang.CkDoStmt && i == len(kids)-1 || k == clang.CkForStmt && isLoopTest(ch) {
+			if exact {
+				break
+			}
+			if k == clang.CkWhileStmt && i == 0 || k == clang.CkDoStmt && i == len(kids)-1 || k == clang.CkForStmt && (forTest.found && clang.Clang_equalCursors(ch, forTest.cur) != 0 || !forTest.found && !forTest.absent && isLoopTest(ch)) {
 				var conjuncts []clang.CXCursor
 				ctx.flattenAnd(ch, &conjuncts)
 				for _, part_ := range conjuncts {

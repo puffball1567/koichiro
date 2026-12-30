@@ -288,6 +288,14 @@ func analyzeProgram(p *program) ([]Finding, *unit) {
 		axes, adopted := axesOf(p, fn), p.adopts(fn)
 		mark := len(a.diags)
 		a.runChecks(fn, axes)
+		// one expression can touch an object in several ways: within a function, once for a line is enough
+		own := a.diags[:mark]
+		for _, d := range a.diags[mark:] {
+			if !slices.Contains(own[mark:], d) {
+				own = append(own, d)
+			}
+		}
+		a.diags = own
 		if len(a.curReturned) > 0 {
 			u.returned[fn.name] = sortedKeys(a.curReturned)
 		}

@@ -187,6 +187,14 @@
    },
    "body": [
     {
+     "op": "deref",
+     "line": 24,
+     "var": {
+      "name": "b",
+      "id": "c:ownership.c@362@F@fill@b"
+     }
+    },
+    {
      "op": "fieldAlloc",
      "line": 24,
      "field": {
@@ -195,14 +203,6 @@
      },
      "resource": "Buffer",
      "owner": "c:ownership.c@362@F@fill@b"
-    },
-    {
-     "op": "deref",
-     "line": 24,
-     "var": {
-      "name": "b",
-      "id": "c:ownership.c@362@F@fill@b"
-     }
     },
     {
      "op": "deref",
@@ -241,6 +241,14 @@
      "op": "loop",
      "line": 26,
      "body": [
+      {
+       "op": "deref",
+       "line": 26,
+       "var": {
+        "name": "b->data",
+        "id": "c:ownership.c@362@F@fill@b::data"
+       }
+      },
       {
        "op": "deref",
        "line": 26,

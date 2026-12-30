@@ -944,7 +944,8 @@
     {
      "op": "rebind",
      "line": 38,
-     "var": "v37"
+     "var": "v37",
+     "released": true
     },
     {
      "op": "releaseUnaccounted",

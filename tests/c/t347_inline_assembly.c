@@ -85,9 +85,16 @@ void nested(int n) {
   free(p);
 }
 
+int in_an_expression_declared(void) {
+  int *p = malloc(4); // @owns(m)
+  int v = ({ int r; __asm__ volatile("movl %1, %0" : "=r"(r) : "m"(*p)); r; });
+  free(p);
+  return v;
+}
+
 int in_an_expression(void) {
   int *p = malloc(4); // @owns(m)
-  int v = ({ int r; __asm__ volatile("movl (%1), %0" : "=r"(r) : "r"(p)); r; }); //EXPECT UNSUPPORTED_CONSTRUCT
+  int v = ({ int r; __asm__ volatile("movl (%1), %0" : "=r"(r) : "r"(p)); r; }); //EXPECT ASM_UNDECLARED_CLOBBER
   free(p);
   return v;
 }
