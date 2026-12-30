@@ -16,6 +16,12 @@ var (
 		"printf", "vprintf"}
 )
 
+// builtinNames are the library functions a compiler offers as `__builtin_NAME` with the same arguments.
+var builtinNames = []string{"malloc", "calloc", "realloc", "free", "strdup", "strndup", "memcpy", "memmove",
+	"memset", "memcmp", "memchr", "strcpy", "strncpy", "strcat", "strncat", "strlen", "strcmp", "strncmp",
+	"strcasecmp", "strncasecmp", "strchr", "strrchr", "strstr", "strspn", "strcspn", "strpbrk", "printf",
+	"fprintf", "sprintf", "snprintf", "vprintf", "vfprintf", "vsprintf", "vsnprintf", "puts", "putchar"}
+
 func fortifiedPlain(name string) string {
 	plain, ok := strings.CutPrefix(name, "__builtin___")
 	if !ok {
@@ -138,6 +144,9 @@ func Spelling(c CXCursor) string {
 		}
 	}
 	if plain := fortifiedPlain(s); plain != "" {
+		return plain
+	}
+	if plain, ok := strings.CutPrefix(s, "__builtin_"); ok && slices.Contains(builtinNames, plain) {
 		return plain
 	}
 	if len(LinkNames) > 0 {

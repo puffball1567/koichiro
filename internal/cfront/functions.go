@@ -338,6 +338,8 @@ func (ctx *fnCtx) prepare(args []string, isCpp bool, collectEffects bool) {
 	ctx.longjmpTargets = map[string]string{}
 	ctx.ownsOut = map[string][]tIdxAccessor{}
 	ctx.addrOf = map[string]tKeyDisp{}
+	ctx.addrFirst = map[string]string{}
+	ctx.addrVaries = set[string]{}
 	ctx.pointeeAlias = map[string]string{}
 	ctx.dynType = map[string]string{}
 	ctx.newClass = map[string]string{}

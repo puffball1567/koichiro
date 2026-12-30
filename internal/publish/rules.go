@@ -254,6 +254,7 @@ construct
 asm label: <N>
 asm clobber: <N>
 asm order: <N>
+asm memory: <N>
 inline assembly: <N>
 the "return" at line <D> leaves the code behind it
 the code behind it can run on past its end: no call there is declared never to return ("abort", "exit", a function declared "noreturn")

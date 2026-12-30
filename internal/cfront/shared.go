@@ -1087,6 +1087,9 @@ func (ctx *fnCtx) collectLambdaLocals(c clang.CXCursor) {
 // evaluated whenever the statement is; `later`, that it runs at another time (a lambda body);
 // `viaDot`, that only a member of `c` is accessed.
 func (ctx *fnCtx) scanLockUse(c clang.CXCursor, outp *[]*stmt, post *[]*stmt, seen *set[string], mode accessMode, constView bool, certain bool, later bool, viaDot bool, asCallee bool, element string) {
+	if ctx.hasRun(c) {
+		return
+	}
 	k := clang.Clang_getCursorKind(c)
 	if k == clang.CkSizeOfExpr {
 		return

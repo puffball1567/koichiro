@@ -29,6 +29,9 @@ func (ctx *fnCtx) foldCond(c clang.CXCursor) tKnownValue {
 	// the TU, and the pre-scan admits a variable only if nothing in the TU assigns, increments
 	// or takes the address of it — so its value IS its initialiser. Anything else is unknown, so
 	// a genuine runtime branch is never folded away.
+	if v, ok := ctx.valueOf(c); ok {
+		return ctx.foldCond(v)
+	}
 	v := constIntValue(c)
 	if v.known {
 		return v
@@ -191,6 +194,81 @@ loop170:
 	return tFoundAbsentCur{false, true, c}
 }
 
+// oneTurn tells whether a loop counts through exactly one value: `for (i = 0; i < 1; i++)`, where
+// only the step writes the local `i`.
+func (ctx *fnCtx) oneTurn(kids []clang.CXCursor) bool {
+	if len(kids) != 4 {
+		return false
+	}
+	var decl clang.CXCursor
+	var from tKnownValue
+	first := collectChildren(kids[0])
+	switch {
+	case clang.Clang_getCursorKind(kids[0]) == clang.CkDeclStmt && len(first) == 1 && len(collectChildren(first[0])) > 0:
+		decl = first[0]
+		parts := collectChildren(decl)
+		from = constIntValue(parts[len(parts)-1])
+	case clang.Clang_getCursorKind(kids[0]) == clang.CkBinaryOperator && len(first) == 2 && ctx.binOperator(kids[0]) == "=" && clang.Clang_getCursorKind(unwrap(first[0])) == clang.CkDeclRefExpr:
+		decl = clang.Clang_getCursorReferenced(unwrap(first[0]))
+		from = constIntValue(first[1])
+	default:
+		return false
+	}
+	if clang.Clang_getCursorKind(decl) != clang.CkVarDecl || !clang.HasAutomaticStorage(decl) || !clang.IsIntegerType(decl) ||
+		clang.Clang_isVolatileQualifiedType(clang.Clang_getCanonicalType(clang.Clang_getCursorType(decl))) != 0 {
+		return false
+	}
+	key := clang.Usr(decl)
+	names := func(e clang.CXCursor) bool {
+		u := unwrap(e)
+		return clang.Clang_getCursorKind(u) == clang.CkDeclRefExpr && clang.Usr(clang.Clang_getCursorReferenced(u)) == key
+	}
+	test := unwrap(kids[1])
+	sides := collectChildren(test)
+	if clang.Clang_getCursorKind(test) != clang.CkBinaryOperator || len(sides) != 2 || !names(sides[0]) {
+		return false
+	}
+	to := constIntValue(sides[1])
+	switch ctx.binOperator(test) {
+	case "<", "!=":
+		to.value--
+	case "<=":
+	default:
+		return false
+	}
+	if !from.known || !to.known || from.value != to.value {
+		return false
+	}
+	name := clang.Spelling(decl)
+	if step := strings.Join(ctx.cursorTokens(kids[2]), ""); step != name+"++" && step != "++"+name && step != name+"+=1" {
+		return false
+	}
+	// nothing else writes it: not by name in the body, and not through its address anywhere
+	var written func(n clang.CXCursor, inBody bool) bool
+	written = func(n clang.CXCursor, inBody bool) bool {
+		inBody = inBody || clang.Clang_equalCursors(n, kids[3]) != 0
+		parts := collectChildren(n)
+		switch k := clang.Clang_getCursorKind(n); k {
+		case clang.CkLambdaExpr, 215: // inline assembly
+			return true
+		case clang.CkUnaryOperator:
+			if len(parts) == 1 && names(parts[0]) && (inBody || ctx.firstTokenSpelling(n) == "&") {
+				return true
+			}
+		case clang.CkBinaryOperator, clang.CkCompoundAssign:
+			if inBody && len(parts) == 2 && names(parts[0]) && (k == clang.CkCompoundAssign || ctx.binOperator(n) == "=") {
+				return true
+			}
+		case clang.CkCallExpr, clang.CkVarDecl, clang.CkInitListExpr:
+			if ctx.isCpp && slices.ContainsFunc(parts, names) {
+				return true
+			}
+		}
+		return slices.ContainsFunc(parts, func(ch clang.CXCursor) bool { return written(ch, inBody) })
+	}
+	return !written(clang.Clang_getCursorSemanticParent(decl), false)
+}
+
 func (ctx *fnCtx) clearsItsTest(cond clang.CXCursor, body clang.CXCursor) bool {
 	// `while (go) { …; go = 0; }`: every turn that comes to its end has set the local that the
 	// test reads to zero, so there is no second one. Holds for a local nothing else can write —
@@ -342,6 +420,9 @@ func (ctx *fnCtx) loopTripFacts(c clang.CXCursor, k int32, kids []clang.CXCursor
 		hasCond = fc.found
 		noCond = fc.absent
 	default:
+	}
+	if k == clang.CkForStmt && hasBody && ctx.oneTurn(kids) {
+		return tAtLeastOnceContExitsAtMostOnce{true, true, true}
 	}
 	constTrue := noCond || hasCond && func() bool {
 		cv := ctx.foldCond(cond)

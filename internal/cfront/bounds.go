@@ -282,6 +282,9 @@ func (ctx *fnCtx) addrTakenWritten(line int, outp *[]*stmt) {
 // pointer counts as assigning `v`, and a read before either is still a read of an
 // uninitialised `v`. A compound `v += …` / `v++` reads then writes.
 func (ctx *fnCtx) scanInitEffects(c clang.CXCursor, outp *[]*stmt) {
+	if ctx.hasRun(c) {
+		return
+	}
 	k := clang.Clang_getCursorKind(c)
 	kids := collectChildren(c)
 	switch k {
@@ -378,6 +381,9 @@ func (ctx *fnCtx) scanInit(c clang.CXCursor, outp *[]*stmt) {
 // TYPE-CONFUSION: emit ikVariantAccess for each read/write of a `@variant` union member in an
 // expression subtree, so the pass requires its discriminant proven. Deduped per statement.
 func (ctx *fnCtx) scanVariantAccess(c clang.CXCursor, outp *[]*stmt, seen *set[string]) {
+	if ctx.hasRun(c) {
+		return
+	}
 	if clang.Clang_getCursorKind(c) == clang.CkMemberRefExpr {
 		tmpTuple := deepMemberKey(c)
 		k := tmpTuple.key
@@ -626,8 +632,16 @@ func (ctx *fnCtx) lowerInitList(d clang.CXCursor, init_ clang.CXCursor, outp *[]
 	if clang.Clang_getCursorKind(init_) != clang.CkInitListExpr {
 		return
 	}
-	base := clang.Usr(d)
-	isLocal := clang.HasAutomaticStorage(d)
+	for _, part := range ctx.trackedUnder(clang.Usr(d) + "::") {
+		// what the list does not name is null
+		*outp = append(*outp, emit(ikSetNull, clang.StartLine(d), clang.Spelling(d), "", 0, part, "", 0, "", 0))
+	}
+	ctx.initMembers(d, init_, clang.Usr(d), "", clang.Spelling(d), clang.HasAutomaticStorage(d), outp)
+}
+
+// initMembers is lowerInitList for the member of a variable that `path` leads to. `d` is something
+// of the type of that member.
+func (ctx *fnCtx) initMembers(d, init_ clang.CXCursor, base, path, name string, isLocal bool, outp *[]*stmt) {
 	// the members, in order; an array's by index
 	var names []string
 	t := clang.Clang_getCanonicalType(clang.Clang_getCursorType(d))
@@ -680,14 +694,21 @@ func (ctx *fnCtx) lowerInitList(d clang.CXCursor, init_ clang.CXCursor, outp *[]
 		pos++
 		rhs := unwrap(value)
 		rk := clang.Clang_getCursorKind(rhs)
-		key := base + "::" + member
-		var t1_ string
-		if isArray {
-			t1_ = member
-		} else {
-			t1_ = "->" + member
+		way := member
+		if !isArray && len(path) > 0 {
+			way = "." + member
 		}
-		disp := clang.Spelling(d) + t1_
+		way = path + way
+		if rk == clang.CkInitListExpr {
+			ctx.initMembers(rhs, rhs, base, way, name, isLocal, outp)
+			continue
+		}
+		key := base + "::" + way
+		sep := "->"
+		if strings.HasPrefix(way, "[") {
+			sep = ""
+		}
+		disp := name + sep + way
 		line := clang.StartLine(value)
 		if rk == clang.CkCXXNewExpr || rk == clang.CkCallExpr && (slices.Contains(allocators, clang.Spelling(rhs)) || has(ctx.customAllocRes, clang.Spelling(rhs))) {
 			var t2_ string
@@ -712,7 +733,7 @@ func (ctx *fnCtx) lowerInitList(d clang.CXCursor, init_ clang.CXCursor, outp *[]
 			}
 			*outp = append(*outp, emit(ikFieldStore, line, clang.Spelling(rhs), disp, t4_, clang.ReferencedUsr(rhs), key, 0, base, 0))
 			ctx.declaredMove(rhs, disp, key, line, outp)
-		} else {
+		} else if !holdsAddress(value) || !ctx.bindMember(disp, key, tKeyIsLocal{base, isLocal}, value, line, outp) {
 			continue
 		}
 		put(&ctx.tracked, key, true)
@@ -729,6 +750,9 @@ func (ctx *fnCtx) lowerInitList(d clang.CXCursor, init_ clang.CXCursor, outp *[]
 // handed out through, for a function declared `@owns(*out)`.
 func (ctx *fnCtx) ownedReturn(value clang.CXCursor, line int, outp *[]*stmt, outParam string) {
 	r := givesBack(value)
+	if v, ok := ctx.valueOf(r); ok {
+		r = givesBack(v)
+	}
 	k := clang.Clang_getCursorKind(r)
 	text := strings.Join(ctx.cursorTokens(r), "")
 	// the shares of a counted object are checked, and a pointer into a local is DANGLING_RETURN

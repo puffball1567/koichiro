@@ -20,8 +20,8 @@ type axisCount struct{ Checked, NothingToCheck, NotChecked int }
 // result is what a test reads of the JSON output.
 type result struct {
 	Findings []struct {
-		File, Code, Severity string
-		Line                 int
+		File, Code, Severity, Message string
+		Line                          int
 	}
 	Coverage struct {
 		Functions, NothingLeftUnchecked, MemoryFunctions int

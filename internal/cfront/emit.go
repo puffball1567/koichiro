@@ -142,7 +142,7 @@ func emitInto(s *stmt, text string) []ir.Storage {
 
 // emitPlain refuses an operand beyond the first variable and, in b, a text.
 func emitPlain(s *stmt, needB bool) {
-	if s.cKey != "" || s.off != 0 || s.off2 != 0 || s.off3 != 0 {
+	if s.cKey != "" || s.off != 0 && s.ik != ikRebind || s.off2 != 0 || s.off3 != 0 {
 		emitCannot(instrName(s.ik) + " with an offset or a third operand" + atLine(s))
 	}
 	if s.a == "" && s.aKey == "" {
@@ -282,7 +282,7 @@ func (e *emitter) instruction(s *stmt) ir.Operation {
 	case ikSetNull:
 		return ir.SetNull{Var: v()}
 	case ikRebind:
-		return ir.Rebind{Var: v()}
+		return ir.Rebind{Var: v(), Released: s.off == 1}
 	case ikNullable:
 		return ir.Nullable{Var: v()}
 	case ikNonNull:

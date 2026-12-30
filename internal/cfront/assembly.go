@@ -30,7 +30,7 @@ func (ctx *fnCtx) lowerAssembly(c clang.CXCursor, outp *[]*stmt) {
 }
 
 // unplacedAssembly reports the assembly in a function body that the lowering came past at no point
-// of the flow, such as that in a statement expression.
+// of the flow, such as that in the size of an array type.
 func (ctx *fnCtx) unplacedAssembly(c clang.CXCursor, outp *[]*stmt) {
 	at := clang.StartOffset(c)
 	for _, dead := range ctx.deadRanges {

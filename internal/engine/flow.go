@@ -96,7 +96,7 @@ func (a *analyzer) throwTo(st stateMap, nst nullState, ty string) {
 
 func (a *analyzer) sameOriginKind(o1, o2 int) bool {
 	for _, s := range []set[int]{a.borrowedOrigins, a.arenaObjects, a.contractOrigins, a.raiiOrigins,
-		a.undeclaredParams, a.fieldOrigins, a.adoptedOrigins, a.throwReported, a.longjmpReported} {
+		a.undeclaredParams, a.fieldOrigins, a.throwReported, a.longjmpReported} {
 		if s[o1] != s[o2] {
 			return false
 		}
@@ -550,8 +550,121 @@ func (a *analyzer) enterHead(base world, head loopHead) flow {
 	return head.flow.clone()
 }
 
+// objectFacts is what is known about the objects made in a loop, for its next turn.
+type objectFacts struct {
+	res, disp, base map[int]string
+	decl            map[int]int
+	stored, field   set[int]
+}
+
+func (a *analyzer) objectFacts() objectFacts {
+	return objectFacts{maps.Clone(a.originRes), maps.Clone(a.originDisp), maps.Clone(a.fieldBase),
+		maps.Clone(a.originDecl), maps.Clone(a.storedOrigins), maps.Clone(a.fieldOrigins)}
+}
+
+func (a *analyzer) recall(k objectFacts) {
+	maps.Copy(a.originRes, k.res)
+	maps.Copy(a.originDisp, k.disp)
+	maps.Copy(a.fieldBase, k.base)
+	maps.Copy(a.originDecl, k.decl)
+	maps.Copy(a.storedOrigins, k.stored)
+	maps.Copy(a.fieldOrigins, k.field)
+}
+
+// newObject makes room for an object that `key` is about to name. In the next turn of a loop the
+// number `o` still stands for the object of the turn before: what holds that one gets it as `o+1`.
+func (a *analyzer) newObject(o int, key string, st stateMap) {
+	old := o + 1
+	held, older := false, false
+	for k, other := range a.varOrigin {
+		held = held || k != key && other == o
+		older = older || k != key && other == old
+	}
+	if held {
+		for k, other := range a.varOrigin {
+			if k != key && other == o {
+				a.varOrigin[k] = old
+				if a.movedHandles[k] == o && has(a.movedHandles, k) {
+					a.movedHandles[k] = old
+				}
+			}
+		}
+		if older {
+			st[old] |= st[o]
+			a.conflatedOrigins[old] = true
+		} else {
+			st[old] = st[o]
+		}
+		a.earlier[old] = true
+		a.renumber(o, old)
+	}
+	delete(st, o)
+	delete(a.fieldBase, o)
+	delete(a.storedOrigins, o)
+	delete(a.fieldOrigins, o)
+}
+
+// turnEnds gives an object of an earlier turn its first number back where no newer one has it. Else
+// the two numbers would change places in every turn, and the passes over a loop never agree.
+func (a *analyzer) turnEnds(st stateMap) {
+	for _, old := range sortedKeys(a.earlier) {
+		o := old - 1
+		if !has(st, old) || has(st, o) {
+			continue
+		}
+		bound := false
+		for _, other := range a.varOrigin {
+			bound = bound || other == o
+		}
+		if bound {
+			continue
+		}
+		for k, other := range a.varOrigin {
+			if other == old {
+				a.varOrigin[k] = o
+			}
+		}
+		for k, other := range a.movedHandles {
+			if other == old {
+				a.movedHandles[k] = o
+			}
+		}
+		st[o] = st[old]
+		delete(st, old)
+		a.renumber(old, o)
+	}
+}
+
+// reallocated names the resource that `realloc` allocates: the one that `free` releases.
+func (a *analyzer) reallocated() string {
+	for _, name := range sortedKeys(a.prog.resources) {
+		if slices.Contains(a.prog.resources[name].Free, "free") {
+			return name
+		}
+	}
+	return ""
+}
+
+func (a *analyzer) renumber(from, to int) {
+	move(a.originRes, from, to)
+	move(a.originDisp, from, to)
+	move(a.fieldBase, from, to)
+	move(a.originDecl, from, to)
+	move(a.storedOrigins, from, to)
+	move(a.fieldOrigins, from, to)
+}
+
+func move[V any](m map[int]V, from, to int) {
+	if v, ok := m[from]; ok {
+		m[to] = v
+	} else {
+		delete(m, to)
+	}
+}
+
 func (a *analyzer) loop(s *stmt, f *flow) {
 	base := a.world.clone()
+	made := a.objectFacts()
 	savedBreak, savedContinue := a.breakStates, a.continueStates
 	entry := a.bindings.clone()
 	head := loopHead{f.clone(), entry.varOrigin, entry.interiorVar, entry.interiorOff,
@@ -559,6 +672,7 @@ func (a *analyzer) loop(s *stmt, f *flow) {
 	converged := s.noBackEdge
 	for pass := 0; !converged && pass < passLimit; pass++ {
 		body := a.enterHead(base, head)
+		a.recall(made)
 		savedSilent := a.silent
 		a.silent = true
 		bodyGone := a.analyzeIteration(s, &body)
@@ -566,11 +680,13 @@ func (a *analyzer) loop(s *stmt, f *flow) {
 
 		next := loopHead{flow: head.flow.clone(), moved: maps.Clone(head.moved)}
 		if !bodyGone {
-			maps.Copy(next.moved, a.movedHandles)
 			dropOrphanedFreed(body.st, a.varOrigin)
+			a.turnEnds(body.st)
 			repeatsWhileNull(s, body.st, a.varOrigin)
+			maps.Copy(next.moved, a.movedHandles)
 			next.merge(body)
 		}
+		made = a.objectFacts()
 		for _, c := range a.continueStates {
 			back := c.settled()
 			repeatsWhileNull(s, back.st, back.varOrigin)
@@ -606,6 +722,7 @@ func (a *analyzer) loop(s *stmt, f *flow) {
 			"ownership on per iteration.")
 	}
 	last := a.enterHead(base, head)
+	a.recall(made)
 	lastGone := a.analyzeIteration(s, &last)
 	var ranOnce []pathState
 	if s.doWhile {
@@ -828,6 +945,8 @@ func (a *analyzer) checkOwnedReturn(s *stmt, st stateMap, nst nullState) {
 	case a.undeclaredParams[o]:
 		unproven("'" + s.a + "' is a parameter about which nothing is declared. " + a.cw("frees") +
 			" on it says that the function takes it over")
+	case s.cKey != "" && cur.has(asFreed|asMoved):
+		broken("'" + s.a + "', which was released or handed over before")
 	case cur.has(asFreed | asMoved | asMaybeFreed):
 	case cur.has(asEscaped):
 		unproven("'" + s.a + "' was also stored where another owner may release it")

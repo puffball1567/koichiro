@@ -16,6 +16,7 @@ const (
 	asMoved                           // it was handed over
 	asMaybeFreed                      // it was passed to a function with no contract that is seen to release it
 	asEscaped                         // it went where it is not followed; already reported
+	asAdopted                         // its release was taken over; it can still be used
 )
 
 func (s allocSet) has(x allocSet) bool { return s&x != 0 }
@@ -152,6 +153,7 @@ type world struct {
 	originDecl       map[int]int
 	originDisp       map[int]string
 	fieldBase        map[int]string
+	earlier          set[int] // numbers of objects from an earlier turn of a loop
 	storedOrigins    set[int] // objects a variable owned before a field of a local struct got them
 	baseEscaped      set[string]
 	contractOrigins  set[int]
@@ -163,7 +165,6 @@ type world struct {
 	raiiOrigins      set[int]
 	fieldOrigins     set[int]
 	undeclaredParams set[int]
-	adoptedOrigins   set[int]
 	arenaOf          map[int]int
 	maybeFreedBy     map[int]maybeFreedAt
 	nulledByRelease  set[string]
@@ -177,11 +178,11 @@ func newWorld() world {
 		removedHandles: set[string]{}, predFacts: map[string]predFact{}, leftover: map[int]int{},
 		listOrigins: set[int]{}, listReleased: set[int]{}, conflatedOrigins: set[int]{},
 		originLink: map[int]string{}, localAddrVars: set[string]{}, originRes: map[int]string{},
-		originDecl: map[int]int{}, originDisp: map[int]string{}, fieldBase: map[int]string{}, storedOrigins: set[int]{},
+		originDecl: map[int]int{}, originDisp: map[int]string{}, fieldBase: map[int]string{}, storedOrigins: set[int]{}, earlier: set[int]{},
 		baseEscaped: set[string]{}, contractOrigins: set[int]{}, borrowedOrigins: set[int]{},
 		leakedOrigins: set[int]{}, throwReported: set[int]{}, longjmpReported: set[int]{},
 		arenaObjects: set[int]{}, raiiOrigins: set[int]{}, fieldOrigins: set[int]{},
-		undeclaredParams: set[int]{}, adoptedOrigins: set[int]{}, arenaOf: map[int]int{},
+		undeclaredParams: set[int]{}, arenaOf: map[int]int{},
 		maybeFreedBy: map[int]maybeFreedAt{}, nulledByRelease: set[string]{},
 		pendingLabels: map[string][]pathState{},
 	}
@@ -203,6 +204,7 @@ func (w world) clone() world {
 	c.originDisp = maps.Clone(w.originDisp)
 	c.fieldBase = maps.Clone(w.fieldBase)
 	c.storedOrigins = maps.Clone(w.storedOrigins)
+	c.earlier = maps.Clone(w.earlier)
 	c.baseEscaped = maps.Clone(w.baseEscaped)
 	c.contractOrigins = maps.Clone(w.contractOrigins)
 	c.borrowedOrigins = maps.Clone(w.borrowedOrigins)
@@ -213,7 +215,6 @@ func (w world) clone() world {
 	c.raiiOrigins = maps.Clone(w.raiiOrigins)
 	c.fieldOrigins = maps.Clone(w.fieldOrigins)
 	c.undeclaredParams = maps.Clone(w.undeclaredParams)
-	c.adoptedOrigins = maps.Clone(w.adoptedOrigins)
 	c.arenaOf = maps.Clone(w.arenaOf)
 	c.maybeFreedBy = maps.Clone(w.maybeFreedBy)
 	c.nulledByRelease = maps.Clone(w.nulledByRelease)
